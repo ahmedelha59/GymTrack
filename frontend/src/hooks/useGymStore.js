@@ -1,0 +1,1 @@
+import { create } from 'zustand'; export const useGymStore = create((set) => ({ profile: { name: 'Ahmed', bodyweight: 78.3 }, workouts: [], addWorkout: (w) => set(s => ({workouts: [w, ...s.workouts]})), }));
