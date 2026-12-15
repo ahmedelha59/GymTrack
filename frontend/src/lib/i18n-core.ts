@@ -82,6 +82,11 @@ export const getLang = (): string => lang
 export const dateLocale = (): string => DATE_LOCALES[lang] || 'en-GB'
 export const getVersion = (): number => version
 
+// GymTrack: the app's name in every text is GymTrack, not openGym. Only the bare name: a link
+// (github.com/…/openGym, opengym.ch) or a file name keeps its own spelling.
+const BRAND_RE = /(?<![\w/.-])openGym(?![\w/]|\.\w)/g
+export const brand = (v: string): string => v.includes('openGym') ? v.replace(/\b([Aa])n openGym\b/g, '$1 openGym').replace(BRAND_RE, 'GymTrack') : v
+
 // Translate a source string; {0},{1}… are replaced with args (also on the English fallback).
 export function t(s: string, ...args: unknown[]): string {
   let v: string | PluralForms = dict[s] || s
@@ -91,6 +96,7 @@ export function t(s: string, ...args: unknown[]): string {
     const forms = v
     v = (typeof args[0] === 'number' && forms[pluralCategory(args[0])]) || forms.other || forms.many || forms.one || s
   }
+  v = brand(v)
   for (let i = 0; i < args.length; i++) v = v.replaceAll('{' + i + '}', args[i] as string)
   return v
 }
@@ -126,7 +132,7 @@ export function tn(one: string, other: string, n: number, ...rest: unknown[]): s
   if (forms && typeof forms === 'object') {
     const form = forms[pluralCategory(n)] || forms.other || forms.many || forms.one
     if (form) {
-      let v = form
+      let v = brand(form)
       const args = [n, ...rest]
       for (let i = 0; i < args.length; i++) v = v.replaceAll('{' + i + '}', args[i] as string)
       return v
@@ -149,6 +155,7 @@ export function tnf(one: string, other: string, n: number, shown: unknown, ...re
     const fromOne = typeof single === 'string' ? single : single && typeof single === 'object' ? (single.one || single.other) : null
     v = (n === 1 ? fromOne : (typeof forms === 'string' ? forms : null)) || (n === 1 ? one : other)
   }
+  v = brand(v)
   const args = [shown, ...rest]
   for (let i = 0; i < args.length; i++) v = v.replaceAll('{' + i + '}', args[i] as string)
   return v

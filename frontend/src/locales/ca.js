@@ -4137,7 +4137,7 @@ export default {
   "White": "Blanc",
   "Your own code for this set": "El teu propi codi per a aquesta sèrie",
   "openGym dark": "openGym fosc",
-  "openGym green": "openGym verd",
+  "GymTrack red": "GymTrack · Vermell",
   "A model on your network": "Un model a la xarxa local",
   "A paid ChatGPT plan, on the web. Business and Enterprise workspaces decide whether members may add their own.": "Un pla de pagament de ChatGPT al web. Els espais de treball Business i Enterprise decideixen si els membres poden afegir connectors propis.",
   "Add openGym to the assistant app you already pay for": "Afegeix openGym a l'assistent de pagament que ja fas servir",
