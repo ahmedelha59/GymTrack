@@ -31,6 +31,7 @@ import compatible from '../../../api/coach/core/adapters/compatible.js'
 import { modelSubstitute, compatProfile, rememberCompatProfile } from '../../../api/coach/core/adapters/http.js'
 import { nativeFetch } from './capacitor-fetch.js'
 import { getApiKey } from './coach-secrets.js'
+import { gymtrackCoachOn, GYMTRACK_RELAY_KEY } from './coach-gymtrack.js'
 import { loadCoachDevice, saveCoachDevice, coachLimits } from './coach-device.js'
 import { planHash } from './coach.js'
 import { todayISO } from './format.ts'
@@ -255,7 +256,8 @@ async function start(S, kind, opts) {
 }
 
 async function run(S, kind, opts, d, adapter, myJob, seq, signal) {
-  const key = await getApiKey()
+  // GymTrack: the relay holds the real key (lib/coach-gymtrack.js); the page sends a placeholder.
+  const key = gymtrackCoachOn() ? GYMTRACK_RELAY_KEY : await getApiKey()
   if (seq !== forgetSeq) return
   // Web research on a chat question, with a provider that can search and the person's switch on.
   const useWeb = kind === 'ask' && !!HTTP_PROVIDERS[d.provider]?.web && S.coach?.web === true

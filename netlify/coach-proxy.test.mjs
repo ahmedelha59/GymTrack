@@ -1,0 +1,58 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { cleanMessagesBody, makeCoachProxy } from './coach-proxy.mjs'
+
+const req = (body, method = 'POST') => new Request('https://gymtraack.netlify.app/api/coach/claude/v1/messages', {
+  method, headers: { 'content-type': 'application/json', 'x-api-key': 'from-the-page' }, body: body == null ? undefined : JSON.stringify(body),
+})
+const user = { user: { id: 'u1' } }
+const MSG = { model: 'claude-sonnet-5-5', max_tokens: 99999, messages: [{ role: 'user', content: 'hi' }], stream: true }
+
+test('the body keeps the Messages API fields and caps max_tokens', () => {
+  const out = cleanMessagesBody({ ...MSG, system: 'sys', temperature: 0.2, metadata: { x: 1 }, tools: [{ type: 'web_search_20260209', name: 'web_search', max_uses: 9 }, { type: 'bash_20250124' }] })
+  assert.deepEqual(out, {
+    model: 'claude-sonnet-5-5', max_tokens: 16000, messages: MSG.messages, system: 'sys', stream: true, temperature: 0.2,
+    tools: [{ type: 'web_search_20260209', name: 'web_search', max_uses: 3 }],
+  })
+  assert.equal(cleanMessagesBody({ ...MSG, max_tokens: 2000 }).max_tokens, 2000)
+})
+
+test('only Claude models and a real message list go out', () => {
+  assert.equal(cleanMessagesBody({ ...MSG, model: 'gpt-5' }), 'model not allowed')
+  assert.equal(cleanMessagesBody({ ...MSG, model: 'claude-x/../../admin' }), 'model not allowed')
+  assert.equal(cleanMessagesBody({ ...MSG, messages: [] }), 'messages required')
+  assert.equal(cleanMessagesBody(null), 'body must be an object')
+})
+
+test('signed in, the key from the environment replaces whatever the page sent, and the stream comes back as is', async () => {
+  const sent = []
+  const fetchImpl = async (url, init) => {
+    sent.push({ url, init })
+    return new Response('event: message_start\ndata: {}\n\n', { status: 200, headers: { 'content-type': 'text/event-stream' } })
+  }
+  const { routes, enabled } = makeCoachProxy({ env: { ANTHROPIC_API_KEY: 'sk-ant-server' }, fetchImpl })
+  assert.equal(enabled, true)
+  const res = await routes['POST /api/coach/claude/v1/messages'](req(MSG), user)
+  assert.equal(res.status, 200)
+  assert.equal(res.headers.get('content-type'), 'text/event-stream')
+  assert.equal(await res.text(), 'event: message_start\ndata: {}\n\n')
+  assert.equal(sent[0].url, 'https://api.anthropic.com/v1/messages')
+  assert.equal(sent[0].init.headers['x-api-key'], 'sk-ant-server')
+  assert.equal(JSON.parse(sent[0].init.body).max_tokens, 16000)
+})
+
+test('nobody signed in, no key, or a bad body: nothing reaches Anthropic', async () => {
+  const fetchImpl = async () => { throw new Error('must not call') }
+  const on = makeCoachProxy({ env: { ANTHROPIC_API_KEY: 'k' }, fetchImpl }).routes['POST /api/coach/claude/v1/messages']
+  assert.equal((await on(req(MSG), { user: null })).status, 401)
+  assert.equal((await on(req({ ...MSG, model: 'gpt-5' }), user)).status, 400)
+  const off = makeCoachProxy({ env: {}, fetchImpl })
+  assert.equal(off.enabled, false)
+  assert.equal((await off.routes['POST /api/coach/claude/v1/messages'](req(MSG), user)).status, 503)
+})
+
+test('the model list keeps Claude models only', async () => {
+  const fetchImpl = async () => new Response(JSON.stringify({ data: [{ id: 'claude-sonnet-5-5' }, { id: 'weird id' }] }), { status: 200 })
+  const res = await makeCoachProxy({ env: { ANTHROPIC_API_KEY: 'k' }, fetchImpl }).routes['GET /api/coach/claude/v1/models'](req(null, 'GET'), user)
+  assert.deepEqual(await res.json(), { data: [{ id: 'claude-sonnet-5-5' }] })
+})

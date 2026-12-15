@@ -8,6 +8,7 @@
 // The sync rules are openGym's own (api/sync-stamps.js), imported, not copied.
 import { stampPut } from '../api/sync-stamps.js'
 import { makePush } from './push-core.mjs'
+import { makeCoachProxy } from './coach-proxy.mjs'
 
 const COOKIE = 'gt_session'
 const WID_KEEP = 50
@@ -142,7 +143,11 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send } = {}) {
 
     'GET /api/config': async (req, s) => json(200, {
       invite_only: true, allow_guest: true, password_login: true, passkeys: false,
-      signed_in: !!s.user
+      signed_in: !!s.user,
+      // As openGym's server answers a session: a `coach` key (null: no server Coach here).
+      ...(s.user ? { coach: null } : {}),
+      // GymTrack: the Coach runs in the page through coach-proxy.mjs, when a Claude key is set.
+      gymtrack_coach: coach.enabled
     }, s.cookie),
 
     'GET /api/me': async (req, s) => (s.user ? json(200, { user: publicUser(s.user) }, s.cookie) : json(401, { error: 'not signed in' }, s.cookie)),
@@ -237,6 +242,10 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send } = {}) {
       return res
     }
   }
+  // GymTrack: the Coach's relay to Claude (coach-proxy.mjs). Its answers stream, so they go
+  // back as they are, not through json().
+  const coach = makeCoachProxy({ env, fetchImpl })
+  Object.assign(routes, coach.routes)
   const noSession = new Set(['GET /api/health', ...push.noSession])
 
   return async function handle(req) {

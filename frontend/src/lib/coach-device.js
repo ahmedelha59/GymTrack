@@ -11,6 +11,7 @@
 // This module is intentionally light. The setup screen imports it before the user has chosen
 // anything, and the promise there is that nothing AI-shaped loads until they do.
 import { readJsonFile, writeJsonFile } from './mobile.js'
+import { gymtrackCoachOn, gymtrackDevice } from './coach-gymtrack.js'
 
 const FILE = 'opengym-coach.json'
 
@@ -42,22 +43,28 @@ export const coachLimits = d => {
 }
 
 let cache = null
-export async function loadCoachDevice() {
+// GymTrack: on the web with the relay, Anthropic through it, whatever the file says. Applied to
+// every read, the cached one included, and never written back to the file.
+const view = d => (gymtrackCoachOn() ? gymtrackDevice(d) : d)
+async function loadRaw() {
   if (cache) return cache
   const saved = await readJsonFile(FILE)
   cache = { ...DEFAULTS, ...(saved && typeof saved === 'object' ? saved : {}) }
   if (!COACH_MODES.includes(cache.mode)) cache.mode = 'off'
   return cache
 }
+export async function loadCoachDevice() {
+  return view(await loadRaw())
+}
 export async function saveCoachDevice(patch) {
-  const cur = await loadCoachDevice()
+  const cur = await loadRaw()
   const next = { ...cur, ...patch }
   // A hand-edited file (or a caller that skipped a clamp) must not leave an out-of-range dial
   // behind: the stored object is always the clamped one, merged with whatever was there before.
   if (patch && patch.limits) next.limits = coachLimits({ limits: { ...coachLimits(cur), ...patch.limits } })
   cache = next
   await writeJsonFile(FILE, next)
-  return next
+  return view(next)
 }
 /** The part of it a UI may show: never the pending proposal, never the handle. */
 export const coachDeviceSettings = d => d ? { mode: d.mode, provider: d.provider, model: d.model, baseUrl: d.baseUrl, limits: coachLimits(d) } : null

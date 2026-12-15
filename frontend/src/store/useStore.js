@@ -27,6 +27,7 @@ import { loadRemote, chooseLocal, forgetRemote, connect, connectWithProvider, no
 import { takeOidcReturn } from '../lib/oidc.js'
 import { loadCfAccess, reloadCfAccess } from '../lib/cf-access.js'
 import { loadCoachDevice, saveCoachDevice, coachDeviceSettings } from '../lib/coach-device.js'
+import { setGymtrackCoach } from '../lib/coach-gymtrack.js'
 import { initCoachSchedule } from '../lib/coach-schedule.js'
 import { RTL_LANGS } from '../lib/i18n-core.ts'
 import { DEFAULT_TEMPLATE_ID } from '../lib/structuralBalanceTemplates.js'
@@ -1832,7 +1833,13 @@ export const useStore = create((set, get) => {
     async refreshConfig() {
       if (configFetch) return configFetch
       configFetch = (async () => {
-        try { const c = await api('/api/config'); rememberDefaultLang(c); set({ config: c }); return c }
+        try {
+          const c = await api('/api/config'); rememberDefaultLang(c)
+          // GymTrack: the web Coach through the Claude relay (lib/coach-gymtrack.js), signed in only.
+          if (setGymtrackCoach(c, get().user)) set({ config: c, coachLocal: coachDeviceSettings(await loadCoachDevice()) })
+          else set({ config: c })
+          return c
+        }
         catch { return null }
         finally { configFetch = null }
       })()
@@ -1909,6 +1916,8 @@ export const useStore = create((set, get) => {
         // nothing on this path waits for the answer. A copy that has the key was made for a
         // session and is already the right answer, Coach or no Coach.
         if (get().config && !('coach' in get().config)) get().refreshConfig()
+        // GymTrack: the web Coach through the Claude relay, now that someone is signed in.
+        else if (setGymtrackCoach(get().config, u)) loadCoachDevice().then(d => set({ coachLocal: coachDeviceSettings(d) })).catch(() => {})
       } else { rejoined = false; adoptHold = false; localStorage.removeItem('gym_user') }
       set({ user: u })
       // Another account, or none: what is in flight was for the previous one (GHSA-656w-p99j-x8hf).
