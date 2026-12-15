@@ -6174,4 +6174,13 @@ export default {
   "Tough conditions (cold, heat, travel…)": "Sunkios sąlygos (šaltis, karštis, kelionė…)",
   "Anything else today?": "Dar kas nors šiandien?",
   "Last time was a rough day, so the miss does not count. Same again.": "Praėjusį kartą buvo sunki diena, todėl nesėkmė neskaičiuojama. Tas pats dar kartą.",
+  "Spotify playlist": "Spotify grojaraštis",
+  "In Spotify: Share → Copy link, then paste it here.": "Spotify: Bendrinti → Kopijuoti nuorodą, tada įklijuok čia.",
+  "Opens in the Spotify app. Press play there.": "Atsidaro Spotify programėlėje. Ten paspausk groti.",
+  "Not a Spotify link we can open.": "Tai ne Spotify nuoroda, kurią galime atidaryti.",
+  "Open it when a workout starts": "Atidaryti pradedant treniruotę",
+  "Spotify opens on your playlist as the session begins.": "Spotify atidaro tavo grojaraštį, kai prasideda treniruotė.",
+  "Open my playlist": "Atidaryti mano grojaraštį",
+  "Music": "Muzika",
+  "Now, for the warm-up.": "Dabar, apšilimui.",
 }

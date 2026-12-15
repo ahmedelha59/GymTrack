@@ -20,6 +20,8 @@ export const PAGES = {
   modules: { title: 'Modules', icon: 'grid', tint: 'var(--blue)', kw: 'modules features plugins extras enable disable turn on off hide simplify lean minimal clutter just training everything preset' },
   workout: { title: 'Workout', icon: 'play', tint: 'var(--green)' },
   alerts: { title: 'Timer alerts', icon: 'speaker', tint: 'var(--pink)' },
+  // GymTrack: the Spotify playlist (lib/spotify.ts), opened before or during a workout.
+  music: { title: 'Music', icon: 'music', tint: 'var(--green)', kw: 'music spotify playlist songs warm up warmup album podcast' },
   reminders: { title: 'Reminders', icon: 'bell', tint: 'var(--red)', kw: 'reminder notification sound tone ringtone' },
   plan: { title: 'Plan & schedule', icon: 'calendar', tint: 'var(--orange)' },
   units: { title: 'Units & language', icon: 'ruler', tint: 'var(--teal)' },
@@ -67,7 +69,7 @@ export const PAGE_IDS = Object.keys(PAGES)
 // The root, top to bottom, under headings (#1105): what you change week to week, what you set once,
 // what openGym talks to, then housekeeping. Whether a row shows is onRoot's call.
 export const ROOT_GROUPS = [
-  { title: 'Training', ids: ['workout', 'alerts', 'plan', 'reminders'] },
+  { title: 'Training', ids: ['workout', 'music', 'alerts', 'plan', 'reminders'] },
   { title: 'Set once', ids: ['units', 'equipment', 'look', 'modules'] },
   { title: 'Connections', ids: ['watches', 'zepp', 'integrations', 'coach'] },
   { ids: ['data', 'about'] },
@@ -180,6 +182,8 @@ export const SEARCH = [
   { page: 'workout', title: 'Next exercise when the rest ends', icon: 'chevronRight', tint: 'var(--teal)', kw: 'auto advance next exercise automatically rest ends over hands free move on cards focus' },
   { page: 'workout', title: 'Start button', icon: 'play', tint: 'var(--green)', kw: 'start button pick choose routine workout long press today plan which', opts: ['Today’s plan', 'Let me pick'] },
   { page: 'workout', title: 'Preview before starting', icon: 'list', tint: 'var(--blue)', kw: 'preview look first before start routine exercises weights confirm' },
+  // GymTrack: the Spotify page (lib/spotify.ts). Its other rows show once a link reads.
+  { page: 'music', title: 'Spotify playlist', icon: 'music', tint: 'var(--green)', kw: 'spotify playlist music songs link album podcast warm up warmup' },
   { page: 'workout', title: 'Daily check-in', icon: 'moon', tint: 'var(--indigo)', mod: 'health', kw: 'check in checkin daily form readiness sleep energy soreness sore stress mood lighter deload tired how do you feel watch wrist' },
   { page: 'workout', title: 'Weigh in before workouts', icon: 'scale', tint: 'var(--green)', mod: 'body', kw: 'body weight weigh scale start' },
   { page: 'workout', title: 'Keep screen awake', icon: 'phoneScreen', tint: 'var(--yellow)', kw: 'wake lock screen sleep display on', when: c => c.wakeOK || !c.mobile },

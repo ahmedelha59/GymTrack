@@ -87,6 +87,7 @@ import { sessionGymView, gymsOf, activeGym, gymLabel, switchGym, reRoundOpenSets
 import { gymNoteFor } from '../lib/journal.js'
 import { exView, viewEntry, inEntryUnit, shownWeight } from '../lib/ex-unit.js'
 import { setTrendOn, setTrendsFor, trendGlyph, trendLabel } from '../lib/set-trend.js'
+import { spotifyOf, openSpotify } from '../lib/spotify.ts'
 import { formulaOf } from '../lib/onerm.ts'
 import { cues } from '../lib/spoken-cues.js'
 import { recordBaseline, entryRecords, recordHint, liveRecordsOn, recordHintsOn, recordSoundOn } from '../lib/set-records.js'
@@ -2123,6 +2124,8 @@ function ActiveWorkout() {
         { icon: 'plusCircle', label: t('Add exercise'), onClick: addExercise },
         { icon: 'note', label: A.note ? t('Edit session note') : t('Add session note'), onClick: sessionNoteSheet },
         { icon: 'layout', label: t('Layout'), sub: LAYOUT_LABEL[workoutView] || LAYOUT_LABEL.cards, onClick: openLayoutMenu },
+        // GymTrack: the playlist from Settings → Workout, in the Spotify app (lib/spotify.ts)
+        spotifyOf(S) && { icon: 'music', label: t('Open my playlist'), sub: 'Spotify', onClick: () => openSpotify(S.spotifyUrl) },
       ] },
       { more: [{ items: [
         !editing && { icon: 'clipboard', label: t('Add routine'), sub: t('Bring another routine into this session'), onClick: addRoutineToSessionSheet },

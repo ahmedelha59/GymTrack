@@ -6181,4 +6181,13 @@ export default {
   "Tough conditions (cold, heat, travel…)": "Nehéz körülmények (hideg, hőség, utazás…)",
   "Anything else today?": "Valami más ma?",
   "Last time was a rough day, so the miss does not count. Same again.": "Legutóbb nehéz nap volt, így a kihagyás nem számít. Ugyanaz újra.",
+  "Spotify playlist": "Spotify-lejátszási lista",
+  "In Spotify: Share → Copy link, then paste it here.": "A Spotifyban: Megosztás → Link másolása, majd illeszd be ide.",
+  "Opens in the Spotify app. Press play there.": "A Spotify alkalmazásban nyílik meg. Ott indítsd el a lejátszást.",
+  "Not a Spotify link we can open.": "Ez nem olyan Spotify-link, amit meg tudunk nyitni.",
+  "Open it when a workout starts": "Megnyitás az edzés kezdetén",
+  "Spotify opens on your playlist as the session begins.": "A Spotify megnyitja a listádat, amikor indul az edzés.",
+  "Open my playlist": "Lejátszási listám megnyitása",
+  "Music": "Zene",
+  "Now, for the warm-up.": "Most, a bemelegítéshez.",
 }

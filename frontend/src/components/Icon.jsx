@@ -94,6 +94,8 @@ const P = {
   bars: <path d="M6 17.6v-2.4M10 17.6v-5M14 17.6v-7.6M18 17.6V6.4" />,
   linkDashed: <><path d="M10.2 13.8a3.6 3.6 0 0 0 5.4.4l2.6-2.6a3.6 3.6 0 0 0-5.1-5.1l-1.5 1.5" strokeDasharray="2.2 2.2" /><path d="M13.8 10.2a3.6 3.6 0 0 0-5.4-.4l-2.6 2.6a3.6 3.6 0 0 0 5.1 5.1l1.5-1.5" strokeDasharray="2.2 2.2" /></>,
   play: <path d="M8.4 5.6 18 12l-9.6 6.4Z" />,
+  // GymTrack: music, for the Spotify playlist (lib/spotify.ts): a double note
+  music: <><path d="M9.2 17.4V6.4l9.6-2.2v11" /><circle cx="6.8" cy="17.4" r="2.4" /><circle cx="16.4" cy="15.2" r="2.4" /></>,
   pause: <path d="M9.4 5.8v12.4M14.6 5.8v12.4" />,
   // Settings → Timer alerts → Voice: recording a clip of your own, and stopping it.
   mic: <><rect x="9" y="3.6" width="6" height="10.4" rx="3" /><path d="M5.8 11.2a6.2 6.2 0 0 0 12.4 0M12 17.4v3" /></>,

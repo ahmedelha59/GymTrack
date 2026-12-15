@@ -6198,4 +6198,13 @@ export default {
   "Tough conditions (cold, heat, travel…)": "Schwierige Bedingungen (Kälte, Hitze, Reise…)",
   "Anything else today?": "Sonst noch etwas heute?",
   "Last time was a rough day, so the miss does not count. Same again.": "Letztes Mal war ein schwerer Tag, der Fehlversuch zählt also nicht. Noch einmal dasselbe.",
+  "Spotify playlist": "Spotify-Playlist",
+  "In Spotify: Share → Copy link, then paste it here.": "In Spotify: Teilen → Link kopieren, dann hier einfügen.",
+  "Opens in the Spotify app. Press play there.": "Öffnet sich in der Spotify-App. Dort auf Play tippen.",
+  "Not a Spotify link we can open.": "Kein Spotify-Link, den wir öffnen können.",
+  "Open it when a workout starts": "Beim Trainingsstart öffnen",
+  "Spotify opens on your playlist as the session begins.": "Spotify öffnet deine Playlist, sobald das Training beginnt.",
+  "Open my playlist": "Meine Playlist öffnen",
+  "Music": "Musik",
+  "Now, for the warm-up.": "Jetzt, fürs Aufwärmen.",
 }

@@ -6118,4 +6118,13 @@ export default {
   "Tough conditions (cold, heat, travel…)": "Hårde forhold (kulde, varme, rejse…)",
   "Anything else today?": "Noget andet i dag?",
   "Last time was a rough day, so the miss does not count. Same again.": "Sidst var en hård dag, så misset tæller ikke. Det samme igen.",
+  "Spotify playlist": "Spotify-playliste",
+  "In Spotify: Share → Copy link, then paste it here.": "I Spotify: Del → Kopiér link, og indsæt det her.",
+  "Opens in the Spotify app. Press play there.": "Åbner i Spotify-appen. Tryk på afspil der.",
+  "Not a Spotify link we can open.": "Ikke et Spotify-link, vi kan åbne.",
+  "Open it when a workout starts": "Åbn den, når en træning starter",
+  "Spotify opens on your playlist as the session begins.": "Spotify åbner din playliste, når træningen begynder.",
+  "Open my playlist": "Åbn min playliste",
+  "Music": "Musik",
+  "Now, for the warm-up.": "Nu, til opvarmningen.",
 }

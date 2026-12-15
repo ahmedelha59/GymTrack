@@ -6171,4 +6171,13 @@ export default {
   "Tough conditions (cold, heat, travel…)": "條件艱困（寒冷、炎熱、旅途…）",
   "Anything else today?": "今天還有別的嗎？",
   "Last time was a rough day, so the miss does not count. Same again.": "上次狀況不好，所以這次未達成不算。再做一次同樣的。",
+  "Spotify playlist": "Spotify 播放清單",
+  "In Spotify: Share → Copy link, then paste it here.": "在 Spotify 中：分享 → 複製連結，然後貼到這裡。",
+  "Opens in the Spotify app. Press play there.": "會在 Spotify App 中開啟。在那裡按播放。",
+  "Not a Spotify link we can open.": "這不是可以開啟的 Spotify 連結。",
+  "Open it when a workout starts": "開始訓練時開啟",
+  "Spotify opens on your playlist as the session begins.": "訓練開始時，Spotify 會開啟你的播放清單。",
+  "Open my playlist": "開啟我的播放清單",
+  "Music": "音樂",
+  "Now, for the warm-up.": "現在開啟，熱身用。",
 }

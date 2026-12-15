@@ -6144,4 +6144,13 @@ export default {
   "Tough conditions (cold, heat, travel…)": "Điều kiện khắc nghiệt (lạnh, nóng, đi lại…)",
   "Anything else today?": "Hôm nay còn gì khác không?",
   "Last time was a rough day, so the miss does not count. Same again.": "Lần trước là một ngày khó khăn, nên lần hụt không tính. Lặp lại như cũ.",
+  "Spotify playlist": "Danh sách phát Spotify",
+  "In Spotify: Share → Copy link, then paste it here.": "Trong Spotify: Chia sẻ → Sao chép liên kết, rồi dán vào đây.",
+  "Opens in the Spotify app. Press play there.": "Mở trong ứng dụng Spotify. Bấm phát ở đó.",
+  "Not a Spotify link we can open.": "Đây không phải liên kết Spotify có thể mở.",
+  "Open it when a workout starts": "Mở khi bắt đầu buổi tập",
+  "Spotify opens on your playlist as the session begins.": "Spotify mở danh sách phát của bạn khi buổi tập bắt đầu.",
+  "Open my playlist": "Mở danh sách phát của tôi",
+  "Music": "Âm nhạc",
+  "Now, for the warm-up.": "Ngay bây giờ, để khởi động.",
 };

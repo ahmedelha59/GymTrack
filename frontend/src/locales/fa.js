@@ -6144,4 +6144,13 @@ export default {
   "Tough conditions (cold, heat, travel…)": "شرایط سخت (سرما، گرما، سفر…)",
   "Anything else today?": "امروز چیز دیگری هست؟",
   "Last time was a rough day, so the miss does not count. Same again.": "دفعهٔ قبل روز سختی بود، پس این ناکامی حساب نمی‌شود. همان دوباره.",
+  "Spotify playlist": "پلی‌لیست Spotify",
+  "In Spotify: Share → Copy link, then paste it here.": "در Spotify: اشتراک‌گذاری ← کپی پیوند، سپس اینجا بچسبان.",
+  "Opens in the Spotify app. Press play there.": "در اپ Spotify باز می‌شود. آنجا پخش را بزن.",
+  "Not a Spotify link we can open.": "این پیوند Spotify قابل باز شدن نیست.",
+  "Open it when a workout starts": "هنگام شروع تمرین باز شود",
+  "Spotify opens on your playlist as the session begins.": "Spotify با شروع جلسه پلی‌لیستت را باز می‌کند.",
+  "Open my playlist": "باز کردن پلی‌لیستم",
+  "Music": "موسیقی",
+  "Now, for the warm-up.": "همین حالا، برای گرم کردن.",
 }

@@ -6110,4 +6110,13 @@ export default {
   "Tough conditions (cold, heat, travel…)": "厳しい条件（寒さ、暑さ、移動…）",
   "Anything else today?": "ほかに今日のことは？",
   "Last time was a rough day, so the miss does not count. Same again.": "前回は調子の悪い日だったので、未達はカウントしません。同じ内容でもう一度。",
+  "Spotify playlist": "Spotify プレイリスト",
+  "In Spotify: Share → Copy link, then paste it here.": "Spotify で「共有 → リンクをコピー」して、ここに貼り付け。",
+  "Opens in the Spotify app. Press play there.": "Spotify アプリで開きます。再生はそちらで。",
+  "Not a Spotify link we can open.": "開ける Spotify のリンクではありません。",
+  "Open it when a workout starts": "ワークアウト開始時に開く",
+  "Spotify opens on your playlist as the session begins.": "セッションが始まると Spotify がプレイリストを開きます。",
+  "Open my playlist": "プレイリストを開く",
+  "Music": "音楽",
+  "Now, for the warm-up.": "今すぐ、ウォームアップ用に。",
 }

@@ -6178,4 +6178,13 @@ export default {
   "Tough conditions (cold, heat, travel…)": "कठिन हालात (ठंड, गर्मी, यात्रा…)",
   "Anything else today?": "आज और कुछ?",
   "Last time was a rough day, so the miss does not count. Same again.": "पिछली बार दिन मुश्किल था, इसलिए यह चूक नहीं गिनी जाएगी। फिर से वही।",
+  "Spotify playlist": "Spotify प्लेलिस्ट",
+  "In Spotify: Share → Copy link, then paste it here.": "Spotify में: शेयर → लिंक कॉपी करें, फिर यहाँ पेस्ट करें।",
+  "Opens in the Spotify app. Press play there.": "Spotify ऐप में खुलता है। वहाँ प्ले दबाएँ।",
+  "Not a Spotify link we can open.": "यह ऐसा Spotify लिंक नहीं है जिसे हम खोल सकें।",
+  "Open it when a workout starts": "वर्कआउट शुरू होने पर खोलें",
+  "Spotify opens on your playlist as the session begins.": "सत्र शुरू होते ही Spotify आपकी प्लेलिस्ट खोल देता है।",
+  "Open my playlist": "मेरी प्लेलिस्ट खोलें",
+  "Music": "संगीत",
+  "Now, for the warm-up.": "अभी, वार्म-अप के लिए।",
 }

@@ -6085,4 +6085,13 @@ export default {
   "Tough conditions (cold, heat, travel…)": "Vaikeat olosuhteet (kylmä, kuumuus, matkustus…)",
   "Anything else today?": "Jotain muuta tänään?",
   "Last time was a rough day, so the miss does not count. Same again.": "Viime kerta oli raskas päivä, joten epäonnistuminen ei lasketa. Sama uudestaan.",
+  "Spotify playlist": "Spotify-soittolista",
+  "In Spotify: Share → Copy link, then paste it here.": "Spotifyssa: Jaa → Kopioi linkki, ja liitä se tähän.",
+  "Opens in the Spotify app. Press play there.": "Avautuu Spotify-sovellukseen. Paina siellä toistoa.",
+  "Not a Spotify link we can open.": "Tämä ei ole Spotify-linkki, jonka voimme avata.",
+  "Open it when a workout starts": "Avaa treenin alkaessa",
+  "Spotify opens on your playlist as the session begins.": "Spotify avaa soittolistasi, kun treeni alkaa.",
+  "Open my playlist": "Avaa soittolistani",
+  "Music": "Musiikki",
+  "Now, for the warm-up.": "Nyt, lämmittelyyn.",
 }

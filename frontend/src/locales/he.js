@@ -6085,4 +6085,13 @@ export default {
   "Tough conditions (cold, heat, travel…)": "תנאים קשים (קור, חום, נסיעה…)",
   "Anything else today?": "עוד משהו היום?",
   "Last time was a rough day, so the miss does not count. Same again.": "בפעם הקודמת היה יום קשה, אז הפספוס לא נחשב. אותו דבר שוב.",
+  "Spotify playlist": "פלייליסט ב-Spotify",
+  "In Spotify: Share → Copy link, then paste it here.": "ב-Spotify: שיתוף ← העתקת קישור, ואז הדבק כאן.",
+  "Opens in the Spotify app. Press play there.": "נפתח באפליקציית Spotify. לחץ שם על הפעלה.",
+  "Not a Spotify link we can open.": "זה לא קישור Spotify שאפשר לפתוח.",
+  "Open it when a workout starts": "לפתוח כשאימון מתחיל",
+  "Spotify opens on your playlist as the session begins.": "Spotify פותח את הפלייליסט שלך כשהאימון מתחיל.",
+  "Open my playlist": "לפתוח את הפלייליסט שלי",
+  "Music": "מוזיקה",
+  "Now, for the warm-up.": "עכשיו, לחימום.",
 }

@@ -6189,4 +6189,13 @@ export default {
   "Tough conditions (cold, heat, travel…)": "สภาพไม่เอื้อ (หนาว ร้อน เดินทาง…)",
   "Anything else today?": "วันนี้มีอะไรอีกไหม?",
   "Last time was a rough day, so the miss does not count. Same again.": "ครั้งที่แล้วเป็นวันที่แย่ จึงไม่นับว่าพลาด ทำแบบเดิมอีกครั้ง",
+  "Spotify playlist": "เพลย์ลิสต์ Spotify",
+  "In Spotify: Share → Copy link, then paste it here.": "ใน Spotify: แชร์ → คัดลอกลิงก์ แล้ววางที่นี่",
+  "Opens in the Spotify app. Press play there.": "เปิดในแอป Spotify กดเล่นที่นั่น",
+  "Not a Spotify link we can open.": "ไม่ใช่ลิงก์ Spotify ที่เปิดได้",
+  "Open it when a workout starts": "เปิดเมื่อเริ่มออกกำลังกาย",
+  "Spotify opens on your playlist as the session begins.": "Spotify จะเปิดเพลย์ลิสต์ของคุณเมื่อเริ่มเซสชัน",
+  "Open my playlist": "เปิดเพลย์ลิสต์ของฉัน",
+  "Music": "เพลง",
+  "Now, for the warm-up.": "ตอนนี้ สำหรับวอร์มอัพ",
 }

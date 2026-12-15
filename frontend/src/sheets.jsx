@@ -152,6 +152,7 @@ import { isOn } from './lib/modules.js'
 import { checkinMode, withForm, readForm, goLighter, canGoLighter, LIGHTER_KINDS } from './lib/daily-form.js'
 import { sleepHoursOn } from './lib/vitals.js'
 import DailyCheckin from './components/DailyCheckin.jsx'
+import { spotifyAutoOn, openSpotify } from './lib/spotify.ts'
 
 const S = () => useStore.getState().S
 const update = (...a) => useStore.getState().update(...a)
@@ -4384,6 +4385,9 @@ export function beginWorkout(routineIds, bw, { id = null, start = null, lead = n
   // A start from the preview, the check-in or the weigh-in can land after another one began (the
   // watch, a second tap): resume that one, never replace it. A watch start carries its own id.
   if (st.active && !id) { navToWorkout(); return }
+  // GymTrack: the playlist opens in Spotify, still inside the tap that started the session (a
+  // browser blocks it later). Not for a session the watch started: nobody tapped on this phone.
+  if (!id && spotifyAutoOn(st)) openSpotify(st.spotifyUrl)
   const built = buildCombinedEntries(st, routineIds)
   const { routineIds: rids, routines } = built
   // The leftovers keep their own routine's `rid`, so the history reads them back per routine;

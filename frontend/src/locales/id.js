@@ -6143,4 +6143,13 @@ export default {
   "Tough conditions (cold, heat, travel…)": "Kondisi berat (dingin, panas, perjalanan…)",
   "Anything else today?": "Ada lagi hari ini?",
   "Last time was a rough day, so the miss does not count. Same again.": "Terakhir kali adalah hari yang berat, jadi kegagalannya tidak dihitung. Sama lagi.",
+  "Spotify playlist": "Playlist Spotify",
+  "In Spotify: Share → Copy link, then paste it here.": "Di Spotify: Bagikan → Salin tautan, lalu tempel di sini.",
+  "Opens in the Spotify app. Press play there.": "Terbuka di aplikasi Spotify. Tekan putar di sana.",
+  "Not a Spotify link we can open.": "Bukan tautan Spotify yang bisa kami buka.",
+  "Open it when a workout starts": "Buka saat latihan dimulai",
+  "Spotify opens on your playlist as the session begins.": "Spotify membuka playlist-mu saat sesi dimulai.",
+  "Open my playlist": "Buka playlist-ku",
+  "Music": "Musik",
+  "Now, for the warm-up.": "Sekarang, untuk pemanasan.",
 };

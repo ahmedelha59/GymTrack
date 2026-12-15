@@ -6178,4 +6178,13 @@ export default {
   "Tough conditions (cold, heat, travel…)": "힘든 환경 (추위, 더위, 이동…)",
   "Anything else today?": "오늘 다른 건요?",
   "Last time was a rough day, so the miss does not count. Same again.": "지난번은 힘든 날이었으니 실패는 세지 않아요. 같은 걸 다시.",
+  "Spotify playlist": "Spotify 플레이리스트",
+  "In Spotify: Share → Copy link, then paste it here.": "Spotify에서 공유 → 링크 복사 후 여기에 붙여 넣으세요.",
+  "Opens in the Spotify app. Press play there.": "Spotify 앱에서 열려요. 재생은 거기서 눌러 주세요.",
+  "Not a Spotify link we can open.": "열 수 있는 Spotify 링크가 아니에요.",
+  "Open it when a workout starts": "운동 시작 시 열기",
+  "Spotify opens on your playlist as the session begins.": "세션이 시작되면 Spotify가 플레이리스트를 열어요.",
+  "Open my playlist": "내 플레이리스트 열기",
+  "Music": "음악",
+  "Now, for the warm-up.": "지금, 워밍업용으로.",
 }

@@ -6144,4 +6144,13 @@ export default {
   "Tough conditions (cold, heat, travel…)": "Náročné podmínky (zima, horko, cestování…)",
   "Anything else today?": "Ještě něco dnes?",
   "Last time was a rough day, so the miss does not count. Same again.": "Minule byl špatný den, takže nezdar se nepočítá. Znovu totéž.",
+  "Spotify playlist": "Playlist na Spotify",
+  "In Spotify: Share → Copy link, then paste it here.": "Ve Spotify: Sdílet → Kopírovat odkaz, pak ho vlož sem.",
+  "Opens in the Spotify app. Press play there.": "Otevře se v aplikaci Spotify. Tam stiskni přehrát.",
+  "Not a Spotify link we can open.": "Tohle není odkaz Spotify, který umíme otevřít.",
+  "Open it when a workout starts": "Otevřít na začátku tréninku",
+  "Spotify opens on your playlist as the session begins.": "Spotify otevře tvůj playlist, jakmile trénink začne.",
+  "Open my playlist": "Otevřít můj playlist",
+  "Music": "Hudba",
+  "Now, for the warm-up.": "Teď, na rozcvičku.",
 }

@@ -6178,4 +6178,13 @@ export default {
   "Tough conditions (cold, heat, travel…)": "Zor koşullar (soğuk, sıcak, yolculuk…)",
   "Anything else today?": "Bugün başka bir şey var mı?",
   "Last time was a rough day, so the miss does not count. Same again.": "Geçen sefer zor bir gündü, bu yüzden kaçırılanlar sayılmaz. Aynısı tekrar.",
+  "Spotify playlist": "Spotify çalma listesi",
+  "In Spotify: Share → Copy link, then paste it here.": "Spotify'da: Paylaş → Bağlantıyı kopyala, sonra buraya yapıştır.",
+  "Opens in the Spotify app. Press play there.": "Spotify uygulamasında açılır. Oradan oynat'a bas.",
+  "Not a Spotify link we can open.": "Açabileceğimiz bir Spotify bağlantısı değil.",
+  "Open it when a workout starts": "Antrenman başlarken aç",
+  "Spotify opens on your playlist as the session begins.": "Antrenman başlayınca Spotify çalma listeni açar.",
+  "Open my playlist": "Çalma listemi aç",
+  "Music": "Müzik",
+  "Now, for the warm-up.": "Şimdi, ısınma için.",
 }

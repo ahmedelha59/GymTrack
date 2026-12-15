@@ -128,6 +128,7 @@ import { offlineBuild } from '../lib/build-caps.js'
 import NetworkLogPage, { NetworkLogRow } from './NetworkLog.jsx'
 import ReminderSounds from '../components/ReminderSounds.jsx'
 import DisplayRows from '../components/DisplayRows.jsx'
+import { spotifyOf, openSpotify } from '../lib/spotify.ts'
 
 /* Settings (v1.3.11). The root is one screen: an account card, a row per page under four headings
    (/settings/<page>), and a search over every row. Rare things live one level further down
@@ -507,6 +508,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
   // The value a root row shows, so most questions are answered without opening the page.
   const preview = {
     workout: () => (S.restSec > 0 ? t('{0} rest', fmtRest(S.restSec)) : t('No rest timer')) + ' · ' + layoutLabel,
+    music: () => (spotifyOf(S) ? 'Spotify' : t('Off')),
     alerts: () => [S.sound ? t('Sound') : null, canVibrate && S.vibrate !== false ? t('Vibrate') : null, S.timerFlash ? t('Flash') : null].filter(Boolean).join(' · ') || t('Silent'),
     reminders: () => (S.reminder?.on ? (S.reminder.time || DEF.reminder?.time || '') : t('Off')),
     plan: () => (mode === 'rotation' ? t('Rotation') : t('Fixed Week')) + ' · ' + shortWeekday(weekStartOf(S)),
@@ -594,6 +596,25 @@ export default function Settings({ page = null, find = null, via = null, entryKe
 
   const pages = {
     modules: () => <ModulesPage />,
+    // GymTrack: the Spotify playlist (lib/spotify.ts): the link, opened now (the warm-up) or when
+    // a workout starts, and from the workout's ⋯ menu. The link pasted from Spotify, nothing else.
+    music: () => <Section>
+      <Row icon="music" iconTint="var(--green)" title={t('Spotify playlist')}
+        subtitle={!S.spotifyUrl ? t('In Spotify: Share → Copy link, then paste it here.')
+          : spotifyOf(S) ? t('Opens in the Spotify app. Press play there.') : t('Not a Spotify link we can open.')} />
+      <div style={{ padding: '0 16px 12px' }}>
+        <input className="input" type="url" inputMode="url" autoComplete="off" spellCheck={false}
+          aria-label={t('Spotify playlist')} placeholder="https://open.spotify.com/playlist/…" maxLength={300}
+          value={S.spotifyUrl || ''} onChange={e => { const v = e.target.value.trim(); update(s => { if (v) s.spotifyUrl = v; else delete s.spotifyUrl }) }} />
+      </div>
+      {spotifyOf(S) && <Row icon="play" iconTint="var(--green)" title={t('Open my playlist')}
+        subtitle={t('Now, for the warm-up.')} accessory="chevron" onClick={() => openSpotify(S.spotifyUrl)} />}
+      {spotifyOf(S) && <Row icon="play" iconTint="var(--green)" title={t('Open it when a workout starts')}
+        subtitle={t('Spotify opens on your playlist as the session begins.')}>
+        <Switch aria-label={t('Open it when a workout starts')} checked={S.spotifyAuto === true}
+          onChange={v => update(s => { if (v) s.spotifyAuto = true; else delete s.spotifyAuto })} />
+      </Row>}
+    </Section>,
     watches: () => <Section>{WATCH_PAGES.filter(id => pageVisible(id, ctx)).map(id => <Row key={id} icon={PAGES[id].icon} iconTint={PAGES[id].tint}
       title={t(PAGES[id].title)} accessory="chevron" onClick={() => open(id)} />)}</Section>,
     watch: () => <WatchSettingsPage />,

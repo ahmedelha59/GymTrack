@@ -4580,6 +4580,15 @@ export const PT_BR_OVERRIDES = {
   "Tough conditions (cold, heat, travel…)": "Condições difíceis (frio, calor, viagem…)",
   "Anything else today?": "Mais alguma coisa hoje?",
   "Last time was a rough day, so the miss does not count. Same again.": "Da última vez foi um dia difícil, então a falha não conta. O mesmo de novo.",
+  "Spotify playlist": "Playlist do Spotify",
+  "In Spotify: Share → Copy link, then paste it here.": "No Spotify: Compartilhar → Copiar link, e cole aqui.",
+  "Opens in the Spotify app. Press play there.": "Abre no app do Spotify. Toque em reproduzir lá.",
+  "Not a Spotify link we can open.": "Não é um link do Spotify que dê para abrir.",
+  "Open it when a workout starts": "Abrir ao começar o treino",
+  "Spotify opens on your playlist as the session begins.": "O Spotify abre sua playlist quando a sessão começa.",
+  "Open my playlist": "Abrir minha playlist",
+  "Music": "Música",
+  "Now, for the warm-up.": "Agora, para o aquecimento.",
 }
 
 export default { ...pt, ...PT_BR_OVERRIDES }

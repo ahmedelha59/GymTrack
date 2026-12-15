@@ -6207,4 +6207,13 @@ export default {
   "Tough conditions (cold, heat, travel…)": "Condicions difícils (fred, calor, viatge…)",
   "Anything else today?": "Alguna cosa més avui?",
   "Last time was a rough day, so the miss does not count. Same again.": "L’última vegada va ser un dia dolent, així que la fallada no compta. El mateix un altre cop.",
+  "Spotify playlist": "Llista de Spotify",
+  "In Spotify: Share → Copy link, then paste it here.": "A Spotify: Comparteix → Copia l’enllaç, i enganxa’l aquí.",
+  "Opens in the Spotify app. Press play there.": "S’obre a l’app de Spotify. Prem reproduir allà.",
+  "Not a Spotify link we can open.": "No és un enllaç de Spotify que puguem obrir.",
+  "Open it when a workout starts": "Obrir-la en començar l’entrenament",
+  "Spotify opens on your playlist as the session begins.": "Spotify obre la teva llista quan comença la sessió.",
+  "Open my playlist": "Obre la meva llista",
+  "Music": "Música",
+  "Now, for the warm-up.": "Ara, per a l’escalfament.",
 }

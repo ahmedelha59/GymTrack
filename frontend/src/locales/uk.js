@@ -6175,4 +6175,13 @@ export default {
   "Tough conditions (cold, heat, travel…)": "Важкі умови (холод, спека, поїздка…)",
   "Anything else today?": "Щось іще сьогодні?",
   "Last time was a rough day, so the miss does not count. Same again.": "Минулого разу був важкий день, тож невдача не рахується. Те саме ще раз.",
+  "Spotify playlist": "Плейлист Spotify",
+  "In Spotify: Share → Copy link, then paste it here.": "У Spotify: Поділитися → Копіювати посилання, потім встав його сюди.",
+  "Opens in the Spotify app. Press play there.": "Відкриється в застосунку Spotify. Натисни там відтворення.",
+  "Not a Spotify link we can open.": "Це не посилання Spotify, яке ми можемо відкрити.",
+  "Open it when a workout starts": "Відкривати на початку тренування",
+  "Spotify opens on your playlist as the session begins.": "Spotify відкриє твій плейлист, коли почнеться тренування.",
+  "Open my playlist": "Відкрити мій плейлист",
+  "Music": "Музика",
+  "Now, for the warm-up.": "Зараз, для розминки.",
 }
