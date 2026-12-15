@@ -72,6 +72,9 @@ demande.
   récupération active dynamique ; conseils nutrition proches des autres (protéines maigres,
   légumes, variété).
 
+## Mes recettes healthy (Tarzan, « NattyDaddy »)
+- 35 recettes de sèche gourmandes et 5 conseils de motivation ; résumé dans la fiche nutrition.
+
 ## The New Encyclopedia of Modern Bodybuilding (Arnold Schwarzenegger)
 - Ouvrage de référence de la bibliothèque, pas encore lu (scan de 836 pages). Répondre depuis les
   connaissances générales sur ses idées (volume élevé, split, connexion muscle-cerveau, symétrie).
