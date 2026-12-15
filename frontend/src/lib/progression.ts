@@ -735,7 +735,12 @@ export function nextPrescription(S: State, cfg: ExerciseCfg, routine?: Routine |
   // and belongs on the normal policies.
   if (w <= 0 && climbsReps(cfg)) {
     const step = repStep(cfg)
-    const rawGoal = last.goal || cfg.reps || 0
+    // GymTrack: a clean session that went past the goal in every set climbs from what was done,
+    // not from what was asked: 5 asked, 6 in every set, and the next goal is 7, not 6. The
+    // weakest set is the level, since every set has to reach the goal.
+    const asked = last.goal || cfg.reps || 0
+    const low = last.low ?? 0
+    const rawGoal = last.ok && low > asked ? low : asked
     const goal = step > 1 && rawGoal > 0 ? Math.max(step, snapReps(rawGoal, step)) : rawGoal
     // The set count this has reached: the plan's, or more once the ceiling below added sets.
     // Read off the last session's target, or the added set lasted one session and the next

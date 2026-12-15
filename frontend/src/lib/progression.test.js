@@ -306,6 +306,30 @@ describe('bodyweight exercises', () => {
     expect(p.reps).toBe(11)
   })
 
+  // GymTrack: going past the goal moves the baseline (5 asked, 6 done, next is 7).
+  it('climbs from the reps done when every set went past the goal', () => {
+    const p = nextPrescription(bw([[0, 12, 12, 12]]), cfg)
+    expect(p.kind).toBe('up')
+    expect(p.reps).toBe(13)
+  })
+
+  it('reads the weakest set as the level, since every set has to reach it', () => {
+    const p = nextPrescription(bw([[0, 14, 13, 12]]), cfg)
+    expect(p.reps).toBe(13)
+  })
+
+  it('does not move the baseline on a session that missed the goal somewhere', () => {
+    const p = nextPrescription(bw([[0, 14, 13, 9]]), cfg)
+    expect(p.kind).toBe('hold')
+    expect(p.reps).toBe(10)
+  })
+
+  it('a session past the goal and past the ceiling adds a set and restarts the range', () => {
+    const p = nextPrescription(bw([[0, 16, 16, 15]]), { ...cfg, repsMax: 15 })
+    expect(p.sets).toBe(4)
+    expect(p.reps).toBe(10)
+  })
+
   /* A ceiling turns "+1 rep forever" into a plan — issue #33. */
   it('climbs to the ceiling one rep at a time', () => {
     const p = nextPrescription(bw([[0, 10, 10, 10]]), { ...cfg, repsMax: 15 })
