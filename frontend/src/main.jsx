@@ -16,6 +16,7 @@ import { guardFocusZoom } from './lib/viewport-zoom.js'
 import { initBuildCaps } from './lib/channel.js'
 import { startNetLog } from './lib/net-log.js'
 import { applyDisplay } from './lib/display-prefs.js'
+import { completeSpotifyLogin } from './lib/spotify-connect.ts'
 
 // App.jsx restores per-route scroll itself; the browser's own attempt races it.
 // A script that dies before the app draws would otherwise leave the boot logo lifting forever.
@@ -39,8 +40,16 @@ const render = () => createRoot(document.getElementById('root')).render(
 // The phone app first asks which build it is (lib/build-caps.js): openGym Offline must never show
 // a sync button, not even for a frame. The answer is a few milliseconds; a shell that never
 // answers still gets its app after a moment.
+// GymTrack: back from Spotify's sign-in page (Settings → Music, lib/spotify-connect.ts) with
+// ?code=…&state=… on our root. The code is traded for this device's tokens, the address cleaned
+// and the app opens on the page the sign-in started from. Any other address goes straight on.
+const spotifyReturn = () => (/[?&]state=/.test(location.search)
+  ? completeSpotifyLogin({ search: location.search, origin: location.origin, store: localStorage, fetch: (u, i) => fetch(u, i) })
+    .catch(() => ({ ok: false, back: '#/settings/music' }))
+    .then(out => { if (out) history.replaceState(null, '', location.pathname + out.back) })
+  : Promise.resolve())
 if (MOBILE) Promise.race([initBuildCaps().catch(() => {}), new Promise(r => setTimeout(r, 700))]).then(render)
-else render()
+else spotifyReturn().then(render)
 
 // The photos and videos of custom exercises, in every build (the phone and the demo included):
 // uploads of what the server lacks, the local clean-up, and the plan's files kept offline.

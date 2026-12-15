@@ -34,6 +34,9 @@ export const PAGES = {
     // every card it moves, which would drop the id and bring a hidden card back. A top-level field
     // it does not know rides along untouched (Object.assign over DEF) and syncs by its own stamp.
     { id: 'measurements', label: 'Body measurements', legacy: 'showMeasureCard', needs: 'body' },
+    // GymTrack: what plays in Spotify, and your playlist (components/SpotifyCard.jsx). Shows only
+    // once Spotify is connected or a playlist link is set (Settings → Music).
+    { id: 'spotify', label: 'Spotify' },
     { id: 'streak', label: 'Streak' },
   ],
   stats: [

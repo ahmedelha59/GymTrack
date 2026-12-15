@@ -152,7 +152,18 @@ import { isOn } from './lib/modules.js'
 import { checkinMode, withForm, readForm, goLighter, canGoLighter, LIGHTER_KINDS } from './lib/daily-form.js'
 import { sleepHoursOn } from './lib/vitals.js'
 import DailyCheckin from './components/DailyCheckin.jsx'
-import { spotifyAutoOn, openSpotify } from './lib/spotify.ts'
+import { spotifyAutoOn, openSpotify, spotifyOf } from './lib/spotify.ts'
+import { SPOTIFY_CLIENT_ID, spotifyConnected, deviceClient, control } from './lib/spotify-connect.ts'
+// GymTrack: the playlist as a workout starts. Connected (Settings → Music): Spotify plays it on
+// the phone without leaving GymTrack; with no Spotify reachable, or not connected, the app opens
+// on it (still inside the tap, so the browser lets it).
+function startSpotify(st) {
+  if (!SPOTIFY_CLIENT_ID || !spotifyConnected(localStorage)) { openSpotify(st.spotifyUrl); return }
+  control(deviceClient(), 'play', spotifyOf(st)).then(out => {
+    if (out === 'no-device' || out === 'signed-out') openSpotify(st.spotifyUrl)
+    else if (out === 'premium') ui().toast(t('Spotify Premium is needed to control playback.'))
+  }).catch(() => {})
+}
 
 const S = () => useStore.getState().S
 const update = (...a) => useStore.getState().update(...a)
@@ -4387,7 +4398,7 @@ export function beginWorkout(routineIds, bw, { id = null, start = null, lead = n
   if (st.active && !id) { navToWorkout(); return }
   // GymTrack: the playlist opens in Spotify, still inside the tap that started the session (a
   // browser blocks it later). Not for a session the watch started: nobody tapped on this phone.
-  if (!id && spotifyAutoOn(st)) openSpotify(st.spotifyUrl)
+  if (!id && spotifyAutoOn(st)) startSpotify(st)
   const built = buildCombinedEntries(st, routineIds)
   const { routineIds: rids, routines } = built
   // The leftovers keep their own routine's `rid`, so the history reads them back per routine;

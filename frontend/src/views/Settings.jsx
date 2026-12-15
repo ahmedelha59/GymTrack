@@ -129,6 +129,7 @@ import NetworkLogPage, { NetworkLogRow } from './NetworkLog.jsx'
 import ReminderSounds from '../components/ReminderSounds.jsx'
 import DisplayRows from '../components/DisplayRows.jsx'
 import { spotifyOf, openSpotify } from '../lib/spotify.ts'
+import { SPOTIFY_CLIENT_ID, spotifyTokens, spotifyLoginUrl, disconnectSpotify, deviceClient, loadProfileName } from '../lib/spotify-connect.ts'
 
 /* Settings (v1.3.11). The root is one screen: an account card, a row per page under four headings
    (/settings/<page>), and a search over every row. Rare things live one level further down
@@ -598,12 +599,13 @@ export default function Settings({ page = null, find = null, via = null, entryKe
     modules: () => <ModulesPage />,
     // GymTrack: the Spotify playlist (lib/spotify.ts): the link, opened now (the warm-up) or when
     // a workout starts, and from the workout's ⋯ menu. The link pasted from Spotify, nothing else.
-    music: () => <Section>
+    music: () => <><SpotifyAccount />
+    <Section>
       <Row icon="music" iconTint="var(--green)" title={t('Spotify playlist')}
         subtitle={!S.spotifyUrl ? t('In Spotify: Share → Copy link, then paste it here.')
           : spotifyOf(S) ? t('Opens in the Spotify app. Press play there.') : t('Not a Spotify link we can open.')} />
       <div style={{ padding: '0 16px 12px' }}>
-        <input className="input" type="url" inputMode="url" autoComplete="off" spellCheck={false}
+        <TextField type="url" inputMode="url" autoComplete="off" spellCheck={false}
           aria-label={t('Spotify playlist')} placeholder="https://open.spotify.com/playlist/…" maxLength={300}
           value={S.spotifyUrl || ''} onChange={e => { const v = e.target.value.trim(); update(s => { if (v) s.spotifyUrl = v; else delete s.spotifyUrl }) }} />
       </div>
@@ -614,7 +616,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
         <Switch aria-label={t('Open it when a workout starts')} checked={S.spotifyAuto === true}
           onChange={v => update(s => { if (v) s.spotifyAuto = true; else delete s.spotifyAuto })} />
       </Row>}
-    </Section>,
+    </Section></>,
     watches: () => <Section>{WATCH_PAGES.filter(id => pageVisible(id, ctx)).map(id => <Row key={id} icon={PAGES[id].icon} iconTint={PAGES[id].tint}
       title={t(PAGES[id].title)} accessory="chevron" onClick={() => open(id)} />)}</Section>,
     watch: () => <WatchSettingsPage />,
@@ -2380,4 +2382,32 @@ function HealthConnectCard({ S, toast, android, page = false }) {
         accessory="chevron" onClick={() => openHealthConnect().catch(() => {})} />}
     </Section>
   )
+}
+
+/* GymTrack: Settings → Music, the Spotify account on this device (lib/spotify-connect.ts). The
+   sign-in is Spotify's own page; this device keeps the tokens, nothing goes into the profile. */
+function SpotifyAccount() {
+  const [tokens, setTokens] = useState(() => spotifyTokens(localStorage))
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (tokens && !tokens.name) loadProfileName(deviceClient(), localStorage).then(() => setTokens(spotifyTokens(localStorage))).catch(() => {})
+  }, [tokens])
+  if (!SPOTIFY_CLIENT_ID) return null
+  const connect = async () => {
+    setBusy(true)
+    try { window.location.href = await spotifyLoginUrl({ origin: window.location.origin, store: localStorage, crypto: window.crypto }) }
+    catch { setBusy(false) }
+  }
+  return <Section>
+    {tokens
+      ? <>
+        <Row icon="music" iconTint="var(--green)" title={t('Spotify connected')}
+          subtitle={tokens.name ? t('Signed in as {0}. Play, pause and skip from the Home card.', tokens.name) : t('Play, pause and skip from the Home card.')} />
+        <Row icon="signOut" iconTint="var(--red)" title={t('Disconnect Spotify')} danger
+          onClick={() => { disconnectSpotify(localStorage); setTokens(null) }} />
+      </>
+      : <Row icon="music" iconTint="var(--green)" title={t('Connect Spotify')} accessory="chevron"
+        subtitle={t('Sign in once on Spotify. Premium lets you play, pause and skip from the Home card.')}
+        onClick={busy ? undefined : connect} />}
+  </Section>
 }

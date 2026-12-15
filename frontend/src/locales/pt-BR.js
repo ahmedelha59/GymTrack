@@ -4589,6 +4589,21 @@ export const PT_BR_OVERRIDES = {
   "Open my playlist": "Abrir minha playlist",
   "Music": "Música",
   "Now, for the warm-up.": "Agora, para o aquecimento.",
+  "Connect Spotify": "Conectar o Spotify",
+  "Connect Spotify again": "Conectar o Spotify de novo",
+  "Disconnect Spotify": "Desconectar o Spotify",
+  "Next track": "Próxima faixa",
+  "Nothing playing": "Nada tocando",
+  "Open Spotify once, then try again.": "Abra o Spotify uma vez e tente de novo.",
+  "Play, pause and skip from the Home card.": "Toque, pause e pule pelo card do Início.",
+  "Playback": "Reprodução",
+  "Previous track": "Faixa anterior",
+  "Sign in once on Spotify. Premium lets you play, pause and skip from the Home card.": "Entre uma vez no Spotify. Com Premium, você controla a música pelo card do Início.",
+  "Signed in as {0}. Play, pause and skip from the Home card.": "Conectado como {0}. Toque, pause e pule pelo card do Início.",
+  "Spotify Premium is needed to control playback.": "É preciso Spotify Premium para controlar a reprodução.",
+  "Spotify connected": "Spotify conectado",
+  "Spotify did not answer. Try again.": "O Spotify não respondeu. Tente de novo.",
+  "Start my playlist": "Tocar minha playlist",
 }
 
 export default { ...pt, ...PT_BR_OVERRIDES }
