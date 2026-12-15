@@ -6168,4 +6168,9 @@ export default {
   "Hold each rep (s)": "Išlaikymas kiekviename pakartojime (s)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "Kiekvienas pakartojimas: į padėtį, išlaikyk {0} s, atgal į ramybę. Treniruotėje vedlys skaičiuoja už tave.",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "Reabilitacijai ir kontroliuojamam darbui: kiekviename pakartojime sustok padėtyje. 0 išjungta.",
+  // GymTrack: bigger jump past the goal, check-in flags
+  "{0} reps in every set, past the {1} asked. A bigger jump: {2} {3} more.": "{0} pakartojimai kiekvienoje serijoje, daugiau nei prašyti {1}. Didesnis šuolis: +{2} {3}.",
+  "Ill": "Sergu",
+  "Tough conditions (cold, heat, travel…)": "Sunkios sąlygos (šaltis, karštis, kelionė…)",
+  "Anything else today?": "Dar kas nors šiandien?",
 }

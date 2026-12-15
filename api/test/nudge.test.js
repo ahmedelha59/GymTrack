@@ -147,3 +147,10 @@ test('pinned queue days evaluate as of each checked date, matching the phone', (
   assert.equal(nudgeFor(q, '2026-11-05'), 'push');
   assert.equal(nudgeFor(q, '2026-11-06'), null, 'three pinned misses in the lookback trigger back-off');
 });
+
+// GymTrack: a check-in that said ill excuses the day (mirror of frontend lib/form-score.test.js).
+test('excused: an ill check-in, not a tough-conditions one', () => {
+  assert.equal(excusedOn({ dayForm: { '2026-12-15': { sick: true } } }, '2026-12-15'), true);
+  assert.equal(excusedOn({ dayForm: { '2026-12-15': { tough: true } } }, '2026-12-15'), false);
+  assert.equal(excusedOn({ dayForm: { '2026-12-15': { sick: 'yes' } } }, '2026-12-15'), false);
+});

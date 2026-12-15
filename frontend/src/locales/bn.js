@@ -6251,4 +6251,9 @@ export default {
   "Hold each rep (s)": "প্রতি রেপে ধরে রাখা (সেকেন্ড)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "প্রতি রেপ: পজিশনে যান, {0} সেকেন্ড ধরে রাখুন, তারপর বিশ্রামে ফিরুন। ওয়ার্কআউটে গাইড আপনার হয়ে গুনে দেয়।",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "রিহ্যাব ও নিয়ন্ত্রিত ব্যায়ামের জন্য: প্রতি রেপে পজিশনে থামুন। 0 মানে বন্ধ।",
+  // GymTrack: bigger jump past the goal, check-in flags
+  "{0} reps in every set, past the {1} asked. A bigger jump: {2} {3} more.": "প্রতিটি সেটে {0} রেপ, চাওয়া {1}-এর বেশি। বড় লাফ: আরও {2} {3}।",
+  "Ill": "অসুস্থ",
+  "Tough conditions (cold, heat, travel…)": "কঠিন পরিস্থিতি (ঠান্ডা, গরম, ভ্রমণ…)",
+  "Anything else today?": "আজ আর কিছু?",
 }

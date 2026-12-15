@@ -6172,4 +6172,9 @@ export default {
   "Hold each rep (s)": "每次保持（秒）",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "每一次：到位，保持 {0} 秒，回到放松。训练中会有引导帮你计数。",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "适合康复和控制训练：每一次都在该姿势停住。0 为关闭。",
+  // GymTrack: bigger jump past the goal, check-in flags
+  "{0} reps in every set, past the {1} asked. A bigger jump: {2} {3} more.": "每组 {0} 次，超过要求的 {1} 次。加得多一些：再加 {2} {3}。",
+  "Ill": "生病",
+  "Tough conditions (cold, heat, travel…)": "条件艰苦（寒冷、炎热、旅途…）",
+  "Anything else today?": "今天还有别的吗？",
 }

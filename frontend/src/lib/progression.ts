@@ -26,6 +26,7 @@ import { isPyramid } from './pyramid.js'
 import { backoffAt, backoffPctOf } from './backoff.js'
 import { ownedWeightsFor, ownedKindFor, ownedUp, ownedDeload, ownedAround } from './dumbbells.ts'
 import { best1RM } from './onerm.ts'
+import { roughOn } from './form-score.ts'
 import { isTmPolicy, wendlerPrescription, accumulationPrescription, wendlerWeekNext } from './training-max.ts'
 import type { Entry, Routine, SetRow, State } from '../types/model.ts'
 import type { DeloadCandidate, ExerciseCfg, Planned, Prescription, ProgPolicy, Session, SessionRead, Why } from '../types/training.ts'
@@ -459,7 +460,9 @@ function sessionsIn(S: State, exId: string | undefined, fallback: ExerciseCfg | 
     if (entryExcluded(w, entry)) return
     if (!entry.sets.some(s => s.done && !isWarmupRow(s))) return
     const slot = entryRoutineId(w, entry)
-    out.push({ d: w.d, ...(slot ? { rid: slot } : {}), ...(entry.planned ? { planned: entry.planned } : {}), ...readSession(entry, fallback) })
+    // GymTrack: the day's check-in said ill, rough conditions or a rough day (form-score.ts).
+    const rough = roughOn(S, w.d)
+    out.push({ d: w.d, ...(slot ? { rid: slot } : {}), ...(entry.planned ? { planned: entry.planned } : {}), ...(rough ? { rough } : {}), ...readSession(entry, fallback) })
   })
   return out
 }
@@ -507,10 +510,25 @@ const sameRows = (a: SessionRead | null | undefined, b: SessionRead | null | und
 //   - A change of weight ends the streak (per pr !93). 
 //     Rationale: deload should reflect the failures in sessions with weight that earned it. Not the lighter weight that follows;
 //   - Under double progression, a session that beat its best at the current weight.
+/**
+ * GymTrack: how many weight steps a clean linear session earned, 1 or 2. Reps past the goal in
+ * every set at weight `w` put the estimated max (Epley, on the weakest set `low`) higher than the
+ * goal needs; the weight that max allows for the goal's reps, rounded to whole steps of `inc`,
+ * is the jump, at least the usual one and never more than two.
+ */
+export function overshootSteps(w: number, low: number, goal: number, inc: number): number {
+  if (!(w > 0) || !(inc > 0) || !(goal > 0) || !(low > goal)) return 1
+  const want = (w * (1 + low / 30)) / (1 + goal / 30)
+  return Math.min(2, Math.max(1, Math.round((want - w) / inc)))
+}
+
 export function stallCount(sessions: Session[], policy?: string): number {
   let n = 0
   for (let i = sessions.length - 1; i >= 0; i--) {
     if (sessions[i]!.ok) break
+    // GymTrack: a miss on a day the check-in called rough (ill, rough conditions, a low score)
+    // says little about the weight: it is passed over, neither a stall nor the end of a streak.
+    if (sessions[i]!.rough) continue
       if (i < sessions.length -1 && sessions[i]!.weight !== sessions[i+1]!.weight) break
     // So does an edit of the plan (issue #275): misses against the old sets × reps say nothing
     // about the new ones. Only sessions that both carry their plan can show one.
@@ -985,14 +1003,19 @@ export function nextPrescription(S: State, cfg: ExerciseCfg, routine?: Routine |
   if (last.ok) {
     // Greyskull's final set is taken to failure: double the target reps there and you have
     // earned a double jump.
-    const dbl = policy === 'greyskull' && last.goal > 0 && last.amrap! >= last.goal * 2
+    // GymTrack: linear with reps past the goal in every set earns its jump from what was done
+    // (overshootSteps): 80 kg asked for 5, 7 in every set, and the next is 85, not 82.5.
+    const over = policy === 'linear' && !assisted ? overshootSteps(w, last.low ?? 0, last.goal, inc) : 1
+    const dbl = (policy === 'greyskull' && last.goal > 0 && last.amrap! >= last.goal * 2) || over > 1
     if (topped(w)) return toppedOut(w)
     const up = harder(w, dbl ? inc * 2 : inc)
     // Over owned bells the jump is the distance to the bell it lands on.
     const step = owned ? Math.round((up - w) * 100) / 100 : dbl ? inc * 2 : inc
     return {
       policy, kind: 'up', weight: up,
-      why: dbl
+      why: over > 1
+        ? ['{0} reps in every set, past the {1} asked. A bigger jump: {2} {3} more.', last.low!, last.goal, step, unit]
+        : dbl
         ? ['Last set hit {0} reps, twice the target! Take a double jump of {1} {2}.', last.amrap!, step, unit]
         : assisted
           ? ['Every rep last time. {0} {1} less help.', step, unit]

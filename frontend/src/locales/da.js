@@ -6112,4 +6112,9 @@ export default {
   "Hold each rep (s)": "Hold i hver gentagelse (sek.)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "Hver gentagelse: ind i positionen, hold {0} sek., tilbage til hvile. Under træningen tæller en guide for dig.",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "Til genoptræning og kontrolleret arbejde: bliv i positionen i hver gentagelse. 0 er slået fra.",
+  // GymTrack: bigger jump past the goal, check-in flags
+  "{0} reps in every set, past the {1} asked. A bigger jump: {2} {3} more.": "{0} gentagelser i hvert sæt, flere end de {1} krævede. Et større spring: {2} {3} mere.",
+  "Ill": "Syg",
+  "Tough conditions (cold, heat, travel…)": "Hårde forhold (kulde, varme, rejse…)",
+  "Anything else today?": "Noget andet i dag?",
 }

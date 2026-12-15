@@ -6137,4 +6137,9 @@ export default {
   "Hold each rep (s)": "Tahan tiap repetisi (dtk)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "Tiap repetisi: ke posisi, tahan {0} dtk, kembali istirahat. Saat latihan, panduan menghitungnya untukmu.",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "Untuk rehabilitasi dan gerakan terkontrol: diam di posisi pada tiap repetisi. 0 berarti mati.",
+  // GymTrack: bigger jump past the goal, check-in flags
+  "{0} reps in every set, past the {1} asked. A bigger jump: {2} {3} more.": "{0} repetisi di setiap set, lebih dari {1} yang diminta. Lompatan lebih besar: {2} {3} lagi.",
+  "Ill": "Sakit",
+  "Tough conditions (cold, heat, travel…)": "Kondisi berat (dingin, panas, perjalanan…)",
+  "Anything else today?": "Ada lagi hari ini?",
 };

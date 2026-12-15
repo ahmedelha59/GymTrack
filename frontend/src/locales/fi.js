@@ -6079,4 +6079,9 @@ export default {
   "Hold each rep (s)": "Pito joka toistossa (s)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "Joka toisto: asentoon, pidä {0} s, takaisin lepoon. Treenissä opas laskee puolestasi.",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "Kuntoutukseen ja hallittuun liikkeeseen: pysähdy asentoon joka toistossa. 0 on pois.",
+  // GymTrack: bigger jump past the goal, check-in flags
+  "{0} reps in every set, past the {1} asked. A bigger jump: {2} {3} more.": "{0} toistoa joka sarjassa, enemmän kuin pyydetyt {1}. Isompi hyppy: {2} {3} lisää.",
+  "Ill": "Sairas",
+  "Tough conditions (cold, heat, travel…)": "Vaikeat olosuhteet (kylmä, kuumuus, matkustus…)",
+  "Anything else today?": "Jotain muuta tänään?",
 }

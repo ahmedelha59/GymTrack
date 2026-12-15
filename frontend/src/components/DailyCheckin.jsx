@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
 import { t } from '../lib/i18n.js'
 import { Button, Segmented } from './ui.jsx'
 import Icon from './Icon.jsx'
-import { FORM_KEYS, isRough, sleepRatingOf } from '../lib/daily-form.js'
+import { FORM_KEYS, FORM_FLAGS, isRough, sleepRatingOf } from '../lib/daily-form.js'
 import { fmtNum } from '../lib/format.ts'
 
 // Each row: its icon, its question, and the words at both ends of the scale.
@@ -14,6 +14,13 @@ export const FORM_ROWS = {
   energy: () => ({ icon: 'bolt', label: t('Energy'), lo: t('Running on fumes'), hi: t('Full of beans') }),
   sore: () => ({ icon: 'figureStrength', label: t('Soreness'), lo: t('Nothing aches'), hi: t('Everything aches') }),
   stress: () => ({ icon: 'cloud', label: t('Stress'), lo: t('Calm'), hi: t('Frazzled') }),
+}
+
+// GymTrack's two yes-or-no answers: either one makes the day a rough one, so a missed target that
+// day does not count towards a deload, and an ill day is left alone by reminders.
+export const FORM_FLAG_LABELS = {
+  sick: () => t('Ill'),
+  tough: () => t('Tough conditions (cold, heat, travel…)'),
 }
 
 function Scale({ k, value, onChange }) {
@@ -37,7 +44,7 @@ function Scale({ k, value, onChange }) {
  * `onDone({ form, lighter })` starts the workout; `onSkip()` starts it as planned.
  */
 export default function DailyCheckin({ lighter = [], sleep = null, onDone, onSkip }) {
-  const [f, setF] = useState({ sleep: null, energy: null, sore: null, stress: null })
+  const [f, setF] = useState({ sleep: null, energy: null, sore: null, stress: null, sick: false, tough: false })
   const [hours, setHours] = useState(null)
   const [source, setSource] = useState(null)
   const [pick, setPick] = useState('planned')
@@ -54,7 +61,7 @@ export default function DailyCheckin({ lighter = [], sleep = null, onDone, onSki
   const options = [{ value: 'planned', label: t('As planned') },
     ...(lighter.includes('load') ? [{ value: 'load', label: t('10% lighter') }] : []),
     ...(lighter.includes('sets') ? [{ value: 'sets', label: t('One set fewer') }] : [])]
-  const answered = FORM_KEYS.some(k => f[k] != null)
+  const answered = FORM_KEYS.some(k => f[k] != null) || FORM_FLAGS.some(k => f[k])
   const start = () => onDone({ form: f, lighter: rough && pick !== 'planned' ? pick : null })
   const h = Math.floor(hours || 0), min = Math.round(((hours || 0) - h) * 60)
   return <div className="dfc">
@@ -66,6 +73,10 @@ export default function DailyCheckin({ lighter = [], sleep = null, onDone, onSki
         {t('{0} last night, from {1}', min ? t('{0} h {1} min', fmtNum(h), fmtNum(min)) : t('{0} h', fmtNum(h)), source === 'ios' ? t('Apple Health') : t('Health Connect'))}
       </div>}
     </div>)}
+    <div className="dfc-flags" role="group" aria-label={t('Anything else today?')} style={{ display: 'flex', flexWrap: 'wrap', gap: 8, margin: '4px 0 14px' }}>
+      {FORM_FLAGS.map(k => <button key={k} type="button" aria-pressed={f[k]} className={'chip' + (f[k] ? ' on' : '')}
+        onClick={() => setF(x => ({ ...x, [k]: !x[k] }))}>{FORM_FLAG_LABELS[k]()}</button>)}
+    </div>
     {rough && <div className="dfc-light" role="group" aria-label={t('Take it easier today?')}>
       <div className="dfc-light-t">{t('Rough one. Take it easier today?')}</div>
       <Segmented className="seg-inline" options={options} value={pick} onChange={setPick} />

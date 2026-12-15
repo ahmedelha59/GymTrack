@@ -88,7 +88,7 @@ describe('a planned session opens at the plan\'s reps', () => {
     const [next] = start(st, ['A'])
     expect(reps(next)).toEqual([10, 10])
     expect(next.plan.kind).toBe('up')          // the weight still moves: 15 ≥ 10 was a hit
-    expect(work(next).map(s => s.w)).toEqual([52.5, 52.5])
+    expect(work(next).map(s => s.w)).toEqual([55, 55])  // GymTrack: 15 well past 10, two steps
     train(st, ['A'])
     expect(reps(start(st, ['A'])[0])).toEqual([10, 10])
   })

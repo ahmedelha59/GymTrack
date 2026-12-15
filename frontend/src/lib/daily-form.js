@@ -28,27 +28,12 @@ import { setSessionNoProg } from './session-noprog.js'
 import { isOn } from './modules.js'
 import { setDailyFormSource } from './deload-cycle.js'
 
-export const FORM_KEYS = ['sleep', 'energy', 'sore', 'stress']
-// The two that read the other way round: 5 is bad.
-const INVERTED = new Set(['sore', 'stress'])
-// At or below this average (on the 1-to-5 "how good" scale) the check-in offers to go lighter.
-export const ROUGH_AT = 2.5
-export const LIGHTER_KINDS = ['load', 'sets']
+// The answers' shape and scoring live in form-score.ts (progression reads them too).
+export { FORM_KEYS, FORM_FLAGS, ROUGH_AT, LIGHTER_KINDS, readForm, formScore, isRough, roughOn, sickOn } from './form-score.ts'
+import { FORM_KEYS, FORM_FLAGS, LIGHTER_KINDS, readForm, formScore } from './form-score.ts'
 export const LIGHTER_PCT = 10
 
 const isMap = v => !!v && typeof v === 'object' && !Array.isArray(v)
-const rating = v => (Number.isInteger(v) && v >= 1 && v <= 5 ? v : null)
-
-/** A stored entry read back: { sleep, energy, sore, stress, lighter } with what is missing as null, or null for none. */
-export function readForm(entry) {
-  if (!isMap(entry)) return null
-  const out = {}
-  let any = false
-  for (const k of FORM_KEYS) { out[k] = rating(entry[k]); if (out[k] != null) any = true }
-  if (!any) return null
-  out.lighter = LIGHTER_KINDS.includes(entry.lighter) ? entry.lighter : null
-  return out
-}
 
 /** The check-in of `iso`, or null. */
 export const formOf = (S, iso) => readForm(isMap(S?.dayForm) ? S.dayForm[iso] : null)
@@ -57,22 +42,6 @@ export const formOf = (S, iso) => readForm(isMap(S?.dayForm) ? S.dayForm[iso] : 
 export function formDays(S) {
   const map = isMap(S?.dayForm) ? S.dayForm : {}
   return Object.keys(map).sort().map(d => { const f = readForm(map[d]); return f ? { d, ...f } : null }).filter(Boolean)
-}
-
-/** How good a day looks, 1 (rough) to 5 (great): the mean of the answers given, soreness and stress turned round. null for none. */
-export function formScore(f) {
-  if (!f) return null
-  const vals = FORM_KEYS.map(k => (f[k] == null ? null : INVERTED.has(k) ? 6 - f[k] : f[k])).filter(v => v != null)
-  if (!vals.length) return null
-  return Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 100) / 100
-}
-
-/** Whether the answers make a rough day: two answers at least, and a score at or under ROUGH_AT. */
-export function isRough(f) {
-  if (!f) return false
-  const given = FORM_KEYS.filter(k => f[k] != null).length
-  const score = formScore(f)
-  return given >= 2 && score != null && score <= ROUGH_AT
 }
 
 /**
@@ -93,6 +62,7 @@ export function withForm(map, iso, f, now = Date.now()) {
   const entry = { _ts: now }
   if (clean) {
     for (const k of FORM_KEYS) if (clean[k] != null) entry[k] = clean[k]
+    for (const k of FORM_FLAGS) if (clean[k]) entry[k] = true
     if (clean.lighter) entry.lighter = clean.lighter
   }
   return { ...(isMap(map) ? map : {}), [iso]: entry }
@@ -160,8 +130,15 @@ export const canGoLighter = (active, kind) => lighterChanges(active, kind).lengt
  */
 export function dailyFormSource(S, from, to) {
   if (!S || !isOn(S, 'health')) return []
+  // A day marked ill or in rough conditions reads as rough (0); a day with only a flag and no
+  // answers otherwise has no score.
   return formDays(S).filter(f => f.d >= from && f.d <= to)
-    .map(f => ({ d: f.d, score: Math.round(((formScore(f) - 1) / 4) * 100) / 100 }))
+    .map(f => {
+      if (f.sick || f.tough) return { d: f.d, score: 0 }
+      const s = formScore(f)
+      return s == null ? null : { d: f.d, score: Math.round(((s - 1) / 4) * 100) / 100 }
+    })
+    .filter(Boolean)
 }
 
 /** Hands the check-ins to the deload suggestion. Called once at start-up (main.jsx). */

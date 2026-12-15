@@ -6138,4 +6138,9 @@ export default {
   "Hold each rep (s)": "نگه‌داشتن هر تکرار (ث)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "هر تکرار: به وضعیت برو، {0} ث نگه دار، به حالت استراحت برگرد. در تمرین، راهنما برایت می‌شمارد.",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "برای توانبخشی و حرکت کنترل‌شده: در هر تکرار در وضعیت بمان. 0 یعنی خاموش.",
+  // GymTrack: bigger jump past the goal, check-in flags
+  "{0} reps in every set, past the {1} asked. A bigger jump: {2} {3} more.": "{0} تکرار در هر ست، بیشتر از {1} خواسته‌شده. جهش بزرگ‌تر: {2} {3} بیشتر.",
+  "Ill": "بیمار",
+  "Tough conditions (cold, heat, travel…)": "شرایط سخت (سرما، گرما، سفر…)",
+  "Anything else today?": "امروز چیز دیگری هست؟",
 }

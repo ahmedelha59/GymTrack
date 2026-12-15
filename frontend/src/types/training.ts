@@ -149,6 +149,8 @@ export interface Session extends SessionRead {
   /** The routine it was trained in. */
   rid?: string
   planned?: Planned
+  /** GymTrack: the day's check-in made it a rough day (lib/form-score.ts roughOn). */
+  rough?: boolean
 }
 
 /** A translatable template and its arguments: why a number is what it is. */

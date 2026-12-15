@@ -6165,4 +6165,9 @@ export default {
   "Hold each rep (s)": "每下維持（秒）",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "每一下：到位，維持 {0} 秒，回到放鬆。訓練中會有引導幫你計數。",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "適合復健和控制訓練：每一下都在該姿勢停住。0 為關閉。",
+  // GymTrack: bigger jump past the goal, check-in flags
+  "{0} reps in every set, past the {1} asked. A bigger jump: {2} {3} more.": "每組 {0} 次，超過要求的 {1} 次。加多一點：再加 {2} {3}。",
+  "Ill": "生病",
+  "Tough conditions (cold, heat, travel…)": "條件艱困（寒冷、炎熱、旅途…）",
+  "Anything else today?": "今天還有別的嗎？",
 }

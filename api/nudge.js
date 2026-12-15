@@ -40,6 +40,9 @@ const logged = (S, iso) => S.workouts.some(w => w.d === iso);
 // never a missed day, never nudged or reminded about.
 const DAY_NOTE_TAGS = ['sick', 'travel', 'rest', 'injured'];
 export function excusedOn(S, iso) {
+  // GymTrack: a check-in that said ill excuses the day (frontend lib/day-notes.js, form-score.ts).
+  const form = S?.dayForm && typeof S.dayForm === 'object' ? S.dayForm[iso] : null;
+  if (form && typeof form === 'object' && form.sick === true) return true;
   const e = S?.dayNotes && typeof S.dayNotes === 'object' ? S.dayNotes[iso] : null;
   if (!e || typeof e !== 'object' || Array.isArray(e)) return false;
   return DAY_NOTE_TAGS.includes(e.tag) || (typeof e.text === 'string' && e.text.trim() !== '');

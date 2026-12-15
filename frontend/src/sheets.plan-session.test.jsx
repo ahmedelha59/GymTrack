@@ -66,7 +66,8 @@ describe('what you plan is what you train', () => {
     expect(rowsOf('A')).toEqual(['50x10', '50x10'])
     trainActive('2026-09-07', 15)
     startOn('2026-09-14', ['A'])
-    expect(rowsOf('A')).toEqual(['52.5x10', '52.5x10'])
+    // GymTrack: 15 in every set, well past the 10 asked, makes the bigger jump (two steps)
+    expect(rowsOf('A')).toEqual(['55x10', '55x10'])
   })
 
   it('a routine trains its own line: Plan B on Wednesday does not move Plan A on Monday (#216)', () => {
@@ -93,6 +94,6 @@ describe('what you plan is what you train', () => {
     startOn('2026-09-07', ['A'])
     trainActive('2026-09-07', 15)
     startOn('2026-09-14', ['A'])
-    expect(rowsOf('A')).toEqual(['52.5x15', '52.5x15'])
+    expect(rowsOf('A')).toEqual(['55x15', '55x15'])  // GymTrack: two steps, 15 was well past 10
   })
 })

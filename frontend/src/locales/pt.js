@@ -6172,4 +6172,9 @@ export default {
   "Hold each rep (s)": "Manter cada repetição (s)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "Cada repetição: vai à posição, mantém {0} s, volta ao repouso. No treino, um guia conta por ti.",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "Para reabilitação e trabalho controlado: fica na posição em cada repetição. 0 desliga.",
+  // GymTrack: bigger jump past the goal, check-in flags
+  "{0} reps in every set, past the {1} asked. A bigger jump: {2} {3} more.": "{0} repetições em cada série, acima das {1} pedidas. Um salto maior: mais {2} {3}.",
+  "Ill": "Doente",
+  "Tough conditions (cold, heat, travel…)": "Condições difíceis (frio, calor, viagem…)",
+  "Anything else today?": "Mais alguma coisa hoje?",
 }

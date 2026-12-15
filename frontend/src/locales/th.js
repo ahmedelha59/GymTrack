@@ -6183,4 +6183,9 @@ export default {
   "Hold each rep (s)": "ค้างทุกครั้ง (วิ)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "ทุกครั้ง: เข้าท่า ค้าง {0} วิ แล้วกลับไปพัก ระหว่างเวิร์กเอาต์มีตัวช่วยนับให้",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "สำหรับกายภาพบำบัดและการฝึกแบบควบคุม: ค้างในท่าทุกครั้ง 0 คือปิด",
+  // GymTrack: bigger jump past the goal, check-in flags
+  "{0} reps in every set, past the {1} asked. A bigger jump: {2} {3} more.": "ทุกเซ็ต {0} ครั้ง เกินที่กำหนด {1} ครั้ง เพิ่มมากขึ้น: อีก {2} {3}",
+  "Ill": "ป่วย",
+  "Tough conditions (cold, heat, travel…)": "สภาพไม่เอื้อ (หนาว ร้อน เดินทาง…)",
+  "Anything else today?": "วันนี้มีอะไรอีกไหม?",
 }

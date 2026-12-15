@@ -6138,4 +6138,9 @@ export default {
   "Hold each rep (s)": "Giữ mỗi lần lặp (giây)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "Mỗi lần lặp: vào tư thế, giữ {0} giây, trở về nghỉ. Khi tập, hướng dẫn sẽ đếm giúp bạn.",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "Cho phục hồi chức năng và tập có kiểm soát: dừng ở tư thế mỗi lần lặp. 0 là tắt.",
+  // GymTrack: bigger jump past the goal, check-in flags
+  "{0} reps in every set, past the {1} asked. A bigger jump: {2} {3} more.": "{0} lần mỗi hiệp, vượt {1} lần yêu cầu. Tăng mạnh hơn: thêm {2} {3}.",
+  "Ill": "Ốm",
+  "Tough conditions (cold, heat, travel…)": "Điều kiện khắc nghiệt (lạnh, nóng, đi lại…)",
+  "Anything else today?": "Hôm nay còn gì khác không?",
 };

@@ -6104,4 +6104,9 @@ export default {
   "Hold each rep (s)": "各レップのキープ（秒）",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "各レップ：姿勢をとって{0}秒キープし、元に戻す。ワークアウト中はガイドが数えてくれます。",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "リハビリやコントロール重視の練習に：各レップでその姿勢で止まります。0でオフ。",
+  // GymTrack: bigger jump past the goal, check-in flags
+  "{0} reps in every set, past the {1} asked. A bigger jump: {2} {3} more.": "全セットで{0}回、指定の{1}回を上回りました。大きめに上げます：+{2} {3}。",
+  "Ill": "体調不良",
+  "Tough conditions (cold, heat, travel…)": "厳しい条件（寒さ、暑さ、移動…）",
+  "Anything else today?": "ほかに今日のことは？",
 }

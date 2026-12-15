@@ -6172,4 +6172,9 @@ export default {
   "Hold each rep (s)": "Her tekrarda tutma (sn)",
   "Every rep: into position, hold {0} s, back to rest. The workout has a guide that counts it.": "Her tekrar: pozisyona gel, {0} sn tut, dinlenmeye dön. Antrenmanda bir rehber senin için sayar.",
   "For rehab and control work: stop in the position on every rep. 0 is off.": "Rehabilitasyon ve kontrollü çalışma için: her tekrarda pozisyonda kal. 0 kapalı demek.",
+  // GymTrack: bigger jump past the goal, check-in flags
+  "{0} reps in every set, past the {1} asked. A bigger jump: {2} {3} more.": "Her sette {0} tekrar, istenen {1} tekrarın üstünde. Daha büyük bir artış: {2} {3} daha.",
+  "Ill": "Hasta",
+  "Tough conditions (cold, heat, travel…)": "Zor koşullar (soğuk, sıcak, yolculuk…)",
+  "Anything else today?": "Bugün başka bir şey var mı?",
 }
