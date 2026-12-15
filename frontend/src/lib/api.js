@@ -15,7 +15,11 @@ export const bio = () => (IS_APPLE ? t('Face ID / Touch ID') : IS_ANDROID ? t('f
 // navigator.credentials: some browsers expose WebAuthn while that generic Credential Management
 // API check produces a false negative (notably Chrome on iOS). The real create/get calls still run
 // only after the user chooses a passkey action and surface any genuine browser error there.
-export const webauthnOK = () => typeof window.PublicKeyCredential !== 'undefined'
+// GymTrack: a server whose config says `passkeys: false` (Supabase sign-in, netlify/api-core.mjs)
+// has no passkey routes, so the app offers the password way only.
+// api() notes it from every /api/config answer, so no caller has to pass it on.
+let passkeysOff = false
+export const webauthnOK = () => !passkeysOff && typeof window.PublicKeyCredential !== 'undefined'
 
 // The paired mobile app (lib/remote.js) is the only caller of these — everywhere else stays on
 // same-origin cookies, so remoteBase/remoteToken stay empty and api() behaves exactly as before.
@@ -71,7 +75,9 @@ export async function api(path, opts) {
   // is served, so a subpath deployment reaches its own API instead of the proxy's root.
   const url = remoteBase ? remoteBase + path : appBase().replace(/\/$/, '') + path
   const ms = timeout != null ? timeout : (init.method || 'GET').toUpperCase() === 'GET' ? TIMEOUT_GET_MS : TIMEOUT_MS
-  return request(url, Object.assign({}, init, { headers }), ms)
+  const answer = await request(url, Object.assign({}, init, { headers }), ms)
+  if (path === '/api/config' && answer && typeof answer === 'object') passkeysOff = answer.passkeys === false
+  return answer
 }
 
 // One exchange, bounded by `ms`. No status on the timeout, like a fetch that failed outright: to

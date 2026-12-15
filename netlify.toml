@@ -1,0 +1,14 @@
+# GymTrack on Netlify: the Vite app as static files, /api/* as one function backed by Supabase.
+# Set in Netlify (Site configuration > Environment variables), never in this file:
+#   SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY, SIGNUP_CODE
+[build]
+  base    = "frontend"
+  command = "npm run build"
+  publish = "dist"
+
+[functions]
+  directory = "../netlify/functions"
+  node_bundler = "esbuild"
+
+[build.environment]
+  NODE_VERSION = "22"
