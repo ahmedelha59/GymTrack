@@ -6232,4 +6232,5 @@ export default {
   "Ill": "مريض",
   "Tough conditions (cold, heat, travel…)": "ظروف صعبة (برد، حر، سفر…)",
   "Anything else today?": "شيء آخر اليوم؟",
+  "Last time was a rough day, so the miss does not count. Same again.": "كان آخر يوم صعبًا، لذا لا يُحتسب الإخفاق. نفس الشيء مجددًا.",
 }

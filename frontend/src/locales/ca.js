@@ -6206,4 +6206,5 @@ export default {
   "Ill": "Malalt",
   "Tough conditions (cold, heat, travel…)": "Condicions difícils (fred, calor, viatge…)",
   "Anything else today?": "Alguna cosa més avui?",
+  "Last time was a rough day, so the miss does not count. Same again.": "L’última vegada va ser un dia dolent, així que la fallada no compta. El mateix un altre cop.",
 }

@@ -6174,4 +6174,5 @@ export default {
   "Ill": "Хворію",
   "Tough conditions (cold, heat, travel…)": "Важкі умови (холод, спека, поїздка…)",
   "Anything else today?": "Щось іще сьогодні?",
+  "Last time was a rough day, so the miss does not count. Same again.": "Минулого разу був важкий день, тож невдача не рахується. Те саме ще раз.",
 }

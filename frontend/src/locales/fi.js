@@ -6084,4 +6084,5 @@ export default {
   "Ill": "Sairas",
   "Tough conditions (cold, heat, travel…)": "Vaikeat olosuhteet (kylmä, kuumuus, matkustus…)",
   "Anything else today?": "Jotain muuta tänään?",
+  "Last time was a rough day, so the miss does not count. Same again.": "Viime kerta oli raskas päivä, joten epäonnistuminen ei lasketa. Sama uudestaan.",
 }

@@ -27,6 +27,10 @@ import { backoffAt, backoffPctOf } from './backoff.js'
 import { ownedWeightsFor, ownedKindFor, ownedUp, ownedDeload, ownedAround } from './dumbbells.ts'
 import { best1RM } from './onerm.ts'
 import { roughOn } from './form-score.ts'
+
+// GymTrack: what a hold says after a miss on a day the check-in called rough. stallCount skips
+// that session, so the deload countdown does not move and the line says why.
+const ROUGH_MISS: [string] = ['Last time was a rough day, so the miss does not count. Same again.']
 import { isTmPolicy, wendlerPrescription, accumulationPrescription, wendlerWeekNext } from './training-max.ts'
 import type { Entry, Routine, SetRow, State } from '../types/model.ts'
 import type { DeloadCandidate, ExerciseCfg, Planned, Prescription, ProgPolicy, Session, SessionRead, Why } from '../types/training.ts'
@@ -870,7 +874,7 @@ export function nextPrescription(S: State, cfg: ExerciseCfg, routine?: Routine |
     }
     // Short of the aims: the same sets and reps again. Unlike double progression nothing is cut,
     // and an added set is not taken away; more reps than before still counts (stallCount).
-    if (!last.ok) return out('hold', w, rows, stalls === 0
+    if (!last.ok) return out('hold', w, rows, last.rough ? ROUGH_MISS : stalls === 0
       ? ['Short of the target, but more reps than before. Same sets and reps again.']
       : ['Missed reps last time. Same sets and reps again ({0} of {1} to go).', deloadAt - stalls, deloadAt])
     // Hit: read on from what was lifted, capped at the top, so reps beyond the aim count.
@@ -929,7 +933,7 @@ export function nextPrescription(S: State, cfg: ExerciseCfg, routine?: Routine |
           : ['Stuck for {0} sessions. Deload to {1} {2}.', stalls, dw, unit]
       }
     }
-    return { policy, kind: 'hold', weight: w, reps: aim, why: ['Not every set reached {0} yet. Same weight and target again ({1} of {2} to go).', aim, deloadAt - stalls, deloadAt] }
+    return { policy, kind: 'hold', weight: w, reps: aim, why: last.rough ? ROUGH_MISS : ['Not every set reached {0} yet. Same weight and target again ({1} of {2} to go).', aim, deloadAt - stalls, deloadAt] }
   }
 
   if (policy === 'density') {
@@ -959,7 +963,7 @@ export function nextPrescription(S: State, cfg: ExerciseCfg, routine?: Routine |
         ? ['Stuck for {0} sessions. Back to {1} {2} of help, then build up again.', stalls, dw, unit]
         : ['Stuck for {0} sessions. Deload to {1} {2}.', stalls, dw, unit] }
     }
-    return { policy, kind: 'hold', weight: w, rest, why: ['Missed reps last time. Same weight and rest again ({0} of {1} to go).', deloadAt - stalls, deloadAt] }
+    return { policy, kind: 'hold', weight: w, rest, why: last.rough ? ROUGH_MISS : ['Missed reps last time. Same weight and rest again ({0} of {1} to go).', deloadAt - stalls, deloadAt] }
   }
 
   if (policy === 'double') {
@@ -1035,7 +1039,7 @@ export function nextPrescription(S: State, cfg: ExerciseCfg, routine?: Routine |
           : ['Missed reps. Reset to {0} {1} and work back up.', dw, unit]
     }
   }
-  return { policy, kind: 'hold', weight: w, why: ['Missed reps last time. Same weight again ({0} of {1} to go).', deloadAt - stalls, deloadAt] }
+  return { policy, kind: 'hold', weight: w, why: last.rough ? ROUGH_MISS : ['Missed reps last time. Same weight again ({0} of {1} to go).', deloadAt - stalls, deloadAt] }
 }
 
 // The undulating day's prescription, or null to fall back to the shared rules: nothing loaded yet

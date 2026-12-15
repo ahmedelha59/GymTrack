@@ -6177,4 +6177,5 @@ export default {
   "Ill": "아픔",
   "Tough conditions (cold, heat, travel…)": "힘든 환경 (추위, 더위, 이동…)",
   "Anything else today?": "오늘 다른 건요?",
+  "Last time was a rough day, so the miss does not count. Same again.": "지난번은 힘든 날이었으니 실패는 세지 않아요. 같은 걸 다시.",
 }

@@ -6177,4 +6177,5 @@ export default {
   "Ill": "Hasta",
   "Tough conditions (cold, heat, travel…)": "Zor koşullar (soğuk, sıcak, yolculuk…)",
   "Anything else today?": "Bugün başka bir şey var mı?",
+  "Last time was a rough day, so the miss does not count. Same again.": "Geçen sefer zor bir gündü, bu yüzden kaçırılanlar sayılmaz. Aynısı tekrar.",
 }

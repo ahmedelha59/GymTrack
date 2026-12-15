@@ -6188,4 +6188,5 @@ export default {
   "Ill": "ป่วย",
   "Tough conditions (cold, heat, travel…)": "สภาพไม่เอื้อ (หนาว ร้อน เดินทาง…)",
   "Anything else today?": "วันนี้มีอะไรอีกไหม?",
+  "Last time was a rough day, so the miss does not count. Same again.": "ครั้งที่แล้วเป็นวันที่แย่ จึงไม่นับว่าพลาด ทำแบบเดิมอีกครั้ง",
 }

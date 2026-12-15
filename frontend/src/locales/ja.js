@@ -6109,4 +6109,5 @@ export default {
   "Ill": "体調不良",
   "Tough conditions (cold, heat, travel…)": "厳しい条件（寒さ、暑さ、移動…）",
   "Anything else today?": "ほかに今日のことは？",
+  "Last time was a rough day, so the miss does not count. Same again.": "前回は調子の悪い日だったので、未達はカウントしません。同じ内容でもう一度。",
 }

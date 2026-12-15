@@ -6117,4 +6117,5 @@ export default {
   "Ill": "Syg",
   "Tough conditions (cold, heat, travel…)": "Hårde forhold (kulde, varme, rejse…)",
   "Anything else today?": "Noget andet i dag?",
+  "Last time was a rough day, so the miss does not count. Same again.": "Sidst var en hård dag, så misset tæller ikke. Det samme igen.",
 }

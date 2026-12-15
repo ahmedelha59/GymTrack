@@ -6142,4 +6142,5 @@ export default {
   "Ill": "Sakit",
   "Tough conditions (cold, heat, travel…)": "Kondisi berat (dingin, panas, perjalanan…)",
   "Anything else today?": "Ada lagi hari ini?",
+  "Last time was a rough day, so the miss does not count. Same again.": "Terakhir kali adalah hari yang berat, jadi kegagalannya tidak dihitung. Sama lagi.",
 };

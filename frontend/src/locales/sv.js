@@ -6224,4 +6224,5 @@ export default {
   "Ill": "Sjuk",
   "Tough conditions (cold, heat, travel…)": "Tuffa förhållanden (kyla, värme, resa…)",
   "Anything else today?": "Något mer i dag?",
+  "Last time was a rough day, so the miss does not count. Same again.": "Förra gången var en tung dag, så missen räknas inte. Samma igen.",
 }

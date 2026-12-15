@@ -6143,4 +6143,5 @@ export default {
   "Ill": "Nemocný",
   "Tough conditions (cold, heat, travel…)": "Náročné podmínky (zima, horko, cestování…)",
   "Anything else today?": "Ještě něco dnes?",
+  "Last time was a rough day, so the miss does not count. Same again.": "Minule byl špatný den, takže nezdar se nepočítá. Znovu totéž.",
 }

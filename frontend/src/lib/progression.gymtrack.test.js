@@ -70,6 +70,12 @@ describe('a miss on a rough day', () => {
     const rough = { sleep: 1, energy: 2 }
     expect(nextPrescription(hist(misses, { dayForm: { [day(2)]: rough } }), cfg).kind).toBe('hold')
   })
+  it('after a miss on a rough day the line says it does not count', () => {
+    const p = nextPrescription(hist(misses.slice(0, 1), { dayForm: { [day(0)]: { tough: true } } }), cfg)
+    expect(p.kind).toBe('hold')
+    expect(p.why).toEqual(['Last time was a rough day, so the miss does not count. Same again.'])
+    expect(nextPrescription(hist(misses.slice(0, 1)), cfg).why[0]).toMatch(/^Missed reps last time/)
+  })
   it('a good day stays a miss', () => {
     expect(nextPrescription(hist(misses, { dayForm: { [day(2)]: { sleep: 5, energy: 5 } } }), cfg).kind).toBe('deload')
   })

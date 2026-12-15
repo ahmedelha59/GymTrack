@@ -6177,4 +6177,5 @@ export default {
   "Ill": "生病",
   "Tough conditions (cold, heat, travel…)": "条件艰苦（寒冷、炎热、旅途…）",
   "Anything else today?": "今天还有别的吗？",
+  "Last time was a rough day, so the miss does not count. Same again.": "上次状态不好，所以这次未达成不算。再做一次同样的。",
 }

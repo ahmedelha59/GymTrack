@@ -6256,4 +6256,5 @@ export default {
   "Ill": "অসুস্থ",
   "Tough conditions (cold, heat, travel…)": "কঠিন পরিস্থিতি (ঠান্ডা, গরম, ভ্রমণ…)",
   "Anything else today?": "আজ আর কিছু?",
+  "Last time was a rough day, so the miss does not count. Same again.": "শেষবার দিনটা কঠিন ছিল, তাই এই ব্যর্থতা গোনা হবে না। আবার একই।",
 }

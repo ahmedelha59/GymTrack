@@ -6177,4 +6177,5 @@ export default {
   "Ill": "बीमार",
   "Tough conditions (cold, heat, travel…)": "कठिन हालात (ठंड, गर्मी, यात्रा…)",
   "Anything else today?": "आज और कुछ?",
+  "Last time was a rough day, so the miss does not count. Same again.": "पिछली बार दिन मुश्किल था, इसलिए यह चूक नहीं गिनी जाएगी। फिर से वही।",
 }

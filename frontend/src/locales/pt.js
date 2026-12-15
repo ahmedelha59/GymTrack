@@ -6177,4 +6177,5 @@ export default {
   "Ill": "Doente",
   "Tough conditions (cold, heat, travel…)": "Condições difíceis (frio, calor, viagem…)",
   "Anything else today?": "Mais alguma coisa hoje?",
+  "Last time was a rough day, so the miss does not count. Same again.": "Da última vez foi um dia difícil, por isso a falha não conta. O mesmo outra vez.",
 }

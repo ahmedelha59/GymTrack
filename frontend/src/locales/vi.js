@@ -6143,4 +6143,5 @@ export default {
   "Ill": "Ốm",
   "Tough conditions (cold, heat, travel…)": "Điều kiện khắc nghiệt (lạnh, nóng, đi lại…)",
   "Anything else today?": "Hôm nay còn gì khác không?",
+  "Last time was a rough day, so the miss does not count. Same again.": "Lần trước là một ngày khó khăn, nên lần hụt không tính. Lặp lại như cũ.",
 };

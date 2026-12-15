@@ -6180,4 +6180,5 @@ export default {
   "Ill": "Beteg",
   "Tough conditions (cold, heat, travel…)": "Nehéz körülmények (hideg, hőség, utazás…)",
   "Anything else today?": "Valami más ma?",
+  "Last time was a rough day, so the miss does not count. Same again.": "Legutóbb nehéz nap volt, így a kihagyás nem számít. Ugyanaz újra.",
 }

@@ -6173,4 +6173,5 @@ export default {
   "Ill": "Sergu",
   "Tough conditions (cold, heat, travel…)": "Sunkios sąlygos (šaltis, karštis, kelionė…)",
   "Anything else today?": "Dar kas nors šiandien?",
+  "Last time was a rough day, so the miss does not count. Same again.": "Praėjusį kartą buvo sunki diena, todėl nesėkmė neskaičiuojama. Tas pats dar kartą.",
 }

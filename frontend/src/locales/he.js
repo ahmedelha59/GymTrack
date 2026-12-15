@@ -6084,4 +6084,5 @@ export default {
   "Ill": "חולה",
   "Tough conditions (cold, heat, travel…)": "תנאים קשים (קור, חום, נסיעה…)",
   "Anything else today?": "עוד משהו היום?",
+  "Last time was a rough day, so the miss does not count. Same again.": "בפעם הקודמת היה יום קשה, אז הפספוס לא נחשב. אותו דבר שוב.",
 }

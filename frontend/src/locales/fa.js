@@ -6143,4 +6143,5 @@ export default {
   "Ill": "بیمار",
   "Tough conditions (cold, heat, travel…)": "شرایط سخت (سرما، گرما، سفر…)",
   "Anything else today?": "امروز چیز دیگری هست؟",
+  "Last time was a rough day, so the miss does not count. Same again.": "دفعهٔ قبل روز سختی بود، پس این ناکامی حساب نمی‌شود. همان دوباره.",
 }
