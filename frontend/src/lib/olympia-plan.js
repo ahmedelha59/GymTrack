@@ -10,55 +10,58 @@
 //
 // Every lift is a rep range on double progression (lib/progression.ts): the weight goes up once
 // every set reaches the top of the range, and the reps start again from the bottom.
+//
+// The starting weights are the user's own, from their Olympia sheet: the heaviest weight of a
+// regular working set (a ramp's top set, not a 3-rep single or a drop).
 import { REST } from './rotation.js'
 
-const ex = (id, sets, repsMin, reps) => ({ id, sets, reps, repsMin, prog: 'double' })
+const ex = (id, sets, repsMin, reps, weight) => ({ id, sets, reps, repsMin, prog: 'double', ...(weight ? { weight } : {}) })
 
 const routines = [
   { id: 'u1', name: 'Olympia · Upper 1', ex: [
-    ex('1030', 2, 12, 16),   // pec deck fly
-    ex('0047', 3, 10, 14),   // incline press
-    ex('0584', 3, 12, 14),   // lateral raise machine
-    ex('1235', 3, 12, 14),   // single-arm row, lower lats
-    ex('0154', 2, 12, 16),   // rear delt fly
-    ex('0430', 2, 12, 14),   // overhead triceps extension
-    ex('0285', 2, 12, 14),   // single-arm curl
-    ex('0251', 2, 12, 14),   // dips
-    ex('0070', 2, 12, 14),   // preacher curl
+    ex('1030', 2, 12, 16, 65),   // pec deck fly
+    ex('0047', 3, 10, 14, 60),   // incline press
+    ex('0584', 3, 12, 14, 55),   // lateral raise machine
+    ex('1235', 3, 12, 14, 55),   // single-arm row, lower lats
+    ex('0154', 2, 12, 16, 30),   // rear delt fly
+    ex('0430', 2, 12, 14, 10),   // overhead triceps extension
+    ex('0285', 2, 12, 14, 18),   // single-arm curl
+    ex('0251', 2, 12, 14, 30),   // dips
+    ex('0070', 2, 12, 14, 75),   // preacher curl
   ] },
   { id: 'l1', name: 'Olympia · Lower 1', ex: [
-    ex('0598', 3, 12, 16),   // adductors
-    ex('0599', 2, 10, 14),   // seated leg curl
-    ex('0489', 2, 12, 14),   // hyperextension, glutes
-    ex('0585', 3, 12, 14),   // leg extension
-    ex('2950', 2, 12, 16),   // belt squat
-    { id: '1460', sets: 1, reps: 30 },   // walking lunges, 30 steps
+    ex('0598', 3, 12, 16, 45),   // adductors
+    ex('0599', 2, 10, 14, 40),   // seated leg curl
+    ex('0489', 2, 12, 14, 60),   // hyperextension, glutes
+    ex('0585', 3, 12, 14, 80),   // leg extension
+    ex('2950', 2, 12, 16, 70),   // belt squat
+    { id: '1460', sets: 1, reps: 30, weight: 12 },   // walking lunges, 30 steps, 12 kg dumbbells
   ] },
   { id: 'u2', name: 'Olympia · Upper 2', ex: [
-    ex('0227', 2, 12, 16),   // cable fly
-    ex('0025', 3, 10, 14),   // flat press
-    ex('0091', 2, 12, 14),   // shoulder press
-    ex('0396', 3, 12, 14),   // seated side lateral raise
-    ex('0861', 3, 12, 14),   // low row, upper back
-    ex('0201', 2, 12, 14),   // cable triceps extension
-    ex('0285', 2, 12, 14),   // single-arm biceps curl
+    ex('0227', 2, 12, 16, 23),   // cable fly
+    ex('0025', 3, 10, 14, 50),   // flat press
+    ex('0091', 2, 12, 14, 34),   // shoulder press
+    ex('0396', 3, 12, 14, 16),   // seated side lateral raise
+    ex('0861', 3, 12, 14, 50),   // low row, upper back
+    ex('0201', 2, 12, 14, 36),   // cable triceps extension
+    ex('0285', 2, 12, 14, 16),   // single-arm biceps curl
   ] },
   { id: 'l2', name: 'Olympia · Lower 2', ex: [
-    ex('0598', 3, 12, 16),   // adductors
-    ex('0585', 2, 10, 14),   // leg extension
-    ex('0739', 2, 12, 14),   // leg press, glutes
-    ex('0586', 3, 12, 14),   // lying leg curl
-    ex('0032', 2, 12, 14),   // deadlift
+    ex('0598', 3, 12, 16, 45),   // adductors
+    ex('0585', 2, 10, 14, 100),   // leg extension
+    ex('0739', 2, 12, 14, 154),   // leg press, glutes
+    ex('0586', 3, 12, 14, 50),   // lying leg curl
+    ex('0032', 2, 12, 14, 140),   // deadlift
   ] },
   { id: 'u3', name: 'Olympia · Upper 3', ex: [
-    ex('0184', 3, 12, 14),   // cable pullover, back
-    ex('0158', 2, 12, 16),   // decline cable fly
-    ex('0122', 3, 10, 14),   // wide flat press
-    ex('0192', 4, 12, 16),   // single-arm cable lateral raise
-    ex('0251', 2, 12, 14),   // dips
-    ex('4336', 2, 12, 14),   // biceps curl machine
-    ex('0194', 2, 12, 14),   // overhead cable triceps extension
-    ex('0285', 2, 12, 14),   // single biceps curl
+    ex('0184', 3, 12, 14, 86),   // cable pullover, back
+    ex('0158', 2, 12, 16, 23),   // decline cable fly
+    ex('0122', 3, 10, 14, 100),   // wide flat press
+    ex('0192', 4, 12, 16, 16),   // single-arm cable lateral raise
+    ex('0251', 2, 12, 14, 20),   // dips
+    ex('4336', 2, 12, 14, 30),   // biceps curl machine
+    ex('0194', 2, 12, 14, 45),   // overhead cable triceps extension
+    ex('0285', 2, 12, 14, 14),   // single biceps curl
   ] },
 ]
 

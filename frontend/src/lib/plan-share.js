@@ -483,6 +483,11 @@ export function applyPlanRotation(s, bundle, res, today = todayISO(), now = Date
   const map = Object.fromEntries((bundle.routines || []).map((r, i) => [r.id, res.ids[i]]))
   const seq = rot.sequence.map(x => (x === REST ? REST : map[x])).filter(Boolean)
   if (!seq.some(x => x !== REST)) return false
+  // `bundle.start` (a routine id of the plan) starts the loop there instead of at its first
+  // session: picking a plan up halfway through the week (#/plan/import/<name>?start=<id>).
+  const at = bundle.start && map[bundle.start] ? seq.indexOf(map[bundle.start]) : -1
+  if (at > 0) s.rotation = { ...(s.rotation || {}), at }
+  else if (s.rotation) s.rotation = { ...s.rotation, at: 0 }
   saveRotation(s, seq, rot.label || bundle.name || '', today, now)
   return true
 }

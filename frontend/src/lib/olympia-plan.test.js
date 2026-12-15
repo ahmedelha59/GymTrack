@@ -38,6 +38,22 @@ describe('Olympia Protocol 2026 built-in plan', () => {
     expect(s.queue.ids.length).toBeGreaterThan(0)
   })
 
+  it('carries the starting weights from the sheet', () => {
+    const b = parsePlan(OLYMPIA_PLAN, 'kg')
+    const lower2 = b.routines.find(r => r.name === 'Olympia · Lower 2')
+    expect(lower2.ex.map(e => e.weight)).toEqual([45, 100, 154, 50, 140])
+  })
+
+  it('can start the loop at Lower 2, then runs Upper 3 and goes on', () => {
+    const s = fresh()
+    const b = { ...parsePlan(OLYMPIA_PLAN, 'kg'), start: 'l2' }
+    const res = mergePlan(s, b, { schedule: false, rename: true })
+    expect(applyPlanRotation(s, b, res, '2026-12-15', 1)).toBe(true)
+    const name = id => s.routines.find(r => r.id === id)?.name
+    expect(s.rotation.at).toBe(4)
+    expect(s.queue.ids.map(name)).toEqual(['Olympia · Lower 2', 'Olympia · Upper 3'])
+  })
+
   it('drops loop entries that point at no routine in the file', () => {
     const b = parsePlan({ ...OLYMPIA_PLAN, rotation: { sequence: ['nope', REST], label: 'x' } }, 'kg')
     expect(b.rotation).toBeNull()
