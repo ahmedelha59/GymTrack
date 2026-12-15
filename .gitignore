@@ -58,3 +58,6 @@ frontend/ios/App/WatchCore/.build/
 /dist/
 .wrangler/
 .taste-skill/
+
+# Supabase SQL holding secrets (the cron job), generated locally
+*.local.sql

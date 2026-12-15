@@ -7,6 +7,7 @@
 // HttpOnly cookie, like openGym's own session cookie, so the frontend needs no Supabase code.
 // The sync rules are openGym's own (api/sync-stamps.js), imported, not copied.
 import { stampPut } from '../api/sync-stamps.js'
+import { makePush } from './push-core.mjs'
 
 const COOKIE = 'gt_session'
 const WID_KEEP = 50
@@ -24,9 +25,10 @@ const randomHex = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b
 /**
  * @param {object} env  SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY, SIGNUP_CODE
  * @param {typeof fetch} [fetchImpl]
+ * @param {{ send?: Function }} [opts]  send: web-push's sendNotification (netlify/functions/api.mjs)
  * @returns {(req: Request) => Promise<Response>}
  */
-export function makeHandler(env, fetchImpl = globalThis.fetch) {
+export function makeHandler(env, fetchImpl = globalThis.fetch, { send } = {}) {
   const base = String(env.SUPABASE_URL || '').replace(/\/+$/, '')
   const pub = env.SUPABASE_PUBLISHABLE_KEY || ''
   const secret = env.SUPABASE_SECRET_KEY || ''
@@ -227,6 +229,16 @@ export function makeHandler(env, fetchImpl = globalThis.fetch) {
     }
   }
 
+  // Push routes (netlify/push-core.mjs). Their answers carry a refreshed session cookie like the rest.
+  const push = makePush({ env, sbJson, readState, send: send || (async () => { throw new Error('push not configured') }) })
+  for (const [k, fn] of Object.entries(push.routes)) {
+    routes[k] = async (req, s) => {
+      const res = await fn(req, s, { json: (st, b) => json(st, b, s.cookie), readBody })
+      return res
+    }
+  }
+  const noSession = new Set(['GET /api/health', ...push.noSession])
+
   return async function handle(req) {
     const url = new URL(req.url)
     const key = req.method + ' ' + url.pathname.replace(/\/+$/, '')
@@ -234,7 +246,7 @@ export function makeHandler(env, fetchImpl = globalThis.fetch) {
     if (!route) return json(404, { error: 'not available in GymTrack', code: 'not-available' })
     if (!base || !pub || !secret) return json(503, { error: 'server not configured' })
     try {
-      const s = key === 'GET /api/health' ? { user: null } : await session(req)
+      const s = noSession.has(key) ? { user: null } : await session(req)
       return await route(req, s)
     } catch (e) {
       if (e?.status) return json(e.status, { error: e.message })

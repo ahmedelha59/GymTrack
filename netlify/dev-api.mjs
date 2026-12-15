@@ -4,6 +4,7 @@
 //   node netlify/dev-api.mjs
 import http from 'node:http'
 import fs from 'node:fs'
+import webpush from 'web-push'
 import { makeHandler } from './api-core.mjs'
 
 const envFile = new URL('./.env', import.meta.url)
@@ -14,7 +15,12 @@ if (fs.existsSync(envFile)) {
     if (m && m[2] && !env[m[1]]) env[m[1]] = m[2].replace(/^["']|["']$/g, '')
   }
 }
-const handle = makeHandler(env)
+let send
+if (env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY) {
+  webpush.setVapidDetails(env.VAPID_SUBJECT || 'https://gymtraack.netlify.app', env.VAPID_PUBLIC_KEY, env.VAPID_PRIVATE_KEY)
+  send = (sub, body) => webpush.sendNotification(sub, body, { urgency: 'high', timeout: 8000 })
+}
+const handle = makeHandler(env, globalThis.fetch, { send })
 const port = Number(env.PORT) || 3000
 
 http.createServer(async (req, res) => {
