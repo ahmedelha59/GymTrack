@@ -77,7 +77,7 @@ import { parseImportFile, mergeImportedRoutines, freshRoutines } from './lib/imp
 import { importHevyData, parseHevyAccount, HevyApiError, HEVY_DEV_SETTINGS, mergeHevyRoutines, hevySummaryCounts } from './lib/import-hevy.js'
 import { aliasMatches, choiceOpts, combineNames, rememberPicks } from './lib/import-choices.js'
 import ImportChoices, { freshChoices, choicesChanged } from './components/ImportChoices.jsx'
-import { buildPlanBundle, buildProgrammeBundle, parsePlan, mergePlan } from './lib/plan-share.js'
+import { buildPlanBundle, buildProgrammeBundle, parsePlan, mergePlan, applyPlanRotation } from './lib/plan-share.js'
 import PrintPlanSheet from './components/PrintPlanSheet.jsx'
 import { printWorkout } from './lib/report-print.js'
 import { estimate1RM, best1RM, is1RMRecord, REP_CAP, formulaOf, FORMULA_NAMES } from './lib/onerm.ts'
@@ -3652,7 +3652,12 @@ export const planImportSheet = bundle => ui().openSheet(close => <PlanImport bun
 function PlanImport({ bundle, close }) {
   const [schedule, setSchedule] = useState(false)
   const apply = () => {
-    update(s => mergePlan(s, bundle, { schedule, rename: true }))
+    update(s => {
+      const res = mergePlan(s, bundle, { schedule: schedule && !bundle.rotation, rename: true })
+      // A plan with a loop of its own (rest days included) runs as the rotation, not on weekdays.
+      if (schedule && bundle.rotation) applyPlanRotation(s, bundle, res)
+      return res
+    })
     close()
     toast(tn('Added {0} routine to your plan', 'Added {0} routines to your plan', bundle.routineCount))
     nav('/plan')
@@ -3676,7 +3681,11 @@ function PlanImport({ bundle, close }) {
         ? '{0} exercise in the file isn’t in your library and was left out.'
         : '{0} exercises in the file aren’t in your library and were left out.', bundle.dropped)}
     </div>}
-    {bundle.scheduledDays > 0 && <div className="row between" style={{ padding: '10px 2px', borderTop: '1px solid var(--sep)', borderBottom: '1px solid var(--sep)', marginBottom: 16, gap: 12 }}>
+    {bundle.rotation && <div className="row between" style={{ padding: '10px 2px', borderTop: '1px solid var(--sep)', borderBottom: '1px solid var(--sep)', marginBottom: 16, gap: 12 }}>
+      <div><div className="tt" style={{ fontSize: 'var(--fs-subhead)' }}>{t('Use this plan in your rotation')}</div><div className="small dim">{t('Replaces the sessions in your rotation and starts it over with the first one.')}</div></div>
+      <Switch checked={schedule} onChange={setSchedule} />
+    </div>}
+    {!bundle.rotation && bundle.scheduledDays > 0 && <div className="row between" style={{ padding: '10px 2px', borderTop: '1px solid var(--sep)', borderBottom: '1px solid var(--sep)', marginBottom: 16, gap: 12 }}>
       <div><div className="tt" style={{ fontSize: 'var(--fs-subhead)' }}>{t('Use this weekly schedule')}</div><div className="small dim">{t('Replaces your current Mon–Sun assignments.')}</div></div>
       <Switch checked={schedule} onChange={setSchedule} />
     </div>}

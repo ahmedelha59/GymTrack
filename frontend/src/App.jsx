@@ -77,6 +77,7 @@ import PermissionSteps from './views/PermissionSteps.jsx'
 import Home from './views/Home.jsx'
 import { tintCss } from './lib/streak-icons.js'
 import Plan from './views/Plan.jsx'
+import PlanImportRoute from './views/PlanImportRoute.jsx'
 import Workout from './views/Workout.jsx'
 import { lazyView as lazyViewOf } from './components/LazyView.jsx'
 
@@ -407,6 +408,7 @@ function Shell() {
       {isOn(S, 'checkin') && <Route path="/checkin" element={<CheckIn />} />}
       <Route path="/plan" element={<Plan />} />
       <Route path="/plan/r/:id" element={<RoutineEdit />} />
+      <Route path="/plan/import/:name" element={<PlanImportRoute />} />
       <Route path="/plan/programmes" element={<Programmes />} />
       <Route path="/plan/prog/:id" element={<ProgrammeEdit />} />
       <Route path="/workout" element={<Workout />} />

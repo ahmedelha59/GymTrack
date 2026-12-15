@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cleanMessagesBody, makeCoachProxy } from './coach-proxy.mjs'
+import { cleanMessagesBody, makeCoachProxy, withKnowledge } from './coach-proxy.mjs'
+import { KNOWLEDGE } from './knowledge.mjs'
 
 const req = (body, method = 'POST') => new Request('https://gymtraack.netlify.app/api/coach/claude/v1/messages', {
   method, headers: { 'content-type': 'application/json', 'x-api-key': 'from-the-page' }, body: body == null ? undefined : JSON.stringify(body),
@@ -55,4 +56,26 @@ test('the model list keeps Claude models only', async () => {
   const fetchImpl = async () => new Response(JSON.stringify({ data: [{ id: 'claude-sonnet-5-5' }, { id: 'weird id' }] }), { status: 200 })
   const res = await makeCoachProxy({ env: { ANTHROPIC_API_KEY: 'k' }, fetchImpl }).routes['GET /api/coach/claude/v1/models'](req(null, 'GET'), user)
   assert.deepEqual(await res.json(), { data: [{ id: 'claude-sonnet-5-5' }] })
+})
+
+test('the knowledge base goes first in the system prompt, cached, whatever shape the prompt has', () => {
+  const kb = { type: 'text', text: 'KB', cache_control: { type: 'ephemeral' } }
+  assert.deepEqual(withKnowledge(undefined, 'KB'), [kb])
+  assert.deepEqual(withKnowledge('sys', 'KB'), [kb, { type: 'text', text: 'sys' }])
+  const blocks = [{ type: 'text', text: 'coach', cache_control: { type: 'ephemeral' } }]
+  assert.deepEqual(withKnowledge(blocks, 'KB'), [kb, ...blocks])
+  assert.equal(withKnowledge('sys', ''), 'sys')
+})
+
+test('the relay sends the knowledge base, unless COACH_KNOWLEDGE=off', async () => {
+  assert.ok(KNOWLEDGE.length > 1000, 'the built knowledge base is not empty')
+  const bodies = []
+  const fetchImpl = async (url, init) => { bodies.push(JSON.parse(init.body)); return new Response('{}', { status: 200 }) }
+  const on = makeCoachProxy({ env: { ANTHROPIC_API_KEY: 'k' }, fetchImpl })
+  await on.routes['POST /api/coach/claude/v1/messages'](req({ ...MSG, system: 'coach' }), user)
+  assert.equal(bodies[0].system[0].text, KNOWLEDGE)
+  assert.equal(bodies[0].system[1].text, 'coach')
+  const off = makeCoachProxy({ env: { ANTHROPIC_API_KEY: 'k', COACH_KNOWLEDGE: 'off' }, fetchImpl })
+  await off.routes['POST /api/coach/claude/v1/messages'](req({ ...MSG, system: 'coach' }), user)
+  assert.equal(bodies[1].system, 'coach')
 })

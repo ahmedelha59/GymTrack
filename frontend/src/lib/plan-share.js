@@ -24,7 +24,7 @@ import { tmIn, tmParams } from './training-max.ts'
 import { failureSetsOf } from './failure-selection.ts'
 import { dbLoadOf } from './dumbbells.ts'
 import { MAX_TRIPLE_SETS, tmAtFor } from './progression.ts'
-import { sequenceOf, REST } from './rotation.js'
+import { sequenceOf, REST, saveRotation } from './rotation.js'
 import { loopIds } from './queue.ts'
 import { uid, todayISO, DAYN, weekOrder, weekStartOf, exCount, routineCount } from './format.ts'
 import { t, exerciseNameFor, exerciseNameClass } from './i18n-core.ts'
@@ -449,6 +449,9 @@ export function parsePlan(raw, destinationUnit = 'kg') {
     routineCount: routines.length,
     exerciseCount: routines.reduce((n, r) => n + r.ex.length, 0),
     scheduledDays: WEEK_DAYS.filter(d => data.week?.[d]?.length).length,
+    // The loop the plan runs, rest days included (buildPlanBundle writes it): only ids of the
+    // routines kept above, and not a loop that is nothing but rest.
+    rotation: planRotation(data.rotation, routines),
     // A newer programme format than this app reads is left out rather than half understood.
     programmes: Array.isArray(data.programmes) && !(Number(data.programme_fmt) > PROGRAMME_FMT)
       ? data.programmes.filter(p => p && typeof p === 'object' && !Array.isArray(p)).slice(0, IMPORT_MAX_PROGRAMMES) : [],
@@ -458,6 +461,30 @@ export function parsePlan(raw, destinationUnit = 'kg') {
     sourceUnit: sourceUnit || null,
     destinationUnit: destination
   }
+}
+
+const IMPORT_MAX_LOOP = 64
+function planRotation(rot, routines) {
+  if (!rot || typeof rot !== 'object' || !Array.isArray(rot.sequence)) return null
+  const ids = new Set(routines.map(r => r.id))
+  const sequence = rot.sequence.filter(x => x === REST || ids.has(x)).slice(0, IMPORT_MAX_LOOP)
+  if (!sequence.some(x => x !== REST)) return null
+  return { sequence, label: typeof rot.label === 'string' ? rot.label.slice(0, 80) : '' }
+}
+
+/**
+ * After mergePlan with the schedule switch on: the plan's own loop, rest days included, becomes
+ * the profile's rotation over the routines just added (`res.ids`, in the plan's order). Returns
+ * whether a loop was set; a plan without one leaves the schedule to mergePlan's week.
+ */
+export function applyPlanRotation(s, bundle, res, today = todayISO(), now = Date.now()) {
+  const rot = bundle?.rotation
+  if (!rot?.sequence?.length || !Array.isArray(res?.ids)) return false
+  const map = Object.fromEntries((bundle.routines || []).map((r, i) => [r.id, res.ids[i]]))
+  const seq = rot.sequence.map(x => (x === REST ? REST : map[x])).filter(Boolean)
+  if (!seq.some(x => x !== REST)) return false
+  saveRotation(s, seq, rot.label || bundle.name || '', today, now)
+  return true
 }
 
 /** The name the routine gets here: the sender's suffix ("(from Alex)") when they said who they

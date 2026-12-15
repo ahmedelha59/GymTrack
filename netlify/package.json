@@ -4,7 +4,7 @@
   "type": "module",
   "description": "The /api function of GymTrack (Supabase + Web Push). Installed by the Netlify build (netlify.toml).",
   "scripts": {
-    "test": "node --test api-core.test.mjs push-core.test.mjs coach-proxy.test.mjs",
+    "test": "node ../scripts/build-knowledge.mjs --check && node --test api-core.test.mjs push-core.test.mjs coach-proxy.test.mjs",
     "dev": "node dev-api.mjs"
   },
   "dependencies": {

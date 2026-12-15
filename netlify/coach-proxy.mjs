@@ -7,13 +7,30 @@
 //   - a signed-in user (the session cookie), so the key cannot be spent by a stranger;
 //   - Claude models, the Messages API shape (model, max_tokens, system, messages, stream,
 //     temperature, the web search tool), with max_tokens capped (COACH_MAX_TOKENS, 16000);
+//   - the knowledge base (knowledge/*.md) put in front of the system prompt, cached;
 //   - the answer streamed straight back (a Netlify Function may run 60 s: the stream keeps the
 //     wait a live connection, and the Coach's pipeline retries a dropped one).
+
+import { KNOWLEDGE } from './knowledge.mjs'
 
 const ANTHROPIC = 'https://api.anthropic.com'
 const VERSION = '2023-06-01'
 const MODEL = /^claude-[a-z0-9.-]{1,60}$/
 const TOOL_TYPE = /^web_search_\d{8}$/
+
+/**
+ * The knowledge base (knowledge/*.md, built into knowledge.mjs by scripts/build-knowledge.mjs) as
+ * the first system block, ahead of the Coach's own prompt. It is the same text on every call, so
+ * it is marked for prompt caching: after the first call it is read from the cache at a tenth of
+ * the price.
+ */
+export function withKnowledge(system, knowledge = KNOWLEDGE) {
+  if (!knowledge) return system
+  const block = { type: 'text', text: knowledge, cache_control: { type: 'ephemeral' } }
+  if (Array.isArray(system)) return [block, ...system]
+  if (typeof system === 'string' && system) return [block, { type: 'text', text: system }]
+  return [block]
+}
 
 /** The request body as it may leave for Anthropic, or an error string. */
 export function cleanMessagesBody(body, { maxTokens = 16000 } = {}) {
@@ -39,6 +56,8 @@ export function cleanMessagesBody(body, { maxTokens = 16000 } = {}) {
 export function makeCoachProxy({ env, fetchImpl = globalThis.fetch }) {
   const key = String(env.ANTHROPIC_API_KEY || '').trim()
   const maxTokens = Math.max(1024, Math.min(64000, Number(env.COACH_MAX_TOKENS) || 16000))
+  // COACH_KNOWLEDGE=off sends the Coach's prompt alone.
+  const knowledge = String(env.COACH_KNOWLEDGE || '').toLowerCase() === 'off' ? '' : KNOWLEDGE
   const refuse = (status, error) => new Response(JSON.stringify({ type: 'error', error: { type: 'gymtrack', message: error } }), {
     status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
   })
@@ -54,6 +73,7 @@ export function makeCoachProxy({ env, fetchImpl = globalThis.fetch }) {
         try { body = await req.json() } catch { return refuse(400, 'bad JSON') }
         const clean = cleanMessagesBody(body, { maxTokens })
         if (typeof clean === 'string') return refuse(400, clean)
+        if (knowledge) clean.system = withKnowledge(clean.system, knowledge)
         const up = await fetchImpl(ANTHROPIC + '/v1/messages', { method: 'POST', headers, body: JSON.stringify(clean), signal: req.signal })
         // Streamed or not, the body goes back as it comes: the adapter reads either.
         return new Response(up.body, {
