@@ -15,7 +15,7 @@ import type { SpotifyRef } from './spotify.ts'
 
 // The Spotify developer app's Client ID (developer.spotify.com → your app → Settings). Public:
 // it is in the built page either way. VITE_SPOTIFY_CLIENT_ID overrides it for another app.
-const BUILT_IN_CLIENT_ID = ''
+const BUILT_IN_CLIENT_ID = '1ec2ffa3c4ce42b0b07e66ce87a2ce76'
 export const SPOTIFY_CLIENT_ID: string = ((import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_SPOTIFY_CLIENT_ID || BUILT_IN_CLIENT_ID).trim()
 
 export const SCOPES = ['user-read-playback-state', 'user-modify-playback-state', 'user-read-currently-playing']
