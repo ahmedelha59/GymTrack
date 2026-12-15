@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { setTrend, setTrendsFor, lastTimeBefore, trendGlyph, trendLabel, setTrendOn } from './set-trend.js'
+import { setTrend, setTrendsFor, prevSetsFor, lastTimeBefore, trendGlyph, trendLabel, setTrendOn } from './set-trend.js'
 
 const set = (w, r, extra = {}) => ({ w, r, done: true, ...extra })
 
@@ -80,6 +80,21 @@ describe('setTrendsFor', () => {
     const today = { id: '3691', target: { mode: 'reps', side: true, dbLoad: 'each' }, sets: [split(16), split(16)] }
     const last = { sets: [split(20), split(20)], target: { mode: 'reps', side: true, dbLoad: 'total' } }
     expect(setTrendsFor(today, last).map(trendGlyph)).toEqual(['↓', '↓'])
+  })
+})
+
+describe('prevSetsFor (GymTrack: last time on each row)', () => {
+  const entry = {
+    id: 'barbell bench press', target: { mode: 'reps' },
+    sets: [{ w: 40, r: 5, phase: 'warmup' }, { w: 32, r: 8 }, { w: 32, r: 8 }, { w: 32, r: 8 }],
+  }
+  test('work set N shows work set N of last time, before it is done', () => {
+    const last = { sets: [{ w: 20, r: 10, done: true, phase: 'warmup' }, set(32, 5), set(32, 4)], target: { mode: 'reps' } }
+    expect(prevSetsFor(entry, last)).toEqual([null, { w: 32, r: 5 }, { w: 32, r: 4 }, null])
+  })
+  test('nothing without a last time, and nothing for a hold', () => {
+    expect(prevSetsFor(entry, null).every(x => x == null)).toBe(true)
+    expect(prevSetsFor({ ...entry, target: { mode: 'time' } }, { sets: [set(32, 5)] }).every(x => x == null)).toBe(true)
   })
 })
 

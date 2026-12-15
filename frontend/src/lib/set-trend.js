@@ -112,6 +112,31 @@ export function setTrendsFor(entry, last, { formula, mode, assisted, unit = 'kg'
   })
 }
 
+/**
+ * GymTrack: what each work set weighed and how many reps it got last time, aligned with
+ * `entry.sets` (work set N today against work set N last time, as setTrendsFor pairs them), so the
+ * row can show it before the set is done. Reps work only; null for a warm-up, a set with no
+ * counterpart, or a hold or cardio. Dumbbells read in today's meaning, like the trends.
+ */
+export function prevSetsFor(entry, last) {
+  const rows = Array.isArray(entry?.sets) ? entry.sets : []
+  const then = last?.sets && entry?.id ? entryAs({ ...last, id: entry.id }, entryDbLoad(entry)) : last
+  const prev = Array.isArray(then?.sets) ? then.sets.filter(s => s && !isWarmupRow(s) && hasCompletedWork(s)) : []
+  const m = modeOf({ ...(entry?.target || {}), id: entry?.id })
+  const lastMode = last?.target ? modeOf({ ...last.target, id: entry.id }) : m
+  if (!prev.length || m !== 'reps' || lastMode !== 'reps') return rows.map(() => null)
+  let n = -1
+  return rows.map(s => {
+    if (!s || isWarmupRow(s)) return null
+    n++
+    const p = prev[n]
+    if (!p) return null
+    const r = Number(p.r) || 0
+    if (!r) return null
+    return { w: Number(p.w) || 0, r }
+  })
+}
+
 // Both sets with their bands' load on top of their weight (in `unit`, the unit the sets are in),
 // or both as they are when either names a band with no resistance or neither has any bands.
 function withBands(cur, prev, unit, list) {

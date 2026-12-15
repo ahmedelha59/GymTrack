@@ -86,7 +86,7 @@ import { entryDbLoad, bellsIn, ownedWeightsFor, stepOwned } from '../lib/dumbbel
 import { sessionGymView, gymsOf, activeGym, gymLabel, switchGym, reRoundOpenSets } from '../lib/gym-inventory.ts'
 import { gymNoteFor } from '../lib/journal.js'
 import { exView, viewEntry, inEntryUnit, shownWeight } from '../lib/ex-unit.js'
-import { setTrendOn, setTrendsFor, trendGlyph, trendLabel } from '../lib/set-trend.js'
+import { setTrendOn, setTrendsFor, prevSetsFor, trendGlyph, trendLabel } from '../lib/set-trend.js'
 import { spotifyOf, openSpotify } from '../lib/spotify.ts'
 import { formulaOf } from '../lib/onerm.ts'
 import { cues } from '../lib/spoken-cues.js'
@@ -362,6 +362,17 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
     return tr ? <span className={'settrend ' + (tr.dir > 0 ? 'up' : tr.dir < 0 ? 'down' : 'same')} aria-hidden="true">{trendGlyph(tr)}</span> : null
   }
   const trendSay = (i, label) => (trends?.[i] ? label + ', ' + trendLabel(trends[i], S.unit) : label)
+  // GymTrack: what this set weighed and how many reps it got last time, in a small box in front
+  // of the inputs, so today's set is chosen against it (fatigue, a rep more). Same switch as the arrows.
+  const prevs = setTrendOn(S) ? prevSetsFor(entry, last) : null
+  const hasPrev = !!prevs?.some(Boolean)
+  const prevBox = i => {
+    const p = prevs?.[i]
+    if (!p) return hasPrev ? <span className="setprev-sp" aria-hidden="true" /> : null
+    const w = p.w ? fmtNum(p.w) + ' ' + S.unit : ''
+    return <span className="setprev" title={t('Last time')} aria-label={t('Last time') + ': ' + (w ? w + ' × ' : '') + p.r + ' ' + t('reps')}>
+      {w && <span className="setprev-w">{w}</span>}<span className="setprev-r">{p.r} {t('reps')}</span></span>
+  }
   const standingNote = exNoteFor(S, entry.id)
   // A note pinned at the gym you are at (lib/journal.js gymNoteFor): "seat 4" for this machine only.
   const gymNote = gymNoteFor(S, entry.id)
@@ -953,6 +964,7 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
           Right are as wide as the longer of the two in every language and the inputs
           after them line up (#322). */}
       {sideTagOf(s) && <span className="tag acc nocap sidepill" data-l={t('Left')} data-r={t('Right')}><span className="full">{sideTagOf(s)}</span><span className="short" aria-hidden="true">{s.side === 'L' ? t('L') : t('R')}</span></span>}
+      {prevBox(i)}
       {cell(s, i, col1, 'w')}
       {col2 && cell(s, i, col2, col2.dec ? 'r dec' : 'r')}
       {col3 && (col3.eff ? effortCell(s, i, col3) : cell(s, i, col3, 'r inc'))}
@@ -1059,7 +1071,7 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
     <div className="card" style={{ marginTop: 12, marginBottom: 0 }}>
       {/* the header carries the same eff3/timed sizing as the rows, or the labels drift off their
           columns; over L/R rows it also has to skip the side badge that sits in front of the weight cell */}
-      <div className={'sethead' + (col3 ? ' eff3' : '') + (timed ? ' timed' : '') + (perSide ? ' per-side' : '') + (wc.steppers ? '' : ' plain')}><span className="n-sp" /><span className="w-sp">{col1.hd}</span>{col2 && <span className={col2.dec ? 'r-sp dec' : 'r-sp'}>{cardio && !editing
+      <div className={'sethead' + (col3 ? ' eff3' : '') + (timed ? ' timed' : '') + (perSide ? ' per-side' : '') + (wc.steppers ? '' : ' plain')}><span className="n-sp" />{hasPrev && <span className="setprev-sp" />}<span className="w-sp">{col1.hd}</span>{col2 && <span className={col2.dec ? 'r-sp dec' : 'r-sp'}>{cardio && !editing
         ? <button type="button" className="hd-swap" onClick={switchCardioBy} aria-label={byDist ? t('Log speed instead') : t('Log distance instead')}
           title={byDist ? t('Log speed instead') : t('Log distance instead')}>{col2.hd}<Icon name="swap" /></button>
         : col2.hd}</span>}{col3 && <span className={col3.eff ? 'eff-sp' : 'r-sp inc-sp'}>{col3.hd}</span>}{timed && <span className="ck-sp" />}<span className="ck-sp" /></div>
