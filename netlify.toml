@@ -5,11 +5,13 @@
 [build]
   base    = "frontend"
   # The function needs web-push (netlify/package.json), installed beside it.
-  command = "npm run build && npm --prefix ../netlify ci --omit=dev"
+  # The exercise pictures (180 px only, catalogue/media) are served at /exercise-media/,
+  # as the Docker web image does (web/Dockerfile).
+  command = "npm run build && cp -r ../catalogue/media dist/exercise-media && npm --prefix ../netlify ci --omit=dev"
   publish = "dist"
   # Builds cost Netlify credits: skip one when a push changes only tests or notes (.md).
   # Exit 0 skips. CACHED_COMMIT_REF is the last deployed commit, so skipped pushes add up.
-  ignore  = "git diff --quiet \"$CACHED_COMMIT_REF\" \"$COMMIT_REF\" -- . ../netlify ../api ../netlify.toml ':(top,exclude,glob)**/*.test.*' ':(top,exclude,glob)**/*.md'"
+  ignore  = "git diff --quiet \"$CACHED_COMMIT_REF\" \"$COMMIT_REF\" -- . ../netlify ../api ../catalogue/media ../netlify.toml ':(top,exclude,glob)**/*.test.*' ':(top,exclude,glob)**/*.md'"
 
 [functions]
   directory = "../netlify/functions"
