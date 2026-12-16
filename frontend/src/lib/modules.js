@@ -84,9 +84,6 @@ export function isOn(S, id) {
   if (typeof v === 'boolean') return v
   // Before 1.4.4 the check-in had its own switch in Look & Home; it decides until Modules does.
   if (id === 'checkin') return S?.checkIn !== false
-  // GymTrack: the seasonal themes (Halloween, Christmas lights, the advent calendar) start off,
-  // for a plain sport look. Settings → Modules can still turn them on.
-  if (id === 'seasonal') return false
   return true
 }
 

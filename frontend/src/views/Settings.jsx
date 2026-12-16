@@ -69,10 +69,8 @@ import { checkForUpdate, downloadAndInstall, fetchChecksum, forgetDownloadedUpda
 import { APK_VARIANT, VARIANT_NAMES } from '../lib/apk-variant.js'
 import { APP_ICON_VARIANTS } from '../lib/app-icon-variants.js'
 import { hasPrize } from '../lib/prizes.js'
-import { openWhatsNew } from '../components/WhatsNew.jsx'
 import { BUILTIN_PX } from '../lib/anim-quality.js'
 import { getChannel, gymReminderBuilt } from '../lib/channel.js'
-import { bugReportUrl, environmentOf } from '../lib/bug-report.js'
 import { forgetCoach } from '../lib/coach-api.js'
 import { coachAvailable } from '../lib/coach.js'
 import { REST_MAX, REST_PAUSE_MIN, REST_PAUSE_MAX, fmtRest, fmtDuration } from '../lib/duration.js'
@@ -130,6 +128,9 @@ import ReminderSounds from '../components/ReminderSounds.jsx'
 import DisplayRows from '../components/DisplayRows.jsx'
 import { spotifyOf, openSpotify } from '../lib/spotify.ts'
 import { SPOTIFY_CLIENT_ID, spotifyTokens, spotifyLoginUrl, disconnectSpotify, deviceClient, loadProfileName } from '../lib/spotify-connect.ts'
+
+// GymTrack's own version number, shown in Settings (the build keeps openGym's for its update checks).
+const GYMTRACK_VERSION = '1.0'
 
 /* Settings (v1.3.11). The root is one screen: an account card, a row per page under four headings
    (/settings/<page>), and a search over every row. Rare things live one level further down
@@ -520,7 +521,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
     coach: () => (coachLocal?.mode === 'server' ? t('Your server') : coachLocal?.mode === 'byok' ? t('Your API key') : t('Off')),
     data: () => '',
     integrations: () => '',
-    about: () => 'v' + __APP_VERSION__,
+    about: () => 'v' + GYMTRACK_VERSION,
     watch: () => '',
     wear: () => '',
     garmin: () => '',
@@ -1342,10 +1343,10 @@ export default function Settings({ page = null, find = null, via = null, entryKe
           release is newer (checksum verified, see onUpdateRowClick). On the web the app updates
           with its server, so the row points at the APK for the phone instead. iOS and the Google
           Play build are updated by their store. */}
-      <Section footer={MOBILE ? (selfUpdate ? t('Releases are checked on GitHub. The download is verified against its checksum before the installer opens.') : offline ? t('openGym Offline never checks for updates, it can’t. New versions come from wherever you got this one.') : fdroid ? t('F-Droid installs the updates for this build.') : null) : t('The web app updates together with your server. The Android app installs its own updates from here.')}>
+      <Section footer={MOBILE ? (selfUpdate ? t('Releases are checked on GitHub. The download is verified against its checksum before the installer opens.') : offline ? t('openGym Offline never checks for updates, it can’t. New versions come from wherever you got this one.') : fdroid ? t('F-Droid installs the updates for this build.') : null) : null}>
         {/* The sideloaded APK comes in three kinds that differ only in the animations built in
             (lib/apk-variant.js): which one this is, so nobody has to guess from the file size. */}
-        <Row icon="info" iconTint="var(--grey)" title={t('Version')} value={'v' + __APP_VERSION__}
+        <Row icon="info" iconTint="var(--grey)" title={t('Version')} value={'v' + GYMTRACK_VERSION}
           subtitle={MOBILE && selfUpdate ? t('{0} APK, animations at {1} px', VARIANT_NAMES[APK_VARIANT], BUILTIN_PX) : offline ? t('openGym Offline, no internet permission') : undefined} />
         {MOBILE
           ? selfUpdate && <Row icon="download" iconTint="var(--green)"
@@ -1353,24 +1354,9 @@ export default function Settings({ page = null, find = null, via = null, entryKe
               subtitle={checking ? t('Checking…') : t('You have v{0}', __APP_VERSION__)}
               accessory="chevron"
               onClick={() => (updateInfo?.hasUpdate ? onUpdateRowClick() : checkNow())} />
-          : <Row icon="download" iconTint="var(--green)" title={t('Get the Android app')}
-              subtitle={t('Download the APK from opengym.ch')} accessory="chevron"
-              onClick={() => window.open('https://opengym.ch/#download', '_blank', 'noopener')} />}
+          : null /* GymTrack: no openGym Android download on the web */}
       </Section>
-      {/* The notes the app showed once after this update (components/WhatsNew.jsx), to read again. */}
-      <Section>
-        <Row icon="sparkles" iconTint="var(--orange)" title={t('What’s new in this version')} accessory="chevron"
-          onClick={() => openWhatsNew()} />
-      </Section>
-      {/* Report a problem (#1482): GitHub's bug form with the version and the device filled in
-          (lib/bug-report.js). Only a link: the app sends nothing, and nothing from the profile. */}
-      <Section footer={t('Opens the bug form on GitHub with your app version and device filled in. The app sends nothing itself.')}>
-        <Row icon="flag" iconTint="var(--red)" title={t('Report a problem')} accessory="chevron"
-          onClick={() => window.open(bugReportUrl({
-            version: __APP_VERSION__ + (MOBILE ? (ios ? ' (iPhone app)' : play ? ' (Google Play)' : fdroid ? ' (F-Droid)' : selfUpdate ? ' (APK)' : ' (Android app)') : ' (web app)'),
-            environment: environmentOf(typeof navigator !== 'undefined' ? navigator.userAgent : '', { app: MOBILE }),
-          }), '_blank', 'noopener')} />
-      </Section>
+      {/* GymTrack: openGym's release notes and its GitHub bug form are left out. */}
       {/* The F-Droid build has no Wear OS link (it would need Google Play services, which F-Droid
           leaves out): said here rather than having a watch that silently never connects. */}
       {fdroid && <Section footer={t('Wear OS watches talk to the phone through Google Play services, which F-Droid apps leave out. The APK from opengym.ch and the Google Play app have the watch link.')}>
@@ -1393,25 +1379,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
             onClick={() => (useStore.getState().S.active ? toast(t('Finish your workout first, then the tour is all yours.')) : startTour(null, f))} />
         })}
       </Section>
-      {/* Support: the project's own donation pages, and on the iPhone a straight line to writing a
-          review. Plain links, no pop-up asking for anything (App Store 5.6.1). The Google Play build
-          shows only its rating link: Play's payments policy wants Play billing for anything paid
-          inside an app, donations to a project that isn't a registered charity included, so the
-          coffee links stay on the APK, the iPhone and the web (docs/APP_STORES.md). */}
-      <Section title={t('Support openGym')} footer={play ? undefined : t('openGym is free: no ads, no subscriptions, no tracking. A coffee keeps it that way.')}>
-        {MOBILE && ios && <Row icon="star" iconTint="var(--orange)" title={t('Rate openGym on the App Store')} accessory="chevron"
-          onClick={() => window.open('https://apps.apple.com/app/id6822275400?action=write-review', '_blank', 'noopener')} />}
-        {play && <Row icon="star" iconTint="var(--orange)" title={t('Rate openGym on Google Play')} accessory="chevron"
-          onClick={() => window.open('https://play.google.com/store/apps/details?id=ch.duartesantos.opengym', '_blank', 'noopener')} />}
-        {!play && <>
-          <Row icon="heart" iconTint="var(--pink)" title={t('Buy me a coffee')} subtitle="Buy Me a Coffee" accessory="chevron"
-            onClick={() => window.open('https://buymeacoffee.com/duartesantos', '_blank', 'noopener')} />
-          <Row icon="heart" iconTint="var(--blue)" title="Ko-fi" accessory="chevron"
-            onClick={() => window.open('https://ko-fi.com/opengym', '_blank', 'noopener')} />
-          <Row icon="heart" iconTint="var(--purple)" title="GitHub Sponsors" accessory="chevron"
-            onClick={() => window.open('https://github.com/sponsors/DuarteSantos8', '_blank', 'noopener')} />
-        </>}
-      </Section>
+      {/* GymTrack: openGym's donation and store-rating links are left out. */}
       {/* "Add to Home screen": not inside the phone app, and not once it is installed. Safari's
           Share menu only on Apple (an iPad says Macintosh too); Windows and Linux get Chrome's
           install icon instead of an iPhone tip. */}
@@ -1424,8 +1392,9 @@ export default function Settings({ page = null, find = null, via = null, entryKe
           build there is no address bar and no about box, so without this there is no way to tell
           which build you are running, or whether an update actually installed. */}
       <div className="dim small sp-version">
-        GymTrack v{__APP_VERSION__} · {t('free & open source (AGPL v3)')}<br />
-        <a href="https://github.com/DuarteSantos8/openGym" target="_blank" rel="noopener"><span>{t('Source code')}</span></a><br />
+        GymTrack v{GYMTRACK_VERSION} · {t('free & open source (AGPL v3)')}<br />
+        {/* AGPL: the source of this copy. Based on openGym by Duarte Santos. */}
+        <a href="https://github.com/ahmedelha59/GymTrack" target="_blank" rel="noopener"><span>{t('Source code')}</span></a><br />
         {/* Attribution the media licence asks for word for word (agreement §8c), so it is not translated.
             The spans keep each link's words above its neighbours' 44 px tap targets (index.css). */}
         Exercise media © Aliaksandr Makatserchyk, <a href="https://gymvisual.com/" target="_blank" rel="noopener"><span>Gym visual</span></a>, gymvisual.com.
@@ -1595,7 +1564,7 @@ function SettingsRoot({ ctx, preview, open, user, sync, home, go, entryKey }) {
             accessory="chevron" onClick={() => nav('/assistants')} className="sp-root-row" />}
         </Section>
       ))}
-      <div className="dim small sp-version">GymTrack v{__APP_VERSION__}</div>
+      <div className="dim small sp-version">GymTrack v{GYMTRACK_VERSION}</div>
     </>}
   </div>
 }

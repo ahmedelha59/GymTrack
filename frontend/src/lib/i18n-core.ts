@@ -85,7 +85,7 @@ export const getVersion = (): number => version
 // GymTrack: the app's name in every text is GymTrack, not openGym. Only the bare name: a link
 // (github.com/…/openGym, opengym.ch) or a file name keeps its own spelling.
 const BRAND_RE = /(?<![\w/.-])openGym(?![\w/]|\.\w)/g
-export const brand = (v: string): string => v.includes('openGym') ? v.replace(/\b([Aa])n openGym\b/g, '$1 openGym').replace(BRAND_RE, 'GymTrack') : v
+export const brand = (v: string): string => typeof v === 'string' && v.includes('openGym') ? v.replace(/\b([Aa])n openGym\b/g, '$1 openGym').replace(BRAND_RE, 'GymTrack') : v
 
 // Translate a source string; {0},{1}… are replaced with args (also on the English fallback).
 export function t(s: string, ...args: unknown[]): string {

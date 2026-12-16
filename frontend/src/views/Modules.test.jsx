@@ -4,6 +4,7 @@
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { brand } from '../lib/i18n-core.ts'
 import { searchSettings, pageVisible, SEARCH } from './settings-pages.js'
 import { MODULES, isOn, presetOf } from '../lib/modules.js'
 
@@ -57,7 +58,7 @@ describe('the Modules page', () => {
     expect([...host.querySelectorAll('.sect-t')].map(h => h.textContent)).toEqual(expect.arrayContaining(['Training', 'Body and health', 'Extras']))
     for (const m of MODULES) {
       expect(row(m.title), m.id).toBeTruthy()
-      expect(row(m.title).querySelector('.lrow-s').textContent).toBe(m.desc)
+      expect(row(m.title).querySelector('.lrow-s').textContent).toBe(brand(m.desc))
       expect(sw(m.title).getAttribute('aria-checked')).toBe('true')
     }
     expect(row('Start from').querySelector('.lrow-v').textContent).toBe('Everything')

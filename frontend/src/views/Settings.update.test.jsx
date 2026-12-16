@@ -91,17 +91,17 @@ const mount = async () => {
   await act(async () => { root.render(<Settings page="about" />) })
   await act(async () => { for (let i = 0; i < 4; i++) await Promise.resolve() })
 }
-const updateRow = () => [...host.querySelectorAll('.lrow')].find(r => r.textContent.includes('Update to openGym v9.9.9'))
+const updateRow = () => [...host.querySelectorAll('.lrow')].find(r => r.textContent.includes('Update to GymTrack v9.9.9'))
 const checkRow = () => [...host.querySelectorAll('.lrow')].find(r => r.textContent.includes('Check for updates'))
 const webRow = () => [...host.querySelectorAll('.lrow')].find(r => r.textContent.includes('Get the Android app'))
 
 describe('Settings — in-app update check', () => {
-  it('web build: never asks for releases; the Updates section points at the APK instead', async () => {
+  it('web build: never asks for releases, and GymTrack offers no openGym APK', async () => {
     await mount()
     expect(mocks.checkForUpdate).not.toHaveBeenCalled()
     expect(updateRow()).toBeUndefined()
     expect(checkRow()).toBeUndefined()
-    expect(webRow()).toBeTruthy()
+    expect(webRow()).toBeUndefined()
   })
 
   it('mobile build on iOS: no check, no row, no section', async () => {
@@ -194,55 +194,17 @@ describe('Settings → About: which APK this is', () => {
   })
 })
 
-// Google Play's payments policy: no links to pay outside Play billing for anything but a
-// registered charity, so the Play build has no coffee links, only its own rating row.
-describe('Settings: support links', () => {
+// GymTrack: openGym's donation links, store ratings, release notes and GitHub bug form are left
+// out of About; the version reads GymTrack's own (1.0) and Source code is this copy's repository.
+describe('Settings → About in GymTrack', () => {
   const row = text => [...host.querySelectorAll('.lrow')].find(r => r.textContent.includes(text))
-  it('the APK keeps the donation links and has no Play rating row', async () => {
-    mocks.MOBILE = true
-    mocks.android = true
-    await mount()
-    expect(row('Buy me a coffee')).toBeTruthy()
-    expect(row('Ko-fi')).toBeTruthy()
-    expect(row('GitHub Sponsors')).toBeTruthy()
-    expect(row('Rate openGym on Google Play')).toBeUndefined()
-  })
-  it('the Google Play build shows only the rating row', async () => {
-    mocks.MOBILE = true
-    mocks.android = true
-    mocks.channel = 'play'
-    await mount()
-    expect(row('Buy me a coffee')).toBeUndefined()
-    expect(row('Ko-fi')).toBeUndefined()
-    expect(row('GitHub Sponsors')).toBeUndefined()
-    expect(row('Rate openGym on Google Play')).toBeTruthy()
-    expect(host.textContent).not.toContain('A coffee keeps it that way')
-  })
-  it('the web keeps the donation links', async () => {
-    await mount()
-    expect(row('Buy me a coffee')).toBeTruthy()
-    expect(row('Rate openGym on Google Play')).toBeUndefined()
-  })
-})
-
-// #1482: Report a problem opens GitHub's bug form with the version and device filled in, and that is all.
-describe('Settings — Report a problem', () => {
-  const row = () => [...host.querySelectorAll('.lrow')].find(r => r.textContent.includes('Report a problem'))
-  it('opens the bug form, prefilled, in the browser', async () => {
-    const open = vi.spyOn(window, 'open').mockImplementation(() => null)
-    try {
-      mocks.MOBILE = true
-      mocks.android = true
-      mocks.channel = 'play'
+  for (const [name, setUp] of [['web', () => {}], ['APK', () => { mocks.MOBILE = true; mocks.android = true }], ['Google Play', () => { mocks.MOBILE = true; mocks.android = true; mocks.channel = 'play' }]]) {
+    it(name + ': no openGym links, version 1.0', async () => {
+      setUp()
       await mount()
-      act(() => { row().click() })
-      const u = new URL(open.mock.calls.at(-1)[0])
-      expect(u.pathname).toMatch(/\/issues\/new$/)
-      expect(u.searchParams.get('template')).toBe('bug_report.yml')
-      expect(u.searchParams.get('version')).toBe(__APP_VERSION__ + ' (Google Play)')
-      expect(u.searchParams.get('environment')).toMatch(/^openGym app/)
-      expect([...u.searchParams.keys()].sort()).toEqual(['environment', 'template', 'version'])
-    } finally { open.mockRestore() }
-  })
+      for (const r of ['Buy me a coffee', 'Ko-fi', 'GitHub Sponsors', 'Rate GymTrack on Google Play', 'Report a problem', 'What’s new in this version']) expect(row(r), r).toBeUndefined()
+      expect(row('Version').textContent).toContain('v1.0')
+      expect(host.querySelector('a[href="https://github.com/ahmedelha59/GymTrack"]')).toBeTruthy()
+    })
+  }
 })
-

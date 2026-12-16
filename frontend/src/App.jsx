@@ -158,6 +158,9 @@ function Shell() {
   setKnownBands(S.bands)
   // Settings → Vibrate, the same way: one page-level switch rather than a check at each buzz.
   useEffect(() => { setVibrate(S.vibrate !== false) }, [S.vibrate])
+  // GymTrack: a plain sport look, so a profile that never chose its seasonal themes gets them Off
+  // (no Halloween or Christmas decorations). Settings → Look & Home can turn them back on.
+  useEffect(() => { if (ready && S.seasonal == null) useStore.getState().update(s => { s.seasonal = { halloween: 'off', christmas: 'off' } }) }, [ready, S.seasonal])
   // Display and voice, kept in the profile so every device signed in
   // shares them (lib/device-prefs-sync.js): a profile from another device is applied here.
   useEffect(() => { syncPrefs(useStore.getState().S, useStore.getState().update) }, [S.prefs])
