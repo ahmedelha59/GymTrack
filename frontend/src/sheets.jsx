@@ -105,6 +105,7 @@ import { clampIncline, inclineFits, INCLINE_MAX, INCLINE_STEP, clampLevel, level
 import { savedEntryRecords, repRecordTable, liveRecordsOn } from './lib/set-records.js'
 import { RecordBadge } from './components/SetRecord.jsx'
 import { sessionPrs, buildCompletedWorkout, sessionEnd, deviceZone } from './lib/finish-workout.ts'
+import { testsDone, withPendingTest } from './lib/max-test.ts'
 import { reopenRecord, saveReopen, readReopen, canReopen, applyReopen } from './lib/forgotten-workout.js'
 import { refillAfter, restartOnRedo } from './lib/rotation.js'
 import { isWarmupRow, hasCompletedWork, isSideSet } from './lib/workout-model.ts'
@@ -133,6 +134,7 @@ import { workoutsOn, backfillStart, backfillEnd, completeBackfill, historyAsOf, 
 import { moveWorkout, sameWorkout, startTimeOf, durationMinOf, setWorkoutDuration, rebuildPrHistory, MAX_DURATION_MIN, endsInFuture } from './lib/workout-date.ts'
 import { editCompletedSession, editLeftEmpty, editedRecord, editChangesNothing } from './lib/session-edit.js'
 import { stampWorkout } from './lib/sync-merge.ts'
+import { SessionFeel } from './components/SessionFeel.jsx'
 import { hrLabel } from './lib/heart-rate.js'
 import { weeklyWeights } from './lib/bodyweight.js'
 import { workoutText } from './lib/workout-text.js'
@@ -5190,6 +5192,8 @@ function FinishSummary({ w, prs, e1prs = [], additions = [], offers = [], close 
       {e1prs.map(p => <div key={p.id} className="small accent row" style={{ gap: 6, alignItems: 'flex-start' }}><Icon name="chartLine" style={{ fontSize: 'var(--fs-footnote)', marginTop: 2, flex: 'none' }} /><span>{t('Best estimated 1RM:')} <span className={exerciseNameClass(EXIDX[p.id])}>{EXIDX[p.id] ? exerciseNameFor(EXIDX[p.id]) : p.id}</span> · {fmtNum(p.est)} {st.unit}</span></div>)}
     </div>}
     <CircuitResults w={w} />
+    {/* GymTrack: how the session left you, and a note about it (components/SessionFeel.jsx). */}
+    <SessionFeel w={w} />
     {/* Done is one tap away right under the numbers: the body map, what's next and the photo
         corner sit below it for whoever wants them, nobody has to scroll to leave (Discord). */}
     <div className="fin-actions">
@@ -5304,6 +5308,8 @@ function doFinishWorkout({ end: endAt, auto, kcal } = {}) {
     applyProgramAdvances(s.routines, A.circuits)
     // A session target (#972) is for one workout: this one, now saved, has used it.
     if (!past) s.sessionTargets = markUsed(s.sessionTargets, A.entries, w.id)
+    // A max test carried out (lib/max-test.ts) is no longer pending; its result lives in the workout.
+    for (const id of testsDone(w.entries)) s.maxTestPending = withPendingTest(s.maxTestPending, id, null, Date.now())
     s.active = null
     // A rotation pass this app manages starts its next pass the moment the last session lands
     // (lib/rotation.js). A planner's queue is left alone: it completes and waits for its writer.

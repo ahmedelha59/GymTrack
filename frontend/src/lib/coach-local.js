@@ -35,6 +35,8 @@ import { gymtrackCoachOn, GYMTRACK_RELAY_KEY } from './coach-gymtrack.js'
 import { loadCoachDevice, saveCoachDevice, coachLimits } from './coach-device.js'
 import { planHash } from './coach.js'
 import { todayISO } from './format.ts'
+import { maxTestsSummary } from './max-test.ts'
+import { nutritionSummary } from './nutrition.ts'
 import { t, getLang } from './i18n.js'
 
 export const ADAPTERS = { anthropic, openai, gemini, minimax, openrouter, compatible }
@@ -264,6 +266,8 @@ async function run(S, kind, opts, d, adapter, myJob, seq, signal) {
   const payload = payloadLib.build(S, {
     handle: await handle(), kind, intake: opts.intake, note: opts.note, refine: opts.refine, previous: opts.previous, workoutId: opts.workoutId, today: opts.today, focus: opts.focus,
     vitals: opts.vitals || null, web: useWeb, routines: opts.routines || null,
+    maxTests: maxTestsSummary(S, todayISO()),   // GymTrack: tests planned, due and recent (lib/max-test.ts)
+    nutrition: nutritionSummary(S, todayISO()), // GymTrack: phase, targets and this week's days (lib/nutrition.ts)
     lang: getLang()   // what the app shows, which a profile that never picked a language does not store (#303)
   })
   if (seq !== forgetSeq) return

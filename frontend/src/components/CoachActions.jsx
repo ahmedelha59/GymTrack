@@ -10,6 +10,8 @@ import { exerciseNameText } from '../lib/format.ts'
 import { confirmSheet, exerciseDetailSheet, customExSheet, startBuiltSession, startFlow, planImportSheet } from '../sheets.jsx'
 import { parsePlan } from '../lib/plan-share.js'
 import Icon from './Icon.jsx'
+import { testKindOf, withPendingTest } from '../lib/max-test.ts'
+import { isBw } from '../lib/history.ts'
 
 const exName = id => (EXIDX[id] ? exerciseNameText(EXIDX[id]) : t('Unknown exercise'))
 const itemLine = it => `${exName(it.id)} · ${it.sec ? t('{0} × {1} s', it.sets, it.sec) : t('{0} × {1}', it.sets, it.reps)}`
@@ -24,6 +26,7 @@ function look(a, S) {
     case 'exercise': return { icon: 'plusCircle', title: t('Add “{0}” to your exercises', a.name) }
     case 'show': return { icon: 'info', title: exName(a.exId), sub: t('How it’s done') }
     case 'import': return { icon: 'download', title: t('Add “{0}” to my plan', a.title || t('this plan')), sub: t('From the routines library') }
+    case 'test': return { icon: 'trophy', title: t('Max test: {0}', exName(a.exId)), sub: a.why || t('At your next session with it') }
     default: return null
   }
 }
@@ -67,6 +70,21 @@ export function runAction(a) {
     case 'show': {
       const ex = EXIDX[a.exId]
       return ex ? exerciseDetailSheet(ex) : toast(t('Unknown exercise'))
+    }
+    case 'test': {
+      // GymTrack max test (lib/max-test.ts): planned for the next session holding the exercise.
+      const cfg = (S.routines || []).flatMap(r => r.ex || []).find(e => e && e.id === a.exId)
+      if (!cfg) return toast(t('Unknown exercise'))
+      const kind = testKindOf(cfg, isBw(cfg))
+      return confirmSheet({
+        title: t('Plan a max test of {0}?', exName(a.exId)),
+        message: t('Your next session with it builds the test in place of the usual sets. It doesn’t count for progression.'),
+        confirmText: t('Plan the test'),
+        onConfirm: () => {
+          st.update(s => { s.maxTestPending = withPendingTest(s.maxTestPending, a.exId, { kind, why: a.why }, Date.now()) })
+          toast(t('Max test planned'))
+        }
+      })
     }
     case 'import':
       return import('../lib/routine-library.js').then(m => m.importBundle(a.libraryId)).then(b => {

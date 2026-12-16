@@ -77,6 +77,8 @@ export interface Entry {
   rid?: string | null
   /** Left out of progression: frozen from its routine's excludeFromProgression (lib/history/lookups.ts entryExcluded). */
   noProg?: boolean
+  /** A max test (lib/max-test.ts): 'load' (1RM), 'reps' or 'time'. Its result is read off the rows. */
+  test?: 'load' | 'reps' | 'time'
   /** The note is pinned: shown again the next time the exercise comes up (pinnedNoteFor). */
   notePin?: unknown
   /** A superset's id, shared by adjacent entries (lib/history/supersets.ts). */
@@ -99,6 +101,8 @@ export interface Workout {
   /** Before routineIds (one routine per session). */
   routineId?: string | null
   note?: string
+  /** GymTrack: how the session left them, 1 fresh to 5 drained (lib/week-summary.ts). */
+  fatigue?: number
   /** The device's IANA time zone when it was finished. */
   tz?: string
   entries: Entry[]

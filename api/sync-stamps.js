@@ -71,7 +71,7 @@ const OWN_MERGE = new Set([
 ]);
 // `modules` (frontend lib/modules.js) per module, `bandEx` (frontend lib/bands.js) per exercise,
 // `dayPlanIds` (frontend lib/day-pick.ts) per date like dayPlan, as the app stamps them.
-const PER_KEY = new Set(['week', 'dayPlan', 'dayPlanIds', 'exNotes', 'barWeights', 'exAliases', 'exShownName', 'programmes', 'modules', 'bandEx']);
+const PER_KEY = new Set(['week', 'dayPlan', 'dayPlanIds', 'exNotes', 'barWeights', 'exAliases', 'exShownName', 'programmes', 'modules', 'bandEx', 'food']);
 // The maps whose every entry carries its own edit time (sync-merge.js STAMPED_MAPS): merged per
 // key by the app, so never stamped here as a whole setting. dayNotes is a note per day off,
 // dayPhotos a progress photo filed under a day (#557), one entry per photo.

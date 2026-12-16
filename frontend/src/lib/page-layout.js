@@ -36,6 +36,10 @@ export const PAGES = {
     { id: 'measurements', label: 'Body measurements', legacy: 'showMeasureCard', needs: 'body' },
     // GymTrack: what plays in Spotify, and your playlist (components/SpotifyCard.jsx). Shows only
     // once Spotify is connected or a playlist link is set (Settings → Music).
+    // GymTrack: today's calories and protein against your phase's targets (components/NutritionCard.jsx).
+    { id: 'nutrition', label: 'Nutrition' },
+    // GymTrack: the week in one card, and as a text for the coach (components/WeekCard.jsx).
+    { id: 'week', label: 'My week' },
     { id: 'spotify', label: 'Spotify' },
     { id: 'streak', label: 'Streak' },
   ],

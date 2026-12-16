@@ -4991,3 +4991,15 @@ button.wl-summary{width:100%;padding:0 0 10px;text-align:start;border-radius:var
   background: var(--surface-3); color: var(--label); font-size: 20px; cursor: pointer }
 .spotify-btn.main { width: 54px; height: 54px; background: var(--acc); color: #000; font-size: 24px }
 .spotify-btn:disabled { opacity: .45; cursor: default }
+.nutri-line{margin-top:8px}
+.nutri-bar{height:6px;border-radius:3px;background:var(--surface-3);overflow:hidden;margin-top:4px}
+.nutri-bar>span{display:block;height:100%;border-radius:3px}
+.nutri-form .btn{margin-top:8px}
+.nutri-num{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;font-size:var(--fs-footnote);color:var(--label-2)}
+.nutri-form{padding:12px}
+.nutrition-sheet .field{width:100%;background:var(--surface-2)}
+.feel-row{display:flex;gap:6px}
+.feel-chip{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 2px;height:auto}
+.feel-chip .feel-n{font-weight:700;font-size:var(--fs-title3)}
+.feel-chip .feel-l{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.week-text{white-space:pre-wrap;font:inherit;font-size:var(--fs-footnote);background:var(--surface-2);border-radius:12px;padding:12px;margin:0;max-height:50vh;overflow:auto}

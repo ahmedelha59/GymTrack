@@ -100,3 +100,36 @@ test('a bodyweight question narrows the library to exercises that need nothing',
   assert.ok(p.library.every(e => e.custom || ['body weight'].includes(LIB_BY_ID.get(e.id)?.eq)));
 });
 const awaitLib = await import('../coach/core/library.js');
+
+test('GymTrack: a max test of an exercise of their routines, never one they do not do', () => {
+  const r = ask([{ type: 'test', exId: '0043', why: 'no better set in three sessions' }, { type: 'test', exId: 43 }]);
+  assert.equal(r.ok, true, JSON.stringify(r.errors));
+  assert.equal(r.kind, undefined);
+  assert.deepEqual(r.proposal.actions.map(a => [a.type, a.exId, a.why]), [['test', '0043', 'no better set in three sessions']]);
+  const off = ask([{ type: 'test', exId: '0662' }]);
+  assert.equal(off.ok, false);
+  assert.match(off.errors.join(' '), /not an exercise of their routines/);
+});
+
+test('GymTrack: the payload carries the max tests the app worked out, cleaned', () => {
+  const S = { workouts: [], routines: plan.routines, unit: 'kg' };
+  const p = build(S, { handle: 'h', kind: 'ask', note: 'should I test my max?', maxTests: {
+    pending: [{ exId: '0085', kind: 'load' }, { exId: '0043', kind: 'nonsense' }],
+    due: [{ exId: '0043', reason: 'stall' }],
+    recent: [{ exId: '0043', d: '2026-11-01T10:00', kind: 'load', w: 120, r: 1, e1rm: 120 }],
+  } });
+  assert.deepEqual(p.maxTests.pending.map(x => [x.exId, x.kind]), [['0085', 'load']]);
+  assert.deepEqual(p.maxTests.due.map(x => [x.exId, x.reason]), [['0043', 'stall']]);
+  assert.deepEqual(p.maxTests.recent[0], { exId: '0043', name: p.maxTests.recent[0].name, d: '2026-11-01', kind: 'load', w: 120, r: 1, e1rm: 120 });
+  assert.equal(build(S, { handle: 'h', kind: 'ask', note: 'hi' }).maxTests, undefined);
+});
+
+test('GymTrack: the payload carries their nutrition, cleaned, only once a phase is set', () => {
+  const S = { workouts: [], routines: plan.routines, unit: 'kg' };
+  const p = build(S, { handle: 'h', kind: 'ask', note: 'am I eating enough?', nutrition: {
+    phase: 'cut', kcal: 2400, protein: 180, maint: 2700,
+    days: [{ d: '2026-12-15T00:00', kcal: 2100, p: 150, meals: 4 }, { d: 'x', kcal: 'lots' }, null],
+  } });
+  assert.deepEqual(p.nutrition, { phase: 'cut', kcal: 2400, protein: 180, maint: 2700, days: [{ d: '2026-12-15', kcal: 2100, p: 150, meals: 4 }] });
+  assert.equal(build(S, { handle: 'h', kind: 'ask', note: 'hi', nutrition: { phase: 'feast' } }).nutrition, undefined);
+});

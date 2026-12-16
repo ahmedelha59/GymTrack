@@ -386,6 +386,40 @@ const effortOf = S => {
   return e === 'none' || e === 'rir' || e === 'rpe' ? e : (S && S.showRir ? 'rir' : 'none');
 };
 
+/* ---------- max tests (GymTrack) ---------- */
+
+// The tests the app worked out (frontend lib/max-test.ts maxTestsSummary): planned ones, the lifts
+// a test is due on and why, the latest result of each lift tested. Cleaned here, since it is the
+// client's: known kinds and reasons only, numbers or nothing, a few of each.
+const TEST_KINDS = ['load', 'reps', 'time'];
+const DUE_REASONS = ['stall', 'stale', 'new'];
+export function maxTestsOut(m, custom) {
+  if (!m || typeof m !== 'object') return null;
+  const ex = id => (typeof id === 'string' && id ? { exId: id.slice(0, 40), name: nameOf(id, custom) || null } : null);
+  const pending = (Array.isArray(m.pending) ? m.pending : []).slice(0, 12)
+    .map(x => x && TEST_KINDS.includes(x.kind) && ex(x.exId) ? { ...ex(x.exId), kind: x.kind } : null).filter(Boolean);
+  const due = (Array.isArray(m.due) ? m.due : []).slice(0, 12)
+    .map(x => x && DUE_REASONS.includes(x.reason) && ex(x.exId) ? { ...ex(x.exId), reason: x.reason } : null).filter(Boolean);
+  const recent = (Array.isArray(m.recent) ? m.recent : []).slice(0, 20)
+    .map(x => x && TEST_KINDS.includes(x.kind) && ex(x.exId) && typeof x.d === 'string' ? {
+      ...ex(x.exId), d: x.d.slice(0, 10), kind: x.kind,
+      ...(num(x.w) != null ? { w: num(x.w) } : {}), ...(num(x.r) != null ? { r: num(x.r) } : {}),
+      ...(num(x.sec) != null ? { sec: num(x.sec) } : {}), ...(num(x.e1rm) != null ? { e1rm: num(x.e1rm) } : {})
+    } : null).filter(Boolean);
+  return pending.length || due.length || recent.length ? { pending, due, recent } : null;
+}
+
+// GymTrack: their nutrition (frontend lib/nutrition.ts nutritionSummary): the phase, today's
+// targets, and the totals of each day logged this week.
+const PHASES_OUT = ['bulk', 'cut', 'maintain'];
+export function nutritionOut(n) {
+  if (!n || typeof n !== 'object' || !PHASES_OUT.includes(n.phase)) return null;
+  const days = (Array.isArray(n.days) ? n.days : []).slice(-14)
+    .map(x => x && typeof x.d === 'string' && num(x.kcal) != null ? { d: x.d.slice(0, 10), kcal: num(x.kcal), p: num(x.p) ?? 0, meals: num(x.meals) ?? 0 } : null)
+    .filter(Boolean);
+  return { phase: n.phase, kcal: num(n.kcal), protein: num(n.protein), maint: num(n.maint), days };
+}
+
 /* ---------- window + aggregates ---------- */
 const iso = d => d.toISOString().slice(0, 10);
 
@@ -533,6 +567,8 @@ function cleanWorkout(w, custom) {
     minutes: w.end && w.start ? Math.round((w.end - w.start) / 60000) : null,
     ...(w.rating ? { rating: typeof w.rating === 'number' ? w.rating : text(String(w.rating), 20) } : {}),
     ...(w.note ? { note: String(w.note).slice(0, NOTE_MAX) } : {}),
+    // GymTrack: how the session left them, 1 fresh to 5 drained (frontend lib/week-summary.ts).
+    ...([1, 2, 3, 4, 5].includes(w.fatigue) ? { fatigue: w.fatigue } : {}),
     prs: list(w.prs).length,
     entries: entriesOf(w).map(en => ({
       id: ident(en.id),
@@ -747,6 +783,10 @@ export function build(S, opts = {}) {
       workouts: workouts.map((w, i) => (i >= detailFrom ? cleanWorkout(w, custom) : compactWorkout(w, custom)))
     };
     p.aggregates = aggregates(S, workouts, custom);
+    const tests = maxTestsOut(opts.maxTests, custom);
+    if (tests) p.maxTests = tests;
+    const food = nutritionOut(opts.nutrition);
+    if (food) p.nutrition = food;
     const today = cleanToday(opts.today, custom);
     if (today) p.today = today;
     // Four weeks of weigh-ins, typed in or synced from Apple Health / Health Connect (they land in

@@ -27,6 +27,7 @@ import { backoffAt, backoffPctOf } from './backoff.js'
 import { ownedWeightsFor, ownedKindFor, ownedUp, ownedDeload, ownedAround } from './dumbbells.ts'
 import { best1RM } from './onerm.ts'
 import { roughOn } from './form-score.ts'
+import { drained } from './week-summary.ts'
 
 // GymTrack: what a hold says after a miss on a day the check-in called rough. stallCount skips
 // that session, so the deload countdown does not move and the line says why.
@@ -464,8 +465,9 @@ function sessionsIn(S: State, exId: string | undefined, fallback: ExerciseCfg | 
     if (entryExcluded(w, entry)) return
     if (!entry.sets.some(s => s.done && !isWarmupRow(s))) return
     const slot = entryRoutineId(w, entry)
-    // GymTrack: the day's check-in said ill, rough conditions or a rough day (form-score.ts).
-    const rough = roughOn(S, w.d)
+    // GymTrack: the day's check-in said ill, rough conditions or a rough day (form-score.ts), or
+    // the session ended with a fatigue note of 5, drained (week-summary.ts).
+    const rough = roughOn(S, w.d) || drained(w)
     out.push({ d: w.d, ...(slot ? { rid: slot } : {}), ...(entry.planned ? { planned: entry.planned } : {}), ...(rough ? { rough } : {}), ...readSession(entry, fallback) })
   })
   return out

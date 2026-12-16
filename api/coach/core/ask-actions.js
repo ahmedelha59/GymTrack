@@ -15,13 +15,14 @@
  *   exercise  a custom exercise (name, bp, mode)
  *   show      an exercise card from the catalogue (exId)
  *   import    a routine from the library the payload listed (libraryId)
+ *   test      a max test of exId at their next session holding it (GymTrack)
  *
  * One kind per answer: new routines win, then plan edits, then the rest, so the screen is always
  * one coherent thing to say yes or no to. */
 import { libraryHas, LIB_BY_ID, equipmentAllows, isDumbbellLift, machineAllows } from './library.js';
 import { validatePlan, validateReview } from './validate.js';
 
-export const ACTION_TYPES = ['routine', 'schedule', 'swap', 'target', 'workout', 'start', 'note', 'exercise', 'show', 'import'];
+export const ACTION_TYPES = ['routine', 'schedule', 'swap', 'target', 'workout', 'start', 'note', 'exercise', 'show', 'import', 'test'];
 export const MAX_ACTIONS = 8;
 export const MAX_ROUTINE_ACTIONS = 4;
 export const MAX_ITEMS = 14;
@@ -82,6 +83,7 @@ export function sortActions(data, payload, answer, ctx = {}) {
   if (errors.length) return { ok: false, errors };
   const plan = payload.plan || { routines: [], week: {} };
   const routineIds = new Set((plan.routines || []).map(r => r.id));
+  const planEx = new Set((plan.routines || []).flatMap(r => (r.ex || []).map(e => e && e.id)).filter(Boolean));
 
   /* ---- new routines: a created plan ---- */
   const made = acts.filter(a => a.type === 'routine');
@@ -165,6 +167,14 @@ export function sortActions(data, payload, answer, ctx = {}) {
         const id = libId(a.exId);
         if (!libraryHas(id)) errors.push(`${where}.exId ${JSON.stringify(a.exId)} is not in the exercise library`);
         else if (!out.some(x => x.type === 'show' && x.exId === id)) out.push({ type: 'show', exId: id, name: LIB_BY_ID.get(id).n });
+        break;
+      }
+      case 'test': {
+        // A max test (GymTrack, frontend lib/max-test.ts): the next session holding the exercise
+        // builds the test in place of its usual sets. Only an exercise of their routines.
+        const id = planEx.has(a.exId) ? a.exId : libId(a.exId);
+        if (!planEx.has(id)) errors.push(`${where}.exId ${JSON.stringify(a.exId)} is not an exercise of their routines`);
+        else if (!out.some(x => x.type === 'test' && x.exId === id)) out.push({ type: 'test', exId: id, name: LIB_BY_ID.get(id)?.n || '', ...(isStr(a.why) ? { why: cut(a.why, 200) } : {}) });
         break;
       }
       case 'import':

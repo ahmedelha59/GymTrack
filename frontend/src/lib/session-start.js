@@ -18,6 +18,8 @@ import { exConverted, exView, viewTarget, storedTarget, storedRow } from './ex-u
 import { warmupSource, warmupModeOf, withWarmupBlock } from './warmup-ramp.js'
 import { withSessionTarget } from './session-targets.js'
 import { isTmPolicy } from './training-max.ts'
+import { isTestKind, testKindOf, loadTestRows, repsTestRows, timeTestRows } from './max-test.ts'
+import { best1RM } from './onerm.ts'
 
 /**
  * Where a planned session's reps come from (Settings → During a workout). 'plan', the default:
@@ -365,10 +367,42 @@ export function buildSessionEntries(st, r) {
   const entries = (r ? r.ex : []).map(cfg => {
     const { deload, ...built } = buildPlannedEntry(st, cfg, r, { noProg })
     // A programme's deload week stays out of progression, as a deload routine does.
-    return { id: cfg.id, sg: cfg.sg, ...built, ...(noProg || deload ? { noProg: true } : {}) }
+    const entry = { id: cfg.id, sg: cfg.sg, ...built, ...(noProg || deload ? { noProg: true } : {}) }
+    return asMaxTest(st, entry, cfg)
   })
   // The rows a coach or planner set for this routine on this day (#972, lib/session-targets.js),
   // in place of the prescription's; the routine and its targets stay what they built.
   return withSessionTarget(st, r, entries, st?.active?.d || todayISO(), TARGET_HELPERS)
 }
 const TARGET_HELPERS = { modeOf, isPerSide }
+
+/**
+ * A max test planned for this exercise (lib/max-test.ts, `S.maxTestPending`) takes the place of
+ * its prescription for one session: a ramp to a true 1RM, a set of reps to failure, or a hold to
+ * failure, aimed from the best so far. The entry stays out of progression (`noProg`), so a day of
+ * single reps is neither a stall nor a step, and carries `test` to the finished workout.
+ */
+export function asMaxTest(st, entry, cfg) {
+  const pend = st?.maxTestPending && typeof st.maxTestPending === 'object' ? st.maxTestPending[cfg.id] : null
+  if (!pend || !entry || modeOf(cfg) === 'cardio' || modeOf(cfg) === 'distance') return entry
+  const work = (entry.sets || []).filter(s => !isWarmupRow(s))
+  const topW = Math.max(0, ...work.map(s => Number(s.w) || 0), Number(entry.target?.weight) || 0)
+  const kind = isTestKind(pend.kind) ? pend.kind : testKindOf({ ...cfg, weight: topW }, isBw(cfg))
+  let sets = []
+  if (kind === 'time') {
+    sets = timeTestRows(Math.max(0, ...work.map(s => Number(s.sec) || 0), Number(cfg.sec) || 0))
+  } else if (kind === 'reps') {
+    const past = sessionsFor(st, cfg.id, cfg, null).map(x => Number(x.reps) || 0)
+    sets = repsTestRows(Math.max(0, ...past, ...work.map(s => Number(s.r) || 0)), topW > 0 ? topW : null)
+  } else {
+    const best = best1RM(st, cfg.id)?.est || 0
+    const reps = Math.max(1, Number(entry.target?.reps) || Number(cfg.reps) || 5)
+    const e1rm = best > 0 ? best : topW > 0 ? topW * (1 + reps / 30) : 0
+    sets = loadTestRows(e1rm, weightIncrement(cfg, st.unit), barFloor(st, cfg.id))
+  }
+  if (!sets.length) return entry
+  const why = kind === 'load' ? ['Max test: work up to one heavy rep. Add weight only while the last single moved well.']
+    : kind === 'reps' ? ['Max test: as many clean reps as you can in one set.']
+      : ['Max test: hold as long as you can, with good form.']
+  return { ...entry, sets, test: kind, noProg: true, plan: { ...(entry.plan || {}), kind: 'test', why } }
+}

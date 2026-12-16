@@ -40,6 +40,8 @@ import { FastingLine } from '../components/SisterApps.jsx'
 import { ChallengesCard } from '../components/Challenges.jsx'
 import { MeasurementsCard } from '../components/MeasurementsCard.jsx'
 import { SpotifyCard } from '../components/SpotifyCard.jsx'
+import { NutritionCard } from '../components/NutritionCard.jsx'
+import { WeekCard } from '../components/WeekCard.jsx'
 import { isOn } from '../lib/modules.js'
 import { Arranged, CustomizeLink } from '../components/PageLayout.jsx'
 
@@ -338,6 +340,10 @@ export default function Home() {
       // The measurements you track, last reading and a small line each (components/MeasurementsCard.jsx).
       { id: 'measurements', node: on('body') && <MeasurementsCard S={S} /> },
       // GymTrack: Spotify, under Body weight (components/SpotifyCard.jsx, Settings → Music).
+      // GymTrack: calories and protein for today (components/NutritionCard.jsx, lib/nutrition.ts).
+      { id: 'nutrition', node: <NutritionCard S={S} /> },
+      // GymTrack: the last seven days, to read or copy for the coach (components/WeekCard.jsx).
+      { id: 'week', node: <WeekCard S={S} /> },
       { id: 'spotify', node: <SpotifyCard S={S} /> },
       { id: 'streak', node: on('motivation') ? <div className="card tap-host streak-card">
       <SeasonDeco spot="home-streak" />

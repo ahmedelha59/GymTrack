@@ -57,7 +57,8 @@ import { Button, Check, NumberField } from '../components/ui.jsx'
 import { defaultIncrement, weightIncrement, stepWeight } from '../lib/progression.ts'
 import { progressionGuidance } from '../lib/progression-copy.js'
 import { rpeAs } from '../lib/programmes.js'
-import { buildPlannedEntry, buildSessionEntry, plannedConfigOf, builtOutOfProgression } from '../lib/session-start.js'
+import { buildPlannedEntry, buildSessionEntry, plannedConfigOf, builtOutOfProgression, asMaxTest } from '../lib/session-start.js'
+import { isTestKind, maxTestDue, withPendingTest } from '../lib/max-test.ts'
 import { routineChangesFromEntry, updateRoutineFromEntry, routineSlotIndex, ownWarmupsChange, keepOwnWarmups, replaceSlotExercise } from '../lib/routines.ts'
 import { ownRowsLine } from '../lib/warmup-ramp.js'
 import { useCoachGate } from '../lib/use-coach-gate.js'
@@ -468,6 +469,27 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
   // Zero added weight must stay editable: a bodyweight set can become weighted
   // later, or return to zero without losing its load control (issue #460).
   const cfg = { ...(entry.target || {}), id: entry.id }
+  // Max tests (GymTrack, lib/max-test.ts). An exercise not started yet can turn into one now, and
+  // says so when a test is due on it (a stall, or eight weeks without one); a test not started yet
+  // can go back to the usual sets. Both only before any row is ticked.
+  const testKind = isTestKind(entry.test) ? entry.test : null
+  const untouched = !(entry.sets || []).some(x => x?.done)
+  const testDue = !testKind && untouched && !entry.noProg && !!plan ? maxTestDue(live, entry.id, live.active?.d || todayISO()) : null
+  const startTest = () => update(s => {
+    const e = s.active?.entries?.[entryIdx]
+    if (!e || (e.sets || []).some(x => x?.done)) return
+    s.active.entries[entryIdx] = asMaxTest({ ...s, maxTestPending: { [e.id]: {} } }, e, { ...(e.target || {}), id: e.id })
+  })
+  const cancelTest = () => update(s => {
+    const e = s.active?.entries?.[entryIdx]
+    if (!e || (e.sets || []).some(x => x?.done)) return
+    s.maxTestPending = withPendingTest(s.maxTestPending, e.id, null, Date.now())
+    const routine = (s.routines || []).find(r => r.id === (e.rid || s.active.routineId))
+    const rcfg = routine?.ex?.find(x => x.id === e.id)
+    if (!routine || !rcfg) return
+    const { test: _t, noProg: _n, ...rest } = e
+    s.active.entries[entryIdx] = { ...rest, ...buildSessionEntry(s, e.id, rcfg, routine, rest) }
+  })
   // The tempo of the set up next (or of the last one, once all are done), and its guide.
   const tempoIdx = (() => { const k = entry.sets.findIndex(x => !x.done && !isWarmupRow(x)); return k >= 0 ? k : entry.sets.length - 1 })()
   const tempoNow = mode === 'reps' && tempoIdx >= 0 ? tempoOf(entry.target, entry.sets[tempoIdx]) : null
@@ -658,10 +680,12 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
         ...(onSwapBackup ? backups.map(b => ({ icon: 'swap', label: t('Swap to {0}', exerciseNameText(b)), sub: entry.target?.subCfg?.[b.id] ? t('Planned backup, with its own plan') : t('Planned backup, same sets and reps'), onClick: () => onSwapBackup(b.id), disabled: busy })) : []),
         { icon: 'sunrise', label: t('Add warm-up set'), onClick: onAddWarmup },
         // Today's warm-ups as the routine's own from now on (#525, lib/warmup-ramp.js).
-        onKeepWarmups && { icon: 'sunrise', label: t('Keep these warm-ups'), sub: t('Saved in the routine, scaled to your work weight'), onClick: onKeepWarmups },
+        onKeepWarmups && !testKind && { icon: 'sunrise', label: t('Keep these warm-ups'), sub: t('Saved in the routine, scaled to your work weight'), onClick: onKeepWarmups },
         onRest && { icon: 'timer', label: t('Rest timer'), sub: restSub, onClick: onRest },
         { icon: 'history', label: t('History'), sub: last ? t('Last time') + ' ' + fmtDate(last.d) : undefined, onClick: () => exerciseHistorySheet(entry.id) },
         // The Coach on this exercise, for the rest of this workout (components/WorkoutCoachSheet.jsx).
+        untouched && !testKind && plan && mode !== 'cardio' && { icon: 'trophy', label: t('Max test now'), sub: t('Work up to your best today, kept out of progression'), onClick: startTest },
+        untouched && testKind && { icon: 'trophy', label: t('Cancel max test'), sub: t('Back to the usual sets'), onClick: cancelTest },
         onAskCoach && { icon: 'sparkles', label: t('Ask the Coach'), sub: t('It hurts, it’s taken, no time, feeling great'), onClick: onAskCoach },
       ] },
       { more: [
@@ -682,7 +706,7 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
           // Your own form video of the set about to be done (lib/set-videos.js filmTarget). Under
           // More here: the set's own menu has it on show, one tap from the set number.
           filmAt >= 0 && { icon: 'camera', label: t('Film a set'), sub: setTitle(entry.sets[filmAt], filmAt), onClick: () => filmSet(filmAt) },
-          onNoProg && { icon: 'chartLineSlash', label: t('Don’t count for progression'), sub: t('This exercise, this session only'), on: entry.noProg === true, onClick: () => onNoProg(entry.noProg !== true) },
+          onNoProg && !testKind && { icon: 'chartLineSlash', label: t('Don’t count for progression'), sub: t('This exercise, this session only'), on: entry.noProg === true, onClick: () => onNoProg(entry.noProg !== true) },
         ] },
       ] },
       { items: [
@@ -1014,7 +1038,7 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
     {/* Kept out of progression: by hand for this session (the ⋯ menu, with its undo right here),
         or by a deload or rehab routine, which owns that choice and offers no undo. On in every
         view, compact included: it changes what the next session is built from. */}
-    {entry.noProg === true && <div className="noprog">
+    {entry.noProg === true && !testKind && <div className="noprog">
       <Icon name="chartLineSlash" /><span>{t('Not counted for progression')}</span>
       {onNoProg && <button type="button" className="chip" onClick={() => onNoProg(false)}>{t('Undo')}</button>}
     </div>}
@@ -1062,9 +1086,14 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
     {refLine}
     {guidance && onProgressionSettings && <button type="button" className={'progline' + (plan.kind === 'deload' ? ' warn' : '')}
       aria-label={inEx(t('Open exercise settings'))} onClick={onProgressionSettings}>
-      <Icon name={plan.kind === 'up' ? 'arrowUp' : plan.kind === 'deload' || plan.prog?.deload ? 'arrowDown' : plan.kind === 'programme' ? 'calendar' : 'lightbulb'} />
+      <Icon name={plan.kind === 'test' ? 'trophy' : plan.kind === 'up' ? 'arrowUp' : plan.kind === 'deload' || plan.prog?.deload ? 'arrowDown' : plan.kind === 'programme' ? 'calendar' : 'lightbulb'} />
       <span>{!guidance.named && <><strong>{t(guidance.policyLabel)}</strong> · </>}{t(...guidance.why)}{guidance.prog?.rpe != null && <> · {t('aim for {0}', (r => `${r.k} ${fmtNum(r.v)}`)(rpeAs(guidance.prog.rpe, effortOf(S))))}</>}</span>
     </button>}
+    {testDue && <div className="progline" style={{ alignItems: 'center' }}>
+      <Icon name="trophy" />
+      <span style={{ flex: 1 }}><strong>{t('Max test advised')}</strong> · {t(testDue === 'stall' ? 'No better best set in three sessions.' : testDue === 'stale' ? 'Not tested for eight weeks.' : 'Eight weeks of training, never tested.')}</span>
+      <button type="button" className="chip" onClick={startTest}>{t('Test now')}</button>
+    </div>}
     {/* The skill ladder (lib/ladders.js): the next rung, and one tap to put it in the routine. */}
     {plan?.kind === 'ladder' && plan.next && EXIDX[plan.next] && <LadderNext entry={entry} next={plan.next} />}
     </>}
@@ -2574,7 +2603,8 @@ function ActiveWorkout() {
     const st = exView(live, live.active?.entries?.[idx]?.id)
     const e = st.active?.entries?.[idx]
     const row = side ? e?.sets?.[i]?.sides?.[side] : e?.sets?.[i]
-    if (editing || !row || row.done || modeAt(idx) !== 'reps') return toggle(idx, i, side, opts)
+    // A max test (lib/max-test.ts) is single reps by design: nothing to check against last time.
+    if (editing || !row || row.done || modeAt(idx) !== 'reps' || isTestKind(e.test)) return toggle(idx, i, side, opts)
     const last = lastEntryFor(st, e.id, e.rid)
     const odd = oddValues(row, bestsFor(st.workouts, e.id), {
       unit: st.unit, assisted: isAssisted(e.id), last: lastRowFor(last?.sets, e.sets, i, side),
