@@ -25,7 +25,7 @@ export function SpotifyCard({ S }) {
   const connected = !!SPOTIFY_CLIENT_ID && spotifyConnected(localStorage)
   const ref = spotifyOf(S)
   if (!connected && !ref) return null
-  if (!connected) return <div className="card spotify-card">
+  if (!connected) return <div className="card tap-host spotify-card">
     <CardHead icon="music" tint="var(--green)" eyebrow="Spotify" title={t('Open my playlist')}
       open={{ onClick: () => openSpotify(S.spotifyUrl) }} action={<Icon name="chevronRight" className="chev" />} />
   </div>
@@ -70,7 +70,7 @@ function SpotifyPlayer({ S, playlist }) {
     setTimeout(() => { load().catch(() => {}) }, 700)
   }
 
-  if (gone) return <div className="card spotify-card">
+  if (gone) return <div className="card tap-host spotify-card">
     <CardHead icon="music" tint="var(--green)" eyebrow="Spotify" title={t('Connect Spotify again')}
       open={{ onClick: () => { window.location.hash = '#/settings/music' } }} action={<Icon name="chevronRight" className="chev" />} />
   </div>
