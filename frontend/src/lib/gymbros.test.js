@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { liveSummary, liveKey, buddySetLabel, buddiesOn, inviteFromUrl, inviteLink } from './gymbros.ts'
+import { liveSummary, liveKey, buddySetLabel, buddiesOn, inviteFromUrl, inviteLink, duoPlan, openDuoInvite, duoJoined, DUO_INVITE_MS } from './gymbros.ts'
 
 const t = (k, ...a) => k.replace(/\{(\d)\}/g, (_, i) => a[i])
 
@@ -50,5 +50,29 @@ describe('gymbros', () => {
     expect(inviteFromUrl('https://gymtraack.netlify.app/')).toBe('')
     expect(inviteFromUrl('not a url')).toBe('')
     expect(inviteLink('https://gymtraack.netlify.app/', 'ABCD2345')).toBe('https://gymtraack.netlify.app/?invite=ABCD2345')
+  })
+})
+
+describe('sessions together', () => {
+  it('offers today’s exercises with their sets, reps and rest, never the weights', () => {
+    const plan = duoPlan([
+      { ex: [{ id: '1030', sets: 2, reps: 16, repsMin: 12, prog: 'double', weight: 65 }, { id: '' }] },
+      { ex: [{ id: '0047', sets: 3, reps: 14, rest: 120 }] }
+    ])
+    expect(plan).toEqual([{ id: '1030', sets: 2, reps: 16, repsMin: 12 }, { id: '0047', sets: 3, reps: 14, rest: 120 }])
+    expect(duoPlan(null)).toEqual([])
+  })
+  it('finds the newest open invitation, not a stale or set-aside one', () => {
+    const now = 10 * DUO_INVITE_MS
+    const live = [
+      { id: 'a', name: 'A', at: 0, data: {}, invite: { title: 'Old', plan: [{ id: '1' }], at: now - DUO_INVITE_MS - 1 } },
+      { id: 'b', name: 'B', at: 0, data: {}, invite: { title: 'Upper 3', plan: [{ id: '1' }], at: now - 1000 } },
+      { id: 'c', name: 'C', at: 0, data: {}, invite: { title: 'Empty', plan: [], at: now } },
+      { id: 'd', name: 'D', at: 0, data: {} }
+    ]
+    expect(openDuoInvite(live, now)?.id).toBe('b')
+    expect(openDuoInvite(live, now, [now - 1000])).toBe(null)
+    expect(duoJoined([{ id: 'b', joined: true }], 'b')).toBe(true)
+    expect(duoJoined([{ id: 'b' }], 'b')).toBe(false)
   })
 })

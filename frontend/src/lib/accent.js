@@ -16,7 +16,8 @@
 // A grey goes further, so it never looks like a switched-off button (THEMES below, accent.test.js).
 import { ACCENTS, ACCENT_INK } from './format.ts'
 
-// Two defaults since 1.4.5, when the app took on the logo's green:
+// Two defaults (GymTrack: both the red; openGym's 'lime' preset is gone, so a copy saved on it
+// draws the red too):
 // - NEW_ACCENT is what a profile started from nothing on a device wears (useStore freshState and
 //   restartedState, the demo). It is written into that copy, so it travels with it like a pick.
 // - DEFAULT_ACCENT is what every other copy draws when it carries no usable choice: one saved
@@ -25,7 +26,7 @@ import { ACCENTS, ACCENT_INK } from './format.ts'
 //   iOS green it always had and nothing changes under anyone on an update (accent.migration.test.js).
 //   An older app reading 'brand' does not know it and draws its own default, this same green.
 export const NEW_ACCENT = 'brand'
-export const DEFAULT_ACCENT = 'lime'
+export const DEFAULT_ACCENT = 'brand'
 export const CUSTOM = 'custom'
 
 const HEX = /^#[0-9a-f]{6}$/i

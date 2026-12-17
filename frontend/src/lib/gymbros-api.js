@@ -6,7 +6,10 @@ import { t } from './i18n.js'
 
 const post = (path, body) => api(path, { method: 'POST', body: JSON.stringify(body || {}) })
 
-export const useGymbros = create(() => ({ list: null, live: [], at: 0 }))
+// `waiting`: my invitation to a session together, until the gymbro says yes ({ to, name, at }).
+// `joining`: the gymbro whose invitation I said yes to, sent with my session while it runs.
+// `dismissed`: invitations set aside with Later (their `at`).
+export const useGymbros = create(() => ({ list: null, live: [], at: 0, waiting: null, joining: '', dismissed: [] }))
 
 export async function loadGymbros() {
   const r = await api('/api/gymbros')
@@ -21,6 +24,7 @@ export const makeInvite = async () => (await post('/api/gymbros/invite'))?.code 
 
 export const putLive = data => api('/api/live', { method: 'PUT', body: JSON.stringify({ data }) })
 export const endLive = () => api('/api/live', { method: 'DELETE' })
+export const inviteLive = (to, title, plan, unit) => post('/api/live/invite', { to, title, plan, unit })
 export async function loadLive() {
   const r = await api('/api/live/gymbros')
   const live = Array.isArray(r?.live) ? r.live : []

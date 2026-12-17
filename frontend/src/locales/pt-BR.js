@@ -4703,6 +4703,17 @@ export const PT_BR_OVERRIDES = {
   "You will no longer see each other’s sessions. You can add them again later.": "Vocês não vão mais ver os treinos um do outro. Você pode adicioná-lo de novo depois.",
   "{0} is your gymbro now.": "{0} agora é seu gymbro.",
   "Gymbros": "Gymbros",
+  "No answer from {0}.": "Sem resposta de {0}.",
+  "No gymbros yet. Add one in Settings → Gymbros.": "Ainda sem gymbros. Adicione um em Configurações → Gymbros.",
+  "None of these exercises are in your library.": "Nenhum desses exercícios está na sua biblioteca.",
+  "Pick who trains with you. They get {0} and start it from their own numbers.": "Escolha quem treina com você. Ele recebe {0} e começa com as próprias cargas.",
+  "Start without waiting": "Começar sem esperar",
+  "Train with a gymbro": "Treinar com um gymbro",
+  "Waiting for {0}": "Esperando {0}",
+  "With a gymbro": "Com um gymbro",
+  "{0} got a notification for {1}. As soon as they join, your session starts too.": "{0} recebeu uma notificação de {1}. Assim que entrar, seu treino começa também.",
+  "{0} is in. Let’s go!": "{0} entrou. Bora!",
+  "{0} wants to train with you": "{0} quer treinar com você",
 }
 
 export default { ...pt, ...PT_BR_OVERRIDES }

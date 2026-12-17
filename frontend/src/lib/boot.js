@@ -2,9 +2,9 @@ import { registerPlugin } from '@capacitor/core'
 
 // The boot screen in index.html: markup and CSS only, so the web image's CSP needs no new hash.
 // It goes once the app can draw, or on a script error before that, so it never lifts forever.
-// Never mid-move: the logo first finishes building (about 0.7 s), and once the bar is going up
-// and down it leaves when the bar is back on the floor, not halfway through a rep.
-const BUILT_MS = 700, REP_DELAY_MS = 750, REP_MS = 1250
+// Never mid-move: the GT mark first finishes drawing (about 0.9 s), and once it is pulsing
+// it leaves at full strength, not halfway through a pulse.
+const BUILT_MS = 880, REP_DELAY_MS = 950, REP_MS = 1400
 
 export function bootWait(t, reduced) {
   if (reduced || !Number.isFinite(t)) return 0

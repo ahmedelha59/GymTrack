@@ -9,8 +9,13 @@ export interface LiveData {
   /** The exercise they are on. */
   cur?: string
   ex?: { id: string; sets: LiveSet[] }[]
+  /** A session together: the gymbro whose invitation this one said yes to. */
+  join?: string
 }
-export interface BuddyLive { id: string; name: string; at: number; data: LiveData }
+/** One exercise of a session together's workout, as a routine lists it. */
+export interface PlanItem { id: string; sets?: number; reps?: number; repsMin?: number; rest?: number; sec?: number }
+export interface DuoInvite { title: string; plan: PlanItem[]; at: number }
+export interface BuddyLive { id: string; name: string; at: number; data: LiveData; invite?: DuoInvite; joined?: boolean }
 
 interface SetLike { w?: number | null; r?: number | null; sec?: number | null; done?: boolean; phase?: string; warmup?: boolean }
 interface ActiveLike { name?: string; start?: number; cur?: number; entries?: { id: string; sets?: SetLike[] }[] }
@@ -76,3 +81,35 @@ export function inviteFromUrl(href: string): string {
 
 /** The link a member sends a friend: the app's address with the invite in it. */
 export const inviteLink = (origin: string, code: string) => `${origin.replace(/\/+$/, '')}/?invite=${encodeURIComponent(code)}`
+
+const PLAN_KEYS = ['sets', 'reps', 'repsMin', 'rest', 'sec'] as const
+
+/**
+ * The workout a session together offers: today's routines' exercises in order, each with its
+ * planned sets, reps and rest. Weights stay behind: the gymbro starts from their own numbers.
+ */
+export function duoPlan(routines: { ex?: Record<string, unknown>[] }[] | null | undefined): PlanItem[] {
+  const out: PlanItem[] = []
+  for (const r of routines || []) {
+    for (const c of r?.ex || []) {
+      if (!c || typeof c.id !== 'string' || !c.id) continue
+      const item: PlanItem = { id: c.id }
+      for (const k of PLAN_KEYS) { const v = n(c[k]); if (v != null) item[k] = v }
+      out.push(item)
+      if (out.length >= 30) return out
+    }
+  }
+  return out
+}
+
+/** How long an invitation stays open, if nobody answers it. */
+export const DUO_INVITE_MS = 15 * 60 * 1000
+
+/** The invitation waiting for me, the newest first; none once it is stale or set aside. */
+export function openDuoInvite(live: BuddyLive[] | null | undefined, now: number, dismissed: number[] = []): BuddyLive | null {
+  const open = (live || []).filter(x => x?.invite && x.invite.plan?.length && now - (x.invite.at || 0) < DUO_INVITE_MS && !dismissed.includes(x.invite.at))
+  return open.sort((a, b) => (b.invite!.at || 0) - (a.invite!.at || 0))[0] || null
+}
+
+/** Whether the gymbro I asked has said yes. */
+export const duoJoined = (live: BuddyLive[] | null | undefined, who: string) => !!(live || []).find(x => x?.id === who && x.joined)

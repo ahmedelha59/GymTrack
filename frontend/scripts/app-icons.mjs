@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /* The alternate home-screen icons (Settings → Look & Home → App icon), drawn from
- * src/lib/app-icon-variants.js and the dumbbell in resources/icon.svg.
+ * src/lib/app-icon-variants.js and the GymTrack mark in resources/icon.svg.
  *
- * The glyph is five rectangles, so this draws them itself (4x4 to 8x8 samples per pixel for the
+ * The glyph is a few polygons (rectangles too), so this draws them itself (4x4 to 8x8 samples per pixel for the
  * edges) and writes the PNGs with node:zlib: no sharp or resvg to install, and the same bytes on
  * every machine, which the test checks. A variant with `art` (Halloween) is a hand-made SVG
  * instead, drawn by the small renderer below (rect, circle, line, polyline, polygon, one radial
@@ -35,11 +35,37 @@ export const DENSITIES = { ldpi: 0.75, mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, 
 export const PREVIEW = 112
 export const IOS_SIZE = 1024
 
-/** The glyph's rectangles, in the 512 grid of resources/icon.svg: one source for every icon. */
+/** The glyph's polygons ([[x, y], ...] each), in the 512 grid of resources/icon.svg: one source
+ *  for every icon. A <rect> there reads as its four corners. */
 export function glyph(svg = readFileSync(join(ROOT, 'resources/icon.svg'), 'utf8')) {
   const g = svg.match(/<g[^>]*>([\s\S]*?)<\/g>/)?.[1] || ''
-  return [...g.matchAll(/<rect\s+x="(\d+)"\s+y="(\d+)"\s+width="(\d+)"\s+height="(\d+)"/g)]
-    .map(m => m.slice(1, 5).map(Number))
+  const out = []
+  for (const m of g.matchAll(/<(rect|polygon)\b([^>]*)>/g)) {
+    if (m[1] === 'polygon') {
+      const n = (m[2].match(/points="([^"]*)"/)?.[1] || '').trim().split(/[\s,]+/).map(Number)
+      const pts = []
+      for (let i = 0; i + 1 < n.length; i += 2) pts.push([n[i], n[i + 1]])
+      if (pts.length >= 3) out.push(pts)
+    } else {
+      const a = k => Number(m[2].match(new RegExp(`\\b${k}="([\\d.]+)"`))?.[1] || 0)
+      const [x, y, w, h] = [a('x'), a('y'), a('width'), a('height')]
+      out.push([[x, y], [x + w, y], [x + w, y + h], [x, y + h]])
+    }
+  }
+  return out
+}
+
+/** Where a polygon crosses the horizontal line at `gy`, as [from, to] spans (even-odd). */
+function crossings(poly, gy) {
+  const xs = []
+  for (let i = 0; i < poly.length; i++) {
+    const [x1, y1] = poly[i], [x2, y2] = poly[(i + 1) % poly.length]
+    if ((y1 <= gy) !== (y2 <= gy)) xs.push(x1 + (gy - y1) * (x2 - x1) / (y2 - y1))
+  }
+  xs.sort((a, b) => a - b)
+  const spans = []
+  for (let i = 0; i + 1 < xs.length; i += 2) spans.push([xs[i], xs[i + 1]])
+  return spans
 }
 
 const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16))
@@ -56,7 +82,7 @@ export function draw(v, size, { round = false, rects = glyph() } = {}) {
   const spans = []
   for (let s = 0; s < size * k; s++) {
     const gy = (s + 0.5) / k * scale
-    spans.push(rects.filter(([, ry, , rh]) => gy >= ry && gy < ry + rh).map(([rx, , rw]) => [rx, rx + rw]))
+    spans.push(rects.flatMap(poly => crossings(poly, gy)))
   }
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     let inside = 0, on = 0
@@ -221,10 +247,10 @@ export function pngInfo(buf) {
 }
 
 const svgOf = (v, rects) => `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 512 512">
-  <!-- openGym app icon "${v.id}", written by scripts/app-icons.mjs (the glyph of resources/icon.svg). -->
+  <!-- GymTrack app icon "${v.id}", written by scripts/app-icons.mjs (the glyph of resources/icon.svg). -->
   <rect width="512" height="512" fill="${v.bg}"/>
   <g fill="${v.fg}">
-${rects.map(([x, y, w, h]) => `    <rect x="${x}" y="${y}" width="${w}" height="${h}"/>`).join('\n')}
+${rects.map(p => `    <polygon points="${p.map(([x, y]) => `${x},${y}`).join(' ')}"/>`).join('\n')}
   </g>
 </svg>
 `
@@ -244,7 +270,7 @@ const adaptive = id => `<?xml version="1.0" encoding="utf-8"?>
 `
 
 // Android 13 and up tint this with the wallpaper's colours when themed icons are on (#311): only
-// its shape counts. The glyph's rectangles in the 512 grid, placed in the 108 dp layer the way the
+// its shape counts. The glyph's polygons in the 512 grid, placed in the 108 dp layer the way the
 // foregrounds above are (inset 16.7%: 512 units across the middle 72 dp, so a 768 unit viewport
 // with 128 units of margin), so the themed icon is the same size as the coloured one.
 export const monochrome = rects => `<?xml version="1.0" encoding="utf-8"?>
@@ -257,7 +283,7 @@ export const monochrome = rects => `<?xml version="1.0" encoding="utf-8"?>
     <group android:translateX="128" android:translateY="128">
         <path
             android:fillColor="#FFFFFFFF"
-            android:pathData="${rects.map(([x, y, w, h]) => `M${x},${y}h${w}v${h}h${-w}z`).join('')}" />
+            android:pathData="${rects.map(p => 'M' + p.map(([x, y]) => `${x},${y}`).join('L') + 'z').join('')}" />
     </group>
 </vector>
 `

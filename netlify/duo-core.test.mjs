@@ -154,3 +154,34 @@ test('cleanLive drops what is not a session and refuses one too large', () => {
   assert.equal(cleanLive(big), null)
   assert.deepEqual(cleanLive({ unit: 'lb', ex: [{ id: 'a', sets: [{ w: -1 }] }] }), { name: '', start: null, unit: 'lb', cur: '', ex: [{ id: 'a', sets: [] }] })
 })
+
+test('a session together: the invite reaches only that gymbro, with a push, and the join comes back', async () => {
+  const db = fakeRest()
+  const sent = []
+  const duo = makeDuo({ sbJson: db.sbJson, notify: async (uid, p) => { sent.push([uid, p]); return 1 }, langOf: async () => 'fr' })
+  for (const who of ['Karim', 'Yanis']) {
+    const other = USERS.find(u => u.user_metadata.name === who).id
+    await call(duo, 'POST /api/gymbros/add', '1aaa', { who })
+    await call(duo, 'POST /api/gymbros/accept', other, { id: '1aaa' })
+  }
+  const plan = [{ id: '2289', sets: 3, reps: 10, rest: 90, junk: 'x' }, { nope: 1 }]
+  const r = await call(duo, 'POST /api/live/invite', '1aaa', { to: '2bbb', title: 'Upper 3', plan })
+  assert.equal(r.status, 200)
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0][0], '2bbb')
+  assert.match(sent[0][1].title, /^Ahmed t'invite/)
+  const forB = (await call(duo, 'GET /api/live/gymbros', '2bbb')).body.live
+  assert.deepEqual(forB[0].invite.plan, [{ id: '2289', sets: 3, reps: 10, rest: 90 }])
+  assert.equal(forB[0].invite.title, 'Upper 3')
+  assert.equal(forB[0].data.invite, undefined)
+  const forC = (await call(duo, 'GET /api/live/gymbros', '3ccc')).body.live
+  assert.equal(forC[0].invite, undefined)
+  // Karim says yes: his live row carries the join, and Ahmed sees it was for him.
+  assert.equal((await call(duo, 'PUT /api/live', '2bbb', { data: { name: 'Upper 3', start: 1, ex: [], join: '1aaa' } })).status, 200)
+  const forA = (await call(duo, 'GET /api/live/gymbros', '1aaa')).body.live
+  assert.equal(forA.find(x => x.id === '2bbb').joined, true)
+  assert.equal(forA.find(x => x.id === '2bbb').data.join, undefined)
+  // Not a gymbro, or nothing to do: refused.
+  assert.equal((await call(duo, 'POST /api/live/invite', '2bbb', { to: '3ccc', title: 'x', plan })).status, 404)
+  assert.equal((await call(duo, 'POST /api/live/invite', '1aaa', { to: '2bbb', title: 'x', plan: [] })).status, 400)
+})

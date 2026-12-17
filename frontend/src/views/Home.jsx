@@ -9,6 +9,8 @@ import { StreakFlame, StreakMeta, StreakParty } from '../components/Streak.jsx'
 import { StreakRuleWelcome } from '../components/StreakRule.jsx'
 import { fmtNum, fmtDate, todayISO, isoOf, weekStartOf, weekDayOffset, DAYS, DAYN } from '../lib/format.ts'
 import { t, tn, dateLocale } from '../lib/i18n.js'
+import { duoStartSheet, DuoInviteCard, hasGymbros } from '../components/DuoStart.jsx'
+import { useGymbros } from '../lib/gymbros-api.js'
 import { bwSheet, goalSheet, dayOverrideSheet, calendarSheet, starterPlanSheet, bwDeltaColor, weighInsSheet, workoutDetailSheet } from '../sheets.jsx'
 import { startOrPreview, startPickerSheet } from '../components/StartSheets.jsx'
 import { daySessionsStatus } from '../lib/day-sessions.js'
@@ -64,6 +66,8 @@ export default function Home() {
   const todayRoutines = effectiveRoutines(S, todayISO())
   const routine = todayRoutines[0] || null
   const todayName = todayRoutines.map(r => r.name).join(' + ')
+  // GymTrack: "With a gymbro" only once there is one (components/DuoStart.jsx).
+  const duoOn = hasGymbros(useGymbros(s => s.list))
   // A fulfilled pin (a coach session pinned to today and since done) reads as no override.
   const todayOvr = dayOverridden(S, todayISO(), todayISO())
   // An open editor on a saved workout (lib/session-edit.js) holds S.active too, but it is not a
@@ -167,6 +171,7 @@ export default function Home() {
       <button className="iconbtn" data-tour="settings-gear" onClick={() => nav('/settings')} aria-label={trouble ? t('Settings') + ', ' + t('Connection problem') : t('Settings')}><Icon name="gear" />{trouble && <span className="tab-dot" aria-hidden="true" />}</button>
     </div>
     <TrainerNotice />
+    <DuoInviteCard />
 
     <div className="card">
       {/* A running programme (lib/programmes.js) wrote this week's plan: where it stands, one tap from its screen. */}
@@ -253,6 +258,11 @@ export default function Home() {
         <Button size="sm" variant="ghost" className="dim" icon="swap" onClick={startPickerSheet}>
           {t('Choose a different workout')}
         </Button>
+        {/* GymTrack: today's plan with a gymbro, both phones starting together (components/DuoStart.jsx). */}
+        {user && duoOn && todayRoutines.length > 0 && !doneToday && <Button size="sm" variant="ghost" className="dim" icon="person"
+          onClick={() => duoStartSheet({ ids: effectiveRoutineIds(S, todayISO()), routines: todayRoutines, title: todayName })}>
+          {t('With a gymbro')}
+        </Button>}
         {/* Rotation mode has no week strip, and the today row starts what is planned, so a day
             changed for today had no way back to its day sheet (#1974). This is that way. */}
         {rotating && todayOvr && <Button size="sm" variant="ghost" className="dim" icon="calendar" onClick={() => dayOverrideSheet(todayISO())}>

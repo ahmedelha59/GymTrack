@@ -1,13 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 512 512">
-  <!-- App-icon source == the PWA icon (public/icon-512.png), geometry traced 1:1 so the
-       native app, the home-screen PWA and the website favicon all show the same icon.
-       Generate platform icons + splash via `npx @capacitor/assets generate` — docs/MOBILE.md. -->
-  <rect width="512" height="512" fill="#0c0e12"/>
-  <g fill="#a3e635">
-    <rect x="80" y="242" width="352" height="28"/>
-    <rect x="80" y="199" width="36" height="114"/>
-    <rect x="131" y="169" width="47" height="174"/>
-    <rect x="334" y="169" width="47" height="174"/>
-    <rect x="396" y="199" width="36" height="114"/>
+  <!-- GymTrack app icon: the "GT" mark (logo E4, src/lib/gt-mark.js) in brand red on black, 66 %
+       of the icon's width, as polygons in the 512 grid: scripts/app-icons.mjs draws every icon
+       variant from these, and public/icon-*.png are the same drawing. -->
+  <rect width="512" height="512" fill="#000000"/>
+  <g fill="#e5191f">
+    <polygon points="87.04,299.73 134.24,362.61 221.69,362.61 262.73,329.77 286.43,234.68 229.25,234.68 203.10,277.32 263.19,277.32 262.01,282.05 214.66,319.96 162.54,319.96 134.08,282.05 147.09,229.95 194.44,192.04 242.78,192.04 249.49,165.17 253.42,149.39 187.40,149.39 108.85,212.27"/>
+    <polygon points="281.53,149.39 424.96,149.39 394.94,192.04 348.42,192.04 310.72,343.22 263.25,362.61 305.78,192.04 251.50,192.04 257.30,168.78"/>
   </g>
 </svg>

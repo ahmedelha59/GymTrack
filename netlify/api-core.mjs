@@ -140,7 +140,12 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send } = {}) {
   }
 
   const WRONG = { error: 'wrong name or password', code: 'wrong' }
-  const duo = makeDuo({ sbJson })
+  // Sessions together send their invitation as a push (push-core's sender, made further down).
+  const duo = makeDuo({
+    sbJson,
+    notify: (uid, payload) => push.sendPush(uid, payload),
+    langOf: async uid => { try { return (await readState(uid))?.lang || '' } catch { return '' } }
+  })
 
   const routes = {
     'GET /api/health': async () => json(200, { ok: true }),

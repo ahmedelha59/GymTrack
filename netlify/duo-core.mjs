@@ -6,7 +6,9 @@
 //                   and links the two as gymbros.
 //   gymbros         one row per pair, the smaller uid first; pending until the other accepts.
 //   live_sessions   the session in progress of each member, as a small summary, replaced on every
-//                   set and removed when the session ends.
+//                   set and removed when the session ends. It also carries a session together
+//                   being set up: `invite` (to one gymbro, before either has started) and `join`
+//                   (the gymbro who said yes, so the one who asked starts too).
 // Names are what the app shows (the sign-up name); an e-mail address is never sent to a friend.
 
 const enc = encodeURIComponent
@@ -43,7 +45,33 @@ export function cleanLive(data) {
     return { id: str(e.id, 60), sets }
   }).filter(Boolean)
   const out = { name: str(data.name, 80), start: num(data.start, 1e14), unit: data.unit === 'lb' ? 'lb' : 'kg', cur: str(data.cur, 60), ex }
+  const join = str(data.join, 60)
+  if (join) out.join = join
   return JSON.stringify(out).length > LIVE_MAX_BYTES ? null : out
+}
+
+// The workout a session together starts with: each exercise's id and its planned sets, reps and
+// rest, the way a routine lists them. The one invited starts it from their own numbers.
+export function cleanPlan(plan) {
+  return (Array.isArray(plan) ? plan : []).slice(0, 30).map(c => {
+    if (!c || typeof c !== 'object' || typeof c.id !== 'string' || !c.id) return null
+    const out = { id: str(c.id, 60) }
+    for (const [k, max] of [['sets', 20], ['reps', 1000], ['repsMin', 1000], ['rest', 3600], ['sec', 36000]]) {
+      const v = num(c[k], max)
+      if (v != null) out[k] = v
+    }
+    return out
+  }).filter(Boolean)
+}
+
+// The notification for an invitation, in the invited one's language (French or English).
+export function invitePush(lang, from, title) {
+  const fr = String(lang || '').startsWith('fr')
+  return {
+    title: fr ? `${from} t'invite à t'entraîner` : `${from} wants to train with you`,
+    body: fr ? `${title || 'Séance'} · ouvre GymTrack pour le rejoindre` : `${title || 'Workout'} · open GymTrack to join`,
+    tag: 'gymtrack-duo'
+  }
 }
 
 /**
@@ -51,7 +79,7 @@ export function cleanLive(data) {
  * @param {Function} o.sbJson  Supabase call with the service key: (path, init) => {ok,status,body}
  * @param {Function} [o.now]
  */
-export function makeDuo({ sbJson, now = () => Date.now() }) {
+export function makeDuo({ sbJson, now = () => Date.now(), notify = async () => 0, langOf = async () => '' }) {
   async function users() {
     const r = await sbJson('/auth/v1/admin/users?per_page=1000')
     return r.ok ? (r.body?.users || []) : []
@@ -196,6 +224,28 @@ export function makeDuo({ sbJson, now = () => Date.now() }) {
       return json(200, { ok: true })
     },
 
+    // A session together: asks one gymbro to start a workout now. Kept on my live row (nothing
+    // running yet) so their app sees it, and sent to their phone as a notification.
+    'POST /api/live/invite': async (req, s, { json, readBody }) => {
+      if (!s.user) return json(401, { error: 'not signed in' })
+      const body = await readBody(req)
+      const to = typeof body.to === 'string' ? body.to : ''
+      if (!to || !(await friendIds(s.user.id)).includes(to)) return json(404, { error: 'not a gymbro', code: 'not-found' })
+      const plan = cleanPlan(body.plan)
+      if (!plan.length) return json(400, { error: 'no exercises', code: 'missing' })
+      const title = str(body.title, 80)
+      const data = { name: title, start: null, unit: body.unit === 'lb' ? 'lb' : 'kg', cur: '', ex: [], invite: { to, title, plan, at: now() } }
+      const r = await sbJson('/rest/v1/live_sessions', {
+        method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' },
+        body: JSON.stringify({ uid: s.user.id, data, updated_at: new Date(now()).toISOString() })
+      })
+      if (!r.ok) throw new Error('invite write failed: ' + r.status)
+      const me = nameOf((await users()).find(u => u.id === s.user.id))
+      let pushed = 0
+      try { pushed = await notify(to, invitePush(await langOf(to), me, title)) } catch (e) { console.error('duo push failed', e?.message) }
+      return json(200, { ok: true, pushed })
+    },
+
     // The sessions in progress of my gymbros, nobody else's.
     'GET /api/live/gymbros': async (req, s, { json }) => {
       if (!s.user) return json(401, { error: 'not signed in' })
@@ -206,7 +256,15 @@ export function makeDuo({ sbJson, now = () => Date.now() }) {
       const rows = r.ok && Array.isArray(r.body) ? r.body : []
       if (!rows.length) return json(200, { live: [] })
       const byId = new Map((await users()).map(u => [u.id, u]))
-      return json(200, { live: rows.map(row => ({ id: row.uid, name: nameOf(byId.get(row.uid)), at: Date.parse(row.updated_at) || 0, data: row.data })) })
+      // An invitation shows only to the one it is for; `join` only says whether it is me.
+      const me = s.user.id
+      return json(200, { live: rows.map(row => {
+        const { invite, join, ...data } = row.data || {}
+        const out = { id: row.uid, name: nameOf(byId.get(row.uid)), at: Date.parse(row.updated_at) || 0, data }
+        if (invite && invite.to === me) out.invite = { title: invite.title || '', plan: cleanPlan(invite.plan), at: invite.at || 0 }
+        if (join === me) out.joined = true
+        return out
+      }) })
     }
   }
 

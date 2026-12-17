@@ -1,15 +1,15 @@
 import { expect, it } from 'vitest'
 import { bootWait } from './boot.js'
 
-it('lets the logo finish building before it goes', () => {
-  expect(bootWait(100, false)).toBe(600)
-  expect(bootWait(720, false)).toBe(0)
+it('lets the GT mark finish drawing before it goes', () => {
+  expect(bootWait(100, false)).toBe(780)
+  expect(bootWait(900, false)).toBe(0)
 })
 
-it('waits for the bar to be back on the floor once it is moving', () => {
-  expect(bootWait(750, false)).toBe(0)
-  expect(bootWait(750 + 300, false)).toBe(950)
-  expect(bootWait(750 + 1250 * 3 + 1200, false)).toBe(50)
+it('waits for the pulse to be back at full strength once it is pulsing', () => {
+  expect(bootWait(950, false)).toBe(0)
+  expect(bootWait(950 + 300, false)).toBe(1100)
+  expect(bootWait(950 + 1400 * 3 + 1350, false)).toBe(50)
 })
 
 it('goes at once with reduced motion or no timing to read', () => {

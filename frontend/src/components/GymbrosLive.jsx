@@ -7,8 +7,12 @@ import { liveSummary, liveKey } from '../lib/gymbros.ts'
 // one gymbro, while a session runs: sends its done sets as they are ticked (S.gymbroLive off keeps
 // them here), and every 20 seconds, while the page is in front, reads what the gymbros are doing
 // (useGymbros().live, shown under each exercise). When the session ends, it is taken down.
+// Out of a session it still looks now and then, so an invitation to train together shows on
+// Home (components/DuoStart.jsx), and every few seconds while I wait for a gymbro's yes.
 const PUSH_MS = 1500
 const POLL_MS = 20000
+const IDLE_POLL_MS = 60000
+const WAIT_POLL_MS = 3000
 const LIST_FRESH_MS = 5 * 60 * 1000
 
 export default function GymbrosLive() {
@@ -17,19 +21,25 @@ export default function GymbrosLive() {
   const unit = useStore(s => s.S.unit || 'kg')
   const share = useStore(s => s.S.gymbroLive !== false)
   const list = useGymbros(s => s.list)
+  const waiting = useGymbros(s => !!s.waiting)
+  const joining = useGymbros(s => s.joining)
   const friends = (list || []).filter(f => f.status === 'ok').length
   const running = !!(user && active)
   const sent = useRef('')
 
-  // The list, once a session starts (or when it is older than a few minutes).
+  // The list, once signed in and again when a session starts (or when it is a few minutes old).
   useEffect(() => {
-    if (!running) return
+    if (!user) return
     const { at } = useGymbros.getState()
     if (Date.now() - at > LIST_FRESH_MS) loadGymbros().catch(() => {})
-  }, [running])
+  }, [user, running])
 
-  // Mine, a moment after each change.
-  const data = running && friends && share ? liveSummary(active, unit) : null
+  // A session together I joined ends with the session.
+  useEffect(() => { if (!running && joining) useGymbros.setState({ joining: '' }) }, [running, joining])
+
+  // Mine, a moment after each change. A session I joined says whose it joined.
+  const summary = running && friends && share ? liveSummary(active, unit) : null
+  const data = summary && joining ? { ...summary, join: joining } : summary
   const key = liveKey(data)
   useEffect(() => {
     if (!data || key === sent.current) return
@@ -44,15 +54,16 @@ export default function GymbrosLive() {
     endLive().catch(() => {})
   }, [!!data])   // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Theirs, while the page is in front.
+  // Theirs, while the page is in front: often while waiting for a yes, every 20 seconds in a
+  // session, once a minute otherwise (an invitation also comes as a notification).
   useEffect(() => {
-    if (!running || !friends) { useGymbros.setState({ live: [] }); return }
+    if (!user || !friends) { useGymbros.setState({ live: [] }); return }
     const tick = () => { if (document.visibilityState === 'visible') loadLive().catch(() => {}) }
     tick()
-    const id = setInterval(tick, POLL_MS)
+    const id = setInterval(tick, waiting ? WAIT_POLL_MS : running ? POLL_MS : IDLE_POLL_MS)
     document.addEventListener('visibilitychange', tick)
     return () => { clearInterval(id); document.removeEventListener('visibilitychange', tick) }
-  }, [running, friends])
+  }, [user, running, friends, waiting])
 
   return null
 }

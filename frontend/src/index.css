@@ -140,19 +140,11 @@
   --on-acc:#ffffff;
 }
 
-/* The brand's own green, the logo's #a3e635 (1.4.5, the default for a new profile). Far lighter than
-   the system colours, so everything filled with it carries the brand's near-black (#0c0e12, 12.8:1)
-   and a switch's white knob gets its hairline ring. With this accent the status green (a done day,
-   a tick, the green settings tiles) is the same green, so the screen shows one green, not two; a
-   glyph on a green tile turns dark with it (--on-green, below). In the light theme the fill steps to
-   #84cc16, the next shade of the same lime, which still reads on white, and text takes #4a7a0e
-   (4.6:1 on the page, 5.2:1 on a card). */
 /* GymTrack: the brand accent is a sport red on black and greys (it was openGym's lime). Green
    stays the system green, so wins and records still read as good news. */
 :root[data-accent="brand"] { --acc:#e5191f; --acc-2:#b3121a; --on-acc:#ffffff; --acc-ink:#ff4045 }
 :root[data-theme="light"][data-accent="brand"] { --acc:#d4141b; --acc-2:#a80f15 }
 /* the other accents: Apple's system colours, so a recolour never looks off-system */
-:root[data-accent="lime"]  { --acc:var(--green);  --acc-2:#248a3d; --on-acc:#000 }
 :root[data-accent="sky"]   { --acc:var(--blue);   --acc-2:#0060df; --on-acc:#fff }
 :root[data-accent="orange"]{ --acc:var(--orange); --acc-2:#c76b00; --on-acc:#000 }
 :root[data-accent="violet"]{ --acc:var(--purple); --acc-2:#8944ab; --on-acc:#fff }
@@ -164,7 +156,6 @@
    colour of the user's own gets its --acc-ink inline from lib/accent.js (inkIn), to the same 4.5:1
    in both themes (redesign 1.4.5, P12). */
 :root[data-theme="light"][data-accent="brand"] { --acc-ink:#b0101a }
-:root[data-theme="light"][data-accent="lime"]  { --acc-ink:#1a7f37 }
 :root[data-theme="light"][data-accent="sky"]   { --acc-ink:#0062cc }
 :root[data-theme="light"][data-accent="orange"]{ --acc-ink:#a85200 }
 :root[data-theme="light"][data-accent="violet"]{ --acc-ink:#8944ab }
@@ -178,7 +169,6 @@
    DEFAULT accent, so every primary button in light mode was failing. Black scores
    9.46 / 8.16 there. Blue, purple, pink and red keep white (3.5–4.1:1), which both
    passes and matches the platform convention. */
-:root[data-theme="light"][data-accent="lime"],
 :root[data-theme="light"][data-accent="teal"]  { --on-acc:#000 }
 :root[data-theme="light"][data-accent="brand"] { --on-acc:#ffffff }
 :root[data-theme="light"][data-accent="sky"],
@@ -4909,7 +4899,7 @@ button.wl-summary{width:100%;padding:0 0 10px;text-align:start;border-radius:var
 /* The openGym logo (components/BrandLogo.jsx, assets/logo): brand colours whatever the accent, the
    type 700 with tight tracking, the mark 1.07em high with its middle 0.36em over the baseline. */
 .brand-lockup{display:inline-block;font-weight:700;letter-spacing:-.036em;line-height:1.1;white-space:nowrap;unicode-bidi:isolate;direction:ltr}
-.brand-lockup-mark{display:inline-block;height:1.07em;width:calc(1.07em * 352 / 174);vertical-align:-.175em;margin-inline-end:.2em;fill:#e5191f}
+.brand-lockup-mark{display:inline-block;height:.72em;width:calc(.72em * 174.34 / 110);vertical-align:0;margin-inline-end:.3em;color:#e5191f;overflow:visible}
 .brand-lockup-open{color:#eef1f6}
 .brand-lockup-gym{color:#e5191f}
 :root[data-theme="light"] .brand-lockup-open{color:#12151b}
@@ -5017,3 +5007,12 @@ button.wl-summary{width:100%;padding:0 0 10px;text-align:start;border-radius:var
    not one on the free plan; its script says which (data-account-tier on the tag it injects), so
    the badge comes back by itself if the account goes back to the free plan. */
 html:not(:has(script[data-account-tier="free"])) #nl-badge-frame{display:none!important}
+
+/* GymTrack: a session together (components/DuoStart.jsx). */
+.duo-invite{border:1px solid color-mix(in srgb,var(--acc) 45%,transparent)}
+.duo-wait{display:flex;justify-content:center;gap:8px;padding:18px 0 22px}
+.duo-dot{width:9px;height:9px;border-radius:50%;background:var(--acc);animation:duo-dot 1.2s ease-in-out infinite}
+.duo-dot:nth-child(2){animation-delay:.2s}.duo-dot:nth-child(3){animation-delay:.4s}
+@keyframes duo-dot{0%,80%,100%{opacity:.25;transform:scale(.8)}40%{opacity:1;transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){.duo-dot{animation:none;opacity:.7}}
+.duo-actions{display:flex;flex-direction:column;gap:8px}

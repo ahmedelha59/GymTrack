@@ -220,5 +220,5 @@ export function makePush({ env, sbJson, readState, send }) {
 
   // Routes that need no session lookup (the tick and the public key).
   const noSession = new Set(['GET /api/push/public-key', 'POST /api/push/tick'])
-  return { routes, noSession }
+  return { routes, noSession, sendPush }
 }

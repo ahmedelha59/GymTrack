@@ -49,7 +49,7 @@ describe('Increase Contrast (#707)', () => {
 
   it('every accent keeps a 4.5:1 label on its filled button in both themes', () => {
     const accents = [...css.matchAll(/:root\[data-accent="(\w+)"\]\s*\{\s*--acc:var\(--(\w+)\)[^}]*--on-acc:(#\w+)/g)]
-    expect(accents.length).toBeGreaterThanOrEqual(8)
+    expect(accents.length).toBeGreaterThanOrEqual(7) // GymTrack: openGym's green preset is gone
     const darkInk = token(rule(hc, ':root:not([data-theme="light"])'), '--on-acc')
     const lightInks = Object.fromEntries([...css.matchAll(/((?::root\[data-theme="light"\]\[data-accent="\w+"\],?\s*)+)\{\s*--on-acc:(#\w+)/g)]
       .flatMap((m) => [...m[1].matchAll(/data-accent="(\w+)"/g)].map((a) => [a[1], m[2]])))

@@ -1,29 +1,31 @@
-// GymTrack: openGym's mark in red, and the name as "Gym" plus "Track" in red.
-// The openGym logo, as in assets/logo: the mark (five plain rectangles on a 352×174 grid, square
-// corners, brand green) and the lockup (mark, then "open" plus "Gym" in brand green). Brand colours,
-// not the accent: the accent is the user's, the logo is not. Never mirrored in RTL.
+// GymTrack: the "GT" mark (lib/gt-mark.js) in brand red, and the name as "Gym" plus "Track" in red.
+// Brand colours, not the accent: the accent is the user's, the logo is not. Never mirrored in RTL.
+import { GT_W, GT_H, GT_PATHS, GT_RED } from '../lib/gt-mark.js'
 
-const RECTS = [[80, 242, 352, 28], [80, 199, 36, 114], [131, 169, 47, 174], [334, 169, 47, 174], [396, 199, 36, 114]]
-
-/** The mark alone, `height` px high (width follows, 352:174). `color` only for a one-colour use. */
-export function BrandMark({ height = 24, color = '#e5191f', className, style }) {
+function Shapes({ color = 'currentColor' }) {
   return (
-    <svg className={className} viewBox="80 169 352 174" width={height * 352 / 174} height={height}
-      fill={color} aria-hidden="true" focusable="false" style={{ flex: 'none', ...style }}>
-      {RECTS.map(([x, y, w, h]) => <rect key={x + '-' + y} x={x} y={y} width={w} height={h} />)}
+    <g fill={color}>
+      {GT_PATHS.map(d => <path key={d} d={d} />)}
+    </g>
+  )
+}
+
+/** The mark alone, `height` px high (width follows). `color` only for a one-colour use. */
+export function BrandMark({ height = 24, color = GT_RED, className, style }) {
+  return (
+    <svg className={className} viewBox={`0 0 ${GT_W} ${GT_H}`} width={height * GT_W / GT_H} height={height}
+      aria-hidden="true" focusable="false" style={{ flex: 'none', ...style }}>
+      <Shapes color={color} />
     </svg>
   )
 }
 
-/**
- * The lockup at `size` px type: mark 1.07× the type high, a gap of 0.2×, the mark's middle at
- * 0.36× above the baseline (opengym-logo-dark.svg). "open" follows the theme (index.css .brand-lockup).
- */
+/** The lockup at `size` px type: the mark, then "Gym" (follows the theme) and "Track" in red. */
 export default function BrandLogo({ size = 34, as: Tag = 'span', className = '', style }) {
   return (
     <Tag className={('brand-lockup ' + className).trim()} dir="ltr" style={{ fontSize: size, ...style }}>
-      <svg className="brand-lockup-mark" viewBox="80 169 352 174" aria-hidden="true" focusable="false">
-        {RECTS.map(([x, y, w, h]) => <rect key={x + '-' + y} x={x} y={y} width={w} height={h} />)}
+      <svg className="brand-lockup-mark" viewBox={`0 0 ${GT_W} ${GT_H}`} aria-hidden="true" focusable="false">
+        <Shapes />
       </svg>
       <span className="brand-lockup-open">Gym</span><span className="brand-lockup-gym">Track</span>
     </Tag>
