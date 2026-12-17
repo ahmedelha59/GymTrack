@@ -1,0 +1,156 @@
+// node --test duo-core.test.mjs   (a tiny PostgREST in memory: no network, no keys)
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { makeDuo, cleanLive, cleanInviteCode, newInviteCode, pairOf } from './duo-core.mjs'
+
+const PK = { gymbro_invites: ['code'], gymbros: ['a', 'b'], live_sessions: ['uid'] }
+const USERS = [
+  { id: '1aaa', email: 'ahmed@x.test', user_metadata: { name: 'Ahmed' } },
+  { id: '2bbb', email: 'karim@x.test', user_metadata: { name: 'Karim' } },
+  { id: '3ccc', email: 'yanis@x.test', user_metadata: { name: 'Yanis' } }
+]
+
+function fakeRest(users = USERS) {
+  const tables = { gymbro_invites: [], gymbros: [], live_sessions: [] }
+  const keyOf = (t, row) => PK[t].map(k => row[k] ?? '').join('|')
+  const test1 = (row, col, op, val) => {
+    const v = row[col]
+    if (op === 'eq') return String(v) === val
+    if (op === 'gte') return String(v) >= val
+    if (op === 'is') return val === 'null' ? v == null : false
+    if (op === 'in') return val.replace(/^\(|\)$/g, '').split(',').includes(String(v))
+    throw new Error('op ' + op)
+  }
+  const matches = (row, params) => params.every(([k, raw]) => {
+    if (k === 'select') return true
+    if (k === 'or') return raw.replace(/^\(|\)$/g, '').split(',').some(p => { const [c, op, ...v] = p.split('.'); return test1(row, c, op, v.join('.')) })
+    const [op, ...v] = raw.split('.')
+    return test1(row, k, op, v.join('.'))
+  })
+  async function sbJson(path, init = {}) {
+    const u = new URL('http://x' + path)
+    if (u.pathname === '/auth/v1/admin/users') return { ok: true, status: 200, body: { users } }
+    const t = u.pathname.replace('/rest/v1/', '')
+    const rows = tables[t]
+    const params = [...u.searchParams]
+    const method = init.method || 'GET'
+    const prefer = init.headers?.Prefer || ''
+    if (method === 'GET') return { ok: true, status: 200, body: rows.filter(r => matches(r, params)).map(r => ({ ...r })) }
+    if (method === 'POST') {
+      const row = JSON.parse(init.body)
+      const i = rows.findIndex(r => keyOf(t, r) === keyOf(t, row))
+      if (i >= 0) {
+        if (prefer.includes('merge-duplicates')) rows[i] = { ...rows[i], ...row }
+        else if (!prefer.includes('ignore-duplicates')) return { ok: false, status: 409, body: {} }
+      } else rows.push(row)
+      return { ok: true, status: 201, body: [] }
+    }
+    if (method === 'PATCH') {
+      const hit = rows.filter(r => matches(r, params))
+      hit.forEach(r => Object.assign(r, JSON.parse(init.body)))
+      return { ok: true, status: 200, body: hit.map(r => ({ ...r })) }
+    }
+    if (method === 'DELETE') {
+      tables[t] = rows.filter(r => !matches(r, params))
+      return { ok: true, status: 200, body: [] }
+    }
+  }
+  return { tables, sbJson }
+}
+
+const json = (status, body) => ({ status, body })
+const readBodyOf = body => async () => body
+const call = (duo, key, uid, body = {}) => duo.routes[key]({}, { user: uid ? { id: uid } : null }, { json, readBody: readBodyOf(body) })
+
+test('invite codes: eight letters and digits, without the ones that look alike', () => {
+  const c = newInviteCode()
+  assert.match(c, /^[A-HJ-NP-Z2-9]{8}$/)
+  assert.equal(cleanInviteCode(' abcd-efgh '), 'ABCDEFGH')
+  assert.deepEqual(pairOf('b', 'a'), ['a', 'b'])
+})
+
+test('add by name asks, the other accepts, and both see each other as gymbros', async () => {
+  const { sbJson, tables } = fakeRest()
+  const duo = makeDuo({ sbJson })
+  const asked = await call(duo, 'POST /api/gymbros/add', '1aaa', { who: 'karim' })
+  assert.equal(asked.status, 200)
+  assert.deepEqual(asked.body.gymbro, { id: '2bbb', name: 'Karim', status: 'outgoing' })
+  assert.equal(tables.gymbros[0].status, 'pending')
+  assert.deepEqual((await call(duo, 'GET /api/gymbros', '2bbb')).body.gymbros, [{ id: '1aaa', name: 'Ahmed', status: 'incoming' }])
+  // Asking again from the same side changes nothing.
+  assert.equal((await call(duo, 'POST /api/gymbros/add', '1aaa', { who: 'Karim' })).body.gymbro.status, 'outgoing')
+  // The one who asked cannot accept for the other.
+  assert.equal((await call(duo, 'POST /api/gymbros/accept', '1aaa', { id: '2bbb' })).status, 404)
+  assert.equal((await call(duo, 'POST /api/gymbros/accept', '2bbb', { id: '1aaa' })).status, 200)
+  assert.deepEqual((await call(duo, 'GET /api/gymbros', '1aaa')).body.gymbros, [{ id: '2bbb', name: 'Karim', status: 'ok' }])
+})
+
+test('add by e-mail; asking someone who already asked you accepts; nobody and yourself are refused', async () => {
+  const { sbJson } = fakeRest()
+  const duo = makeDuo({ sbJson })
+  await call(duo, 'POST /api/gymbros/add', '3ccc', { who: 'AHMED@x.test' })
+  assert.equal((await call(duo, 'POST /api/gymbros/add', '1aaa', { who: 'yanis' })).body.gymbro.status, 'ok')
+  assert.equal((await call(duo, 'POST /api/gymbros/add', '1aaa', { who: 'nobody' })).body.code, 'not-found')
+  assert.equal((await call(duo, 'POST /api/gymbros/add', '1aaa', { who: 'Ahmed' })).body.code, 'self')
+  assert.equal((await call(duo, 'POST /api/gymbros/add', null, { who: 'Karim' })).status, 401)
+  // A friend's e-mail is never in the answers.
+  assert.doesNotMatch(JSON.stringify((await call(duo, 'GET /api/gymbros', '1aaa')).body), /@/)
+})
+
+test('an invite is used once and links the new account to whoever made it', async () => {
+  const { sbJson, tables } = fakeRest()
+  const duo = makeDuo({ sbJson })
+  const { code } = (await call(duo, 'POST /api/gymbros/invite', '1aaa')).body
+  assert.equal(code.length, 8)
+  const inv = await duo.openInvite(code.toLowerCase())
+  assert.equal(inv.from_uid, '1aaa')
+  assert.equal(await duo.useInvite(inv, '2bbb'), true)
+  assert.equal(tables.gymbros[0].status, 'ok')
+  assert.equal(await duo.openInvite(code), null)
+  assert.equal(await duo.useInvite(inv, '3ccc'), false)
+  assert.equal(await duo.openInvite('NOPE'), null)
+})
+
+test('open invites are capped: asking past five hands back the newest', async () => {
+  const { sbJson, tables } = fakeRest()
+  let t = 0
+  const duo = makeDuo({ sbJson, now: () => 1e12 + (t += 1000) })
+  const codes = []
+  for (let i = 0; i < 6; i++) codes.push((await call(duo, 'POST /api/gymbros/invite', '1aaa')).body.code)
+  assert.equal(tables.gymbro_invites.length, 5)
+  assert.equal(codes[5], codes[4])
+})
+
+test('live sessions: only gymbros see them, stale ones disappear, finishing removes it', async () => {
+  const { sbJson } = fakeRest()
+  let now = Date.parse('2026-12-17T18:00:00Z')
+  const duo = makeDuo({ sbJson, now: () => now })
+  await call(duo, 'POST /api/gymbros/add', '1aaa', { who: 'Karim' })
+  await call(duo, 'POST /api/gymbros/accept', '2bbb', { id: '1aaa' })
+  const data = { name: 'Lower 2', start: now, unit: 'kg', cur: '0032', ex: [{ id: '0032', sets: [{ w: 140, r: 6 }, { junk: 1 }] }], extra: 'x' }
+  assert.equal((await call(duo, 'PUT /api/live', '2bbb', { data })).status, 200)
+  const seen = (await call(duo, 'GET /api/live/gymbros', '1aaa')).body.live
+  assert.equal(seen.length, 1)
+  assert.equal(seen[0].name, 'Karim')
+  assert.deepEqual(seen[0].data.ex, [{ id: '0032', sets: [{ w: 140, r: 6, sec: null }] }])
+  assert.equal(seen[0].data.extra, undefined)
+  // Yanis is not their gymbro.
+  assert.deepEqual((await call(duo, 'GET /api/live/gymbros', '3ccc')).body.live, [])
+  now += 4 * 60 * 60 * 1000
+  assert.deepEqual((await call(duo, 'GET /api/live/gymbros', '1aaa')).body.live, [])
+  now -= 4 * 60 * 60 * 1000
+  await call(duo, 'DELETE /api/live', '2bbb')
+  assert.deepEqual((await call(duo, 'GET /api/live/gymbros', '1aaa')).body.live, [])
+  // Removing the gymbro ends the sharing.
+  await call(duo, 'PUT /api/live', '2bbb', { data })
+  await call(duo, 'POST /api/gymbros/remove', '1aaa', { id: '2bbb' })
+  assert.deepEqual((await call(duo, 'GET /api/live/gymbros', '1aaa')).body.live, [])
+})
+
+test('cleanLive drops what is not a session and refuses one too large', () => {
+  assert.equal(cleanLive(null), null)
+  assert.equal(cleanLive([]), null)
+  const big = { ex: Array.from({ length: 40 }, (_, i) => ({ id: 'x'.repeat(60) + i, sets: Array.from({ length: 30 }, () => ({ w: 100, r: 10, sec: 60 })) })) }
+  assert.equal(cleanLive(big), null)
+  assert.deepEqual(cleanLive({ unit: 'lb', ex: [{ id: 'a', sets: [{ w: -1 }] }] }), { name: '', start: null, unit: 'lb', cur: '', ex: [{ id: 'a', sets: [] }] })
+})

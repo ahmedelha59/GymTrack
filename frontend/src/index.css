@@ -5003,3 +5003,12 @@ button.wl-summary{width:100%;padding:0 0 10px;text-align:start;border-radius:var
 .feel-chip .feel-n{font-weight:700;font-size:var(--fs-title3)}
 .feel-chip .feel-l{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .week-text{white-space:pre-wrap;font:inherit;font-size:var(--fs-footnote);background:var(--surface-2);border-radius:12px;padding:12px;margin:0;max-height:50vh;overflow:auto}
+
+/* GymTrack: a gymbro's sets on this exercise, live (components/BuddyLine.jsx). */
+.buddy-line{display:flex;align-items:flex-start;gap:6px;margin-bottom:6px;color:var(--label-2)}
+.buddy-line svg{flex:none;margin-top:2px;font-size:var(--fs-caption);color:var(--acc)}
+.buddy-line b{color:var(--label);font-weight:600}
+.gymbro-code{font-size:28px;font-weight:700;letter-spacing:.18em;text-align:center;padding:14px 0 6px}
+.gymbro-add{display:flex;gap:8px;align-items:center;padding:10px 16px}
+.gymbro-add .field{flex:1;min-width:0}
+.gymbro-add .btn{flex:none}

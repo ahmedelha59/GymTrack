@@ -1,0 +1,214 @@
+// Gymbros and sessions together (GymTrack). Two friends link their accounts; while one of them
+// trains, the other sees their sets live on the same exercises. Stored in Supabase
+// (supabase/migrations/0004_gymbros.sql), only ever touched by this function with the service key.
+//
+//   gymbro_invites  one-use codes a member hands a friend: signing up with one makes the account
+//                   and links the two as gymbros.
+//   gymbros         one row per pair, the smaller uid first; pending until the other accepts.
+//   live_sessions   the session in progress of each member, as a small summary, replaced on every
+//                   set and removed when the session ends.
+// Names are what the app shows (the sign-up name); an e-mail address is never sent to a friend.
+
+const enc = encodeURIComponent
+const INVITE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+const INVITE_LEN = 8
+const MAX_OPEN_INVITES = 5
+const MAX_GYMBROS = 20
+const LIVE_MAX_BYTES = 24 * 1024
+// A session not updated for this long is over, whatever its row says (a phone that died mid-set).
+export const LIVE_STALE_MS = 3 * 60 * 60 * 1000
+
+export const pairOf = (x, y) => (x < y ? [x, y] : [y, x])
+export const nameOf = u => String(u?.user_metadata?.name || '').trim() || 'GymTrack'
+
+export function newInviteCode(rand = n => crypto.getRandomValues(new Uint8Array(n))) {
+  return [...rand(INVITE_LEN)].map(b => INVITE_ALPHABET[b % INVITE_ALPHABET.length]).join('')
+}
+export const cleanInviteCode = v => (typeof v === 'string' ? v.trim().toUpperCase().replace(/[^A-Z0-9]/g, '') : '')
+
+const num = (v, max) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= max ? Math.round(v * 100) / 100 : null)
+const str = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '')
+
+// What a member's live session may hold: the session's name and when it started, then each
+// exercise's id and its done work sets (weight, reps, seconds). Anything else is dropped.
+export function cleanLive(data) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return null
+  const ex = (Array.isArray(data.ex) ? data.ex : []).slice(0, 40).map(e => {
+    if (!e || typeof e !== 'object' || typeof e.id !== 'string' || !e.id) return null
+    const sets = (Array.isArray(e.sets) ? e.sets : []).slice(0, 30).map(s => {
+      if (!s || typeof s !== 'object') return null
+      const row = { w: num(s.w, 2000), r: num(s.r, 1000), sec: num(s.sec, 36000) }
+      return row.w == null && row.r == null && row.sec == null ? null : row
+    }).filter(Boolean)
+    return { id: str(e.id, 60), sets }
+  }).filter(Boolean)
+  const out = { name: str(data.name, 80), start: num(data.start, 1e14), unit: data.unit === 'lb' ? 'lb' : 'kg', cur: str(data.cur, 60), ex }
+  return JSON.stringify(out).length > LIVE_MAX_BYTES ? null : out
+}
+
+/**
+ * @param {object} o
+ * @param {Function} o.sbJson  Supabase call with the service key: (path, init) => {ok,status,body}
+ * @param {Function} [o.now]
+ */
+export function makeDuo({ sbJson, now = () => Date.now() }) {
+  async function users() {
+    const r = await sbJson('/auth/v1/admin/users?per_page=1000')
+    return r.ok ? (r.body?.users || []) : []
+  }
+  // A friend by e-mail (exact) or by sign-up name (any case). Only the first match counts.
+  async function findUser(who) {
+    const q = String(who || '').trim().toLowerCase()
+    if (!q) return null
+    const all = await users()
+    return all.find(u => (q.includes('@') ? String(u.email || '').toLowerCase() === q : nameOf(u).toLowerCase() === q)) || null
+  }
+
+  async function linksOf(uid) {
+    const r = await sbJson(`/rest/v1/gymbros?or=(a.eq.${enc(uid)},b.eq.${enc(uid)})&select=a,b,status,requested_by,created_at`)
+    return r.ok && Array.isArray(r.body) ? r.body : []
+  }
+  const otherOf = (row, uid) => (row.a === uid ? row.b : row.a)
+
+  async function list(uid) {
+    const rows = await linksOf(uid)
+    if (!rows.length) return []
+    const all = await users()
+    const byId = new Map(all.map(u => [u.id, u]))
+    return rows.map(row => {
+      const id = otherOf(row, uid)
+      const status = row.status === 'ok' ? 'ok' : row.requested_by === uid ? 'outgoing' : 'incoming'
+      return { id, name: nameOf(byId.get(id)), status }
+    }).filter(f => byId.has(f.id)).sort((x, y) => x.name.localeCompare(y.name))
+  }
+
+  // Link two accounts. `ok` links them at once (an invite both sides agreed to); otherwise a
+  // request the other accepts, or an acceptance when they had already asked.
+  async function link(uid, other, { ok = false } = {}) {
+    const [a, b] = pairOf(uid, other)
+    const cur = await sbJson(`/rest/v1/gymbros?a=eq.${enc(a)}&b=eq.${enc(b)}&select=status,requested_by`)
+    const row = cur.ok && Array.isArray(cur.body) ? cur.body[0] : null
+    if (row?.status === 'ok') return 'ok'
+    if (row && (ok || row.requested_by !== uid)) {
+      await sbJson(`/rest/v1/gymbros?a=eq.${enc(a)}&b=eq.${enc(b)}`, { method: 'PATCH', body: JSON.stringify({ status: 'ok' }) })
+      return 'ok'
+    }
+    if (row) return 'outgoing'
+    const status = ok ? 'ok' : 'pending'
+    const r = await sbJson('/rest/v1/gymbros', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates' }, body: JSON.stringify({ a, b, status, requested_by: uid }) })
+    if (!r.ok) throw new Error('gymbro link failed: ' + r.status)
+    return ok ? 'ok' : 'outgoing'
+  }
+
+  async function friendIds(uid) {
+    return (await linksOf(uid)).filter(r => r.status === 'ok').map(r => otherOf(r, uid))
+  }
+
+  // A one-use invite still waiting, or null. Used only by sign-up.
+  async function openInvite(code) {
+    const c = cleanInviteCode(code)
+    if (c.length !== INVITE_LEN) return null
+    const r = await sbJson(`/rest/v1/gymbro_invites?code=eq.${enc(c)}&used_by=is.null&select=code,from_uid`)
+    return r.ok && Array.isArray(r.body) && r.body[0] ? r.body[0] : null
+  }
+  // After the account exists: the invite is spent and the two are gymbros.
+  async function useInvite(invite, newUid) {
+    const r = await sbJson(`/rest/v1/gymbro_invites?code=eq.${enc(invite.code)}&used_by=is.null`, {
+      method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ used_by: newUid, used_at: new Date(now()).toISOString() })
+    })
+    if (!r.ok || !Array.isArray(r.body) || !r.body.length) return false
+    if (invite.from_uid && invite.from_uid !== newUid) await link(invite.from_uid, newUid, { ok: true })
+    return true
+  }
+
+  const routes = {
+    'GET /api/gymbros': async (req, s, { json }) => {
+      if (!s.user) return json(401, { error: 'not signed in' })
+      return json(200, { gymbros: await list(s.user.id) })
+    },
+
+    'POST /api/gymbros/add': async (req, s, { json, readBody }) => {
+      if (!s.user) return json(401, { error: 'not signed in' })
+      const body = await readBody(req)
+      const who = typeof body.who === 'string' ? body.who.trim().slice(0, 120) : ''
+      if (!who) return json(400, { error: 'name or e-mail required', code: 'missing' })
+      const other = await findUser(who)
+      if (!other) return json(404, { error: 'nobody by that name or e-mail', code: 'not-found' })
+      if (other.id === s.user.id) return json(400, { error: 'that is you', code: 'self' })
+      if ((await linksOf(s.user.id)).length >= MAX_GYMBROS) return json(400, { error: 'too many gymbros', code: 'full' })
+      const status = await link(s.user.id, other.id)
+      return json(200, { gymbro: { id: other.id, name: nameOf(other), status } })
+    },
+
+    'POST /api/gymbros/accept': async (req, s, { json, readBody }) => {
+      if (!s.user) return json(401, { error: 'not signed in' })
+      const body = await readBody(req)
+      const id = typeof body.id === 'string' ? body.id : ''
+      const row = (await linksOf(s.user.id)).find(r => otherOf(r, s.user.id) === id)
+      if (!row || row.requested_by === s.user.id) return json(404, { error: 'no request from them', code: 'not-found' })
+      await link(s.user.id, id)
+      return json(200, { ok: true })
+    },
+
+    'POST /api/gymbros/remove': async (req, s, { json, readBody }) => {
+      if (!s.user) return json(401, { error: 'not signed in' })
+      const body = await readBody(req)
+      const id = typeof body.id === 'string' ? body.id : ''
+      if (!id) return json(400, { error: 'id required' })
+      const [a, b] = pairOf(s.user.id, id)
+      await sbJson(`/rest/v1/gymbros?a=eq.${enc(a)}&b=eq.${enc(b)}`, { method: 'DELETE' })
+      return json(200, { ok: true })
+    },
+
+    'POST /api/gymbros/invite': async (req, s, { json }) => {
+      if (!s.user) return json(401, { error: 'not signed in' })
+      const open = await sbJson(`/rest/v1/gymbro_invites?from_uid=eq.${enc(s.user.id)}&used_by=is.null&select=code,created_at`)
+      const mine = open.ok && Array.isArray(open.body) ? open.body : []
+      // Asking again hands back the newest open code rather than piling up new ones.
+      if (mine.length >= MAX_OPEN_INVITES) {
+        const last = [...mine].sort((x, y) => String(y.created_at).localeCompare(String(x.created_at)))[0]
+        return json(200, { code: last.code })
+      }
+      for (let i = 0; i < 3; i++) {
+        const code = newInviteCode()
+        const r = await sbJson('/rest/v1/gymbro_invites', { method: 'POST', body: JSON.stringify({ code, from_uid: s.user.id, created_at: new Date(now()).toISOString() }) })
+        if (r.ok) return json(200, { code })
+        if (r.status !== 409) break
+      }
+      return json(502, { error: 'could not make an invite' })
+    },
+
+    'PUT /api/live': async (req, s, { json, readBody }) => {
+      if (!s.user) return json(401, { error: 'not signed in' })
+      const data = cleanLive((await readBody(req)).data)
+      if (!data) return json(400, { error: 'invalid session' })
+      const r = await sbJson('/rest/v1/live_sessions', {
+        method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' },
+        body: JSON.stringify({ uid: s.user.id, data, updated_at: new Date(now()).toISOString() })
+      })
+      if (!r.ok) throw new Error('live write failed: ' + r.status)
+      return json(200, { ok: true })
+    },
+
+    'DELETE /api/live': async (req, s, { json }) => {
+      if (!s.user) return json(401, { error: 'not signed in' })
+      await sbJson(`/rest/v1/live_sessions?uid=eq.${enc(s.user.id)}`, { method: 'DELETE' })
+      return json(200, { ok: true })
+    },
+
+    // The sessions in progress of my gymbros, nobody else's.
+    'GET /api/live/gymbros': async (req, s, { json }) => {
+      if (!s.user) return json(401, { error: 'not signed in' })
+      const ids = await friendIds(s.user.id)
+      if (!ids.length) return json(200, { live: [] })
+      const since = new Date(now() - LIVE_STALE_MS).toISOString()
+      const r = await sbJson(`/rest/v1/live_sessions?uid=in.(${ids.map(enc).join(',')})&updated_at=gte.${enc(since)}&select=uid,data,updated_at`)
+      const rows = r.ok && Array.isArray(r.body) ? r.body : []
+      if (!rows.length) return json(200, { live: [] })
+      const byId = new Map((await users()).map(u => [u.id, u]))
+      return json(200, { live: rows.map(row => ({ id: row.uid, name: nameOf(byId.get(row.uid)), at: Date.parse(row.updated_at) || 0, data: row.data })) })
+    }
+  }
+
+  return { routes, openInvite, useInvite }
+}

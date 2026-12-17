@@ -50,9 +50,21 @@ function fakeSupabase() {
         rows.set(uid, { ...r, ...body }); return res(200, [rows.get(uid)])
       }
     }
+    // gymbro tables (duo-core.mjs): rows filtered by eq / is.null / or(a.eq,b.eq), as PostgREST does.
+    const t = p.replace('/rest/v1/', '')
+    if (t === 'gymbro_invites' || t === 'gymbros') {
+      const list = (gb[t] ||= [])
+      const ok = r => [...u.searchParams].every(([k, v]) => k === 'select' ||
+        (k === 'or' ? v.slice(1, -1).split(',').some(x => { const [c, , val] = x.split('.'); return r[c] === val })
+          : v === 'is.null' ? r[k] == null : String(r[k]) === v.replace(/^eq\./, '')))
+      if (!init.method || init.method === 'GET') return res(200, list.filter(ok))
+      if (init.method === 'POST') { list.push(body); return res(201, []) }
+      if (init.method === 'PATCH') { const hit = list.filter(ok); hit.forEach(r => Object.assign(r, body)); return res(200, hit) }
+    }
     return res(404, {})
   }
-  return { fetch, rows, tokens }
+  const gb = {}
+  return { fetch, rows, tokens, gb }
 }
 
 const call = async (h, method, path, body, cookie) => {
@@ -118,4 +130,17 @@ test('signs in by name or e-mail, refuses a wrong password, refreshes an expired
 test('routes openGym has and GymTrack does not answer 404, not a crash', async () => {
   const h = makeHandler(ENV, fakeSupabase().fetch)
   assert.equal((await call(h, 'GET', '/api/coach/status')).status, 404)
+})
+
+test('a gymbro invite opens sign-up once and links the two accounts', async () => {
+  const sb = fakeSupabase()
+  const h = makeHandler(ENV, sb.fetch)
+  const ahmed = await call(h, 'POST', '/api/register/password', { name: 'Ahmed', password: 'longenough', email: 'a@x.ch', code: 'GYM' })
+  const { code } = (await call(h, 'POST', '/api/gymbros/invite', null, ahmed.cookie)).body
+  assert.match(code, /^[A-Z0-9]{8}$/)
+  const karim = await call(h, 'POST', '/api/register/password', { name: 'Karim', password: 'longenough', email: 'k@x.ch', code: code.toLowerCase() })
+  assert.equal(karim.status, 200)
+  assert.deepEqual((await call(h, 'GET', '/api/gymbros', null, ahmed.cookie)).body.gymbros, [{ id: karim.body.user.id, name: 'Karim', status: 'ok' }])
+  // Spent: a second friend cannot use the same code.
+  assert.equal((await call(h, 'POST', '/api/register/password', { name: 'Yanis', password: 'longenough', email: 'y@x.ch', code })).status, 403)
 })

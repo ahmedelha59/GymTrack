@@ -127,6 +127,7 @@ import NetworkLogPage, { NetworkLogRow } from './NetworkLog.jsx'
 import ReminderSounds from '../components/ReminderSounds.jsx'
 import DisplayRows from '../components/DisplayRows.jsx'
 import { spotifyOf, openSpotify } from '../lib/spotify.ts'
+import GymbrosPage from '../components/GymbrosPage.jsx'
 import { SPOTIFY_CLIENT_ID, spotifyTokens, spotifyLoginUrl, disconnectSpotify, deviceClient, loadProfileName } from '../lib/spotify-connect.ts'
 
 // GymTrack's own version number, shown in Settings (the build keeps openGym's for its update checks).
@@ -511,6 +512,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
   const preview = {
     workout: () => (S.restSec > 0 ? t('{0} rest', fmtRest(S.restSec)) : t('No rest timer')) + ' · ' + layoutLabel,
     music: () => (spotifyOf(S) ? 'Spotify' : t('Off')),
+    gymbros: () => (S.gymbroLive === false ? t('Not shared') : t('Live')),
     alerts: () => [S.sound ? t('Sound') : null, canVibrate && S.vibrate !== false ? t('Vibrate') : null, S.timerFlash ? t('Flash') : null].filter(Boolean).join(' · ') || t('Silent'),
     reminders: () => (S.reminder?.on ? (S.reminder.time || DEF.reminder?.time || '') : t('Off')),
     plan: () => (mode === 'rotation' ? t('Rotation') : t('Fixed Week')) + ' · ' + shortWeekday(weekStartOf(S)),
@@ -598,6 +600,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
 
   const pages = {
     modules: () => <ModulesPage />,
+    gymbros: () => <GymbrosPage />,
     // GymTrack: the Spotify playlist (lib/spotify.ts): the link, opened now (the warm-up) or when
     // a workout starts, and from the workout's ⋯ menu. The link pasted from Spotify, nothing else.
     music: () => <><SpotifyAccount />

@@ -9,6 +9,7 @@
 import { stampPut } from '../api/sync-stamps.js'
 import { makePush } from './push-core.mjs'
 import { makeCoachProxy } from './coach-proxy.mjs'
+import { makeDuo } from './duo-core.mjs'
 
 const COOKIE = 'gt_session'
 const WID_KEEP = 50
@@ -137,6 +138,7 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send } = {}) {
   }
 
   const WRONG = { error: 'wrong name or password', code: 'wrong' }
+  const duo = makeDuo({ sbJson })
 
   const routes = {
     'GET /api/health': async () => json(200, { ok: true }),
@@ -169,7 +171,9 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send } = {}) {
       const name = typeof body.name === 'string' ? body.name.trim().slice(0, 40) : ''
       if (!name) return json(400, { error: 'name required', code: 'missing' })
       const code = typeof body.code === 'string' ? body.code.trim().toUpperCase() : ''
-      if (!signupCode || code !== signupCode) return json(403, { error: 'a valid invite code is required', code: 'invite' })
+      // The shared code from the environment, or a one-use invite a gymbro made (duo-core.mjs).
+      const invite = signupCode && code === signupCode ? null : await duo.openInvite(code)
+      if (!(signupCode && code === signupCode) && !invite) return json(403, { error: 'a valid invite code is required', code: 'invite' })
       const email = (typeof body.email === 'string' && body.email.trim() ? body.email.trim() : name.includes('@') ? name : '').toLowerCase()
       if (!email) return json(400, { error: 'an e-mail address is required to create an account', code: 'email-invalid' })
       const pw = typeof body.password === 'string' ? body.password : ''
@@ -179,6 +183,7 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send } = {}) {
         const taken = made.status === 422 || /already/i.test(made.body?.msg || made.body?.message || '')
         return taken ? json(409, { error: 'this e-mail address is already in use', code: 'email-taken' }) : json(502, { error: 'could not create the account' })
       }
+      if (invite && made.body?.id) await duo.useInvite(invite, made.body.id).catch(e => console.error('invite', e))
       const r = await signIn(email, pw)
       if (!r.ok || !r.body?.user) return json(502, { error: 'account created, but signing in failed' })
       return json(200, { user: publicUser(r.body.user) }, setCookie(req, r.body))
@@ -242,6 +247,8 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send } = {}) {
       return res
     }
   }
+  // GymTrack: gymbros and sessions together (duo-core.mjs).
+  for (const [k, fn] of Object.entries(duo.routes)) routes[k] = (req, s) => fn(req, s, { json: (st, b) => json(st, b, s.cookie), readBody })
   // GymTrack: the Coach's relay to Claude (coach-proxy.mjs). Its answers stream, so they go
   // back as they are, not through json().
   const coach = makeCoachProxy({ env, fetchImpl })
