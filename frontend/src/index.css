@@ -5012,3 +5012,8 @@ button.wl-summary{width:100%;padding:0 0 10px;text-align:start;border-radius:var
 .gymbro-add{display:flex;gap:8px;align-items:center;padding:10px 16px}
 .gymbro-add .field{flex:1;min-width:0}
 .gymbro-add .btn{flex:none}
+
+/* GymTrack: Netlify's "Powered by Netlify" badge. Netlify lets a site on a paid plan hide it, and
+   not one on the free plan; its script says which (data-account-tier on the tag it injects), so
+   the badge comes back by itself if the account goes back to the free plan. */
+html:not(:has(script[data-account-tier="free"])) #nl-badge-frame{display:none!important}

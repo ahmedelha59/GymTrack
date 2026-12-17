@@ -9,7 +9,7 @@
 import { stampPut } from '../api/sync-stamps.js'
 import { makePush } from './push-core.mjs'
 import { makeCoachProxy } from './coach-proxy.mjs'
-import { makeDuo } from './duo-core.mjs'
+import { makeDuo, cleanInviteCode } from './duo-core.mjs'
 
 const COOKIE = 'gt_session'
 const WID_KEEP = 50
@@ -34,7 +34,9 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send } = {}) {
   const base = String(env.SUPABASE_URL || '').replace(/\/+$/, '')
   const pub = env.SUPABASE_PUBLISHABLE_KEY || ''
   const secret = env.SUPABASE_SECRET_KEY || ''
-  const signupCode = String(env.SIGNUP_CODE || '').trim().toUpperCase()
+  // The shared sign-up code. Read loosely: a value pasted in Netlify with quotes, spaces or its own
+  // `SIGNUP_CODE=` in front still means the code, and the code typed is read the same way.
+  const signupCode = cleanInviteCode(String(env.SIGNUP_CODE || '').replace(/^\s*["']?\s*SIGNUP_CODE\s*=/i, ''))
 
   const sb = (path, init = {}, key = secret) => fetchImpl(base + path, {
     ...init, headers: { apikey: key, 'Content-Type': 'application/json', ...(init.headers || {}) }
@@ -170,7 +172,7 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send } = {}) {
       const body = await readBody(req)
       const name = typeof body.name === 'string' ? body.name.trim().slice(0, 40) : ''
       if (!name) return json(400, { error: 'name required', code: 'missing' })
-      const code = typeof body.code === 'string' ? body.code.trim().toUpperCase() : ''
+      const code = cleanInviteCode(body.code)
       // The shared code from the environment, or a one-use invite a gymbro made (duo-core.mjs).
       const invite = signupCode && code === signupCode ? null : await duo.openInvite(code)
       if (!(signupCode && code === signupCode) && !invite) return json(403, { error: 'a valid invite code is required', code: 'invite' })

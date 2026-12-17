@@ -144,3 +144,14 @@ test('a gymbro invite opens sign-up once and links the two accounts', async () =
   // Spent: a second friend cannot use the same code.
   assert.equal((await call(h, 'POST', '/api/register/password', { name: 'Yanis', password: 'longenough', email: 'y@x.ch', code })).status, 403)
 })
+
+test('the shared code is read loosely: quotes, spaces or a pasted SIGNUP_CODE= in the value', async () => {
+  for (const value of ['TEST2CDE', ' "TEST2CDE" ', 'SIGNUP_CODE=TEST2CDE', "'test2cde'\n"]) {
+    const sb = fakeSupabase()
+    const h = makeHandler({ ...ENV, SIGNUP_CODE: value }, sb.fetch)
+    const r = await call(h, 'POST', '/api/register/password', { name: 'Ahmed', password: 'longenough', email: 'a@x.ch', code: ' test-2cde ' })
+    assert.equal(r.status, 200, value)
+  }
+  const h = makeHandler({ ...ENV, SIGNUP_CODE: '' }, fakeSupabase().fetch)
+  assert.equal((await call(h, 'POST', '/api/register/password', { name: 'A', password: 'longenough', email: 'a@x.ch', code: '' })).status, 403)
+})
