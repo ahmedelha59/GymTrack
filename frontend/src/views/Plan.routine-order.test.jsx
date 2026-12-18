@@ -153,14 +153,13 @@ describe('routine order', () => {
     expect(host.querySelector('.plan-minus')).toBeTruthy()
   })
 
-  it('New routine sits at the top and opens the editor on the new routine', () => {
+  // GymTrack (docs/dev/PROGRAMMES_GYMTRACK.md): new routines are made inside a programme, so the
+  // tab's button is New programme, above the routines that are in none.
+  it('New programme sits at the top, above the routines in no programme', () => {
     mount()
-    const add = button('New routine')
+    const add = button('New programme')
     expect(add.compareDocumentPosition(rows()[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    click(add)
-    const created = useStore.getState().S.routines.at(-1)
-    expect(created.name).toBe('New routine')
-    expect(nav).toHaveBeenCalledWith('/plan/r/' + created.id)
+    expect([...host.querySelectorAll('button')].some(b => b.textContent === 'New routine')).toBe(false)
   })
 })
 

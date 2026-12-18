@@ -96,6 +96,7 @@ const CoachChat = lazyView(() => import('./views/CoachChat.jsx'))
 const Chat = lazyView(() => import('./views/Chat.jsx'))
 const ChatThread = lazyView(() => import('./views/ChatThread.jsx'))
 const DuoHistory = lazyView(() => import('./views/DuoHistory.jsx'))
+const GtProgram = lazyView(() => import('./views/GtProgram.jsx'))
 const Connect = lazyView(() => import('./views/Connect.jsx'))
 const Measurements = lazyView(() => import('./views/Measurements.jsx'))
 const CoachIntake = lazyView(() => import('./views/CoachIntake.jsx'))
@@ -439,6 +440,7 @@ function Shell() {
       <Route path="/plan/import/:name" element={<PlanImportRoute />} />
       <Route path="/plan/programmes" element={<Programmes />} />
       <Route path="/plan/prog/:id" element={<ProgrammeEdit />} />
+      <Route path="/plan/p/:id" element={<GtProgram />} />
       <Route path="/workout" element={<Workout />} />
       <Route path="/stats" element={<Stats />} />
       <Route path="/history" element={<History />} />

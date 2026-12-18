@@ -37,6 +37,7 @@ import { groupRoutines, folderOpen, setFolderOpen } from '../lib/routine-folders
 import { isFavRoutine } from '../lib/routine-favs.js'
 import { routineFromWorkoutSheet } from '../components/RoutineFromWorkout.jsx'
 import { routineSources } from '../lib/session-routines.js'
+import ProgramList from '../components/ProgramList.jsx'
 
 // Plan has two views (v1.3.11): Schedule (how you train, and when) and Routines (what you
 // train). The last one you looked at comes back: a per-device convenience, never synced, so it
@@ -189,7 +190,7 @@ export default function Plan() {
   return <div className="narrow plan">
     <div className="hdr">
       <SeasonDeco spot="header-bats" />
-      <div><h1>{t('Plan')}</h1><div className="sub">{mode === 'rotation' ? t('Your routines in a loop') : t('Your weekly routine')}</div></div>
+      <div><h1>{t('Programme')}</h1><div className="sub">{mode === 'rotation' ? t('Your routines in a loop') : t('Your weekly routine')}</div></div>
       <div className="hdr-actions">
         {showCoach && <Button size="sm" variant="tinted" icon="sparkles" onClick={() => nav('/coach')}>{t('Coach')}</Button>}
         <button className="iconbtn" data-tour="plan-menu" onClick={openMenu} aria-label={t('Plan options')} title={t('Plan options')}><Icon name="share" /></button>
@@ -197,12 +198,16 @@ export default function Plan() {
     </div>
     <input ref={fileRef} type="file" accept="application/json,.json" onChange={pickFile} hidden />
     <Segmented className="plan-views" tour="plan-views" value={view} onChange={setView}
-      options={[{ value: 'schedule', label: t('Schedule') }, { value: 'routines', label: t('Routines') }]} />
+      options={[{ value: 'schedule', label: t('Schedule') }, { value: 'routines', label: t('Programmes') }]} />
     {progChip && <button type="button" className="prog-strip" onClick={() => nav('/plan/programmes')}>
       <Icon name="calendar" /><span className="grow">{S.programmes?.[S.programme?.id]?.name || t('Programme')}</span><span className="tag acc">{progChip}</span>
     </button>}
     {view === 'routines'
-      ? <Routines S={S} update={update} nav={nav} />
+      // GymTrack: the programmes first (lib/gt-programs.js), then the routines in none of them,
+      // as they always were (the Olympia ones).
+      ? <><ProgramList S={S} />
+        {S.routines.some(r => !r.prog) && <><h4 className="sec plan-loose-h">{t('Other routines')}</h4>
+          <Routines S={S} update={update} nav={nav} loose /></>}</>
       : <Schedule S={S} update={update} nav={nav} mode={mode} />}
   </div>
 }
@@ -475,14 +480,15 @@ function EditRoutines({ list, update, sub, remove, folder }) {
     </div>)}</div>
 }
 
-function Routines({ S, update, nav }) {
+function Routines({ S, update, nav, loose }) {
   const [edit, setEdit] = useState(false)
   const [flash, setFlash] = useState(null)
   // Which folders are open on this device (lib/routine-folders.js), keyed by lower-case name.
   const [openFolders, setOpenFolders] = useState({})
   const toggleFolder = (f, open) => { setFolderOpen(f, open); setOpenFolders(o => ({ ...o, [f.toLowerCase()]: open })) }
   const swipe = workoutControls(S).swipeSets
-  const routines = S.routines
+  // GymTrack: a programme's routines are on its own page (views/GtProgram.jsx).
+  const routines = loose ? S.routines.filter(r => !r.prog) : S.routines
   // The order of this list is the order of `S.routines`, and every other screen reads the same
   // array (the Start screen, the day sheets, the routine pickers), so moving a routine here moves
   // it everywhere (#142). A hold moves one, in Edit too (EditRoutines, HeldRoutines).
@@ -519,7 +525,7 @@ function Routines({ S, update, nav }) {
       {routines.length > 0
         ? <button className="plan-textbtn" aria-pressed={edit} onClick={() => setEdit(e => !e)}>{edit ? t('Done') : t('Edit')}</button>
         : <span />}
-      <Button size="sm" variant="tinted" icon="plus" data-tour="plan-new" onClick={addRoutine}>{t('New routine')}</Button>
+      {!loose && <Button size="sm" variant="tinted" icon="plus" data-tour="plan-new" onClick={addRoutine}>{t('New routine')}</Button>}
     </div>
     {routines.length ? <>
       {edit

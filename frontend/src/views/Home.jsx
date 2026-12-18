@@ -48,6 +48,7 @@ import { WeekCard } from '../components/WeekCard.jsx'
 import GymTrackNews, { ShortcutsRow } from '../components/GymTrackNews.jsx'
 import InstallOffer from '../components/InstallOffer.jsx'
 import PlannedTogether from '../components/PlannedTogether.jsx'
+import ProgramEnded from '../components/ProgramEnded.jsx'
 import { isOn } from '../lib/modules.js'
 import { Arranged, CustomizeLink } from '../components/PageLayout.jsx'
 
@@ -177,6 +178,7 @@ export default function Home() {
     <ShortcutsRow />
     <TrainerNotice />
     <DuoInviteCard />
+    <ProgramEnded />
     <PlannedTogether />
     <GymTrackNews />
     <InstallOffer />
@@ -187,10 +189,12 @@ export default function Home() {
       {/* A coach week runs by order, not by weekday, so its progress row stands in for the
           seven dots (components/QueueRow.jsx). The today row below stays as it is: the queue's
           next session reaches it through effectiveRoutineIds like any planned routine. */}
-      {rotating ? (queue ? <QueueRow S={S} today={todayISO()} onStart={onQueueStart} managed={managedQueue} /> : <div className="empty">
+      {/* GymTrack: a loop (a followed programme) shows its row AND the week, not one or the other. */}
+      {rotating && (queue ? <QueueRow S={S} today={todayISO()} onStart={onQueueStart} managed={managedQueue} /> : <div className="empty">
         {t('No rotation yet. Add routines to it in Plan.')}
         <div style={{ marginTop: 10 }}><Button size="sm" variant="tinted" onClick={() => nav('/plan')}>{t('Set up in Plan')}</Button></div>
-      </div>) : <>
+      </div>)}
+      {<>
         <div className="row between" style={{ marginBottom: 8 }}>
           <button className="iconbtn" style={{ width: 30, height: 30, fontSize: 'var(--fs-subhead)' }} onClick={() => setWeekOffset(w => w - 1)} aria-label={t('Previous week')}><Icon name="chevronLeft" /></button>
           <div className="small muted" style={{ fontWeight: 500 }}>{wkLabel}</div>

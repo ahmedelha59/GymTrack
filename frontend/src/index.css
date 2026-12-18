@@ -5112,3 +5112,24 @@ html:not(:has(script[data-account-tier="free"])) #nl-badge-frame{display:none!im
 @keyframes duo-dot{0%,80%,100%{opacity:.25;transform:scale(.8)}40%{opacity:1;transform:scale(1)}}
 @media (prefers-reduced-motion:reduce){.duo-dot{animation:none;opacity:.7}}
 .duo-actions{display:flex;flex-direction:column;gap:8px}
+
+/* GymTrack: programmes made of routines (components/ProgramList.jsx, views/GtProgram.jsx) */
+.prog-on{margin-left:8px;vertical-align:middle;font-size:11px}
+.newprog h3{margin-bottom:10px}
+.newprog-types{margin-bottom:12px}
+.newprog-field{display:flex;flex-direction:column;gap:4px;margin:10px 0}
+.newprog-field .input{width:100%}
+.newprog-empty{padding:14px 16px}
+.newprog-empty .tt{font-weight:600;margin-bottom:4px}
+.plan-loose-h{margin-top:22px}
+.gtprog-head{display:flex;flex-direction:column;gap:6px;padding:14px 16px;margin-bottom:6px}
+.gtprog-head .btn{width:100%}
+.gtprog-head .row .btn{width:auto}
+.gtprog-rest .tt{color:var(--label-2)}
+.gtprog-add{gap:8px;margin-top:10px;flex-wrap:wrap}
+.gtprog-del{display:block;margin:26px auto 8px;background:none;border:0;color:var(--red);font:inherit;font-size:15px;padding:10px}
+.prog-ended{padding:14px 16px;margin-bottom:12px}
+.prog-ended .tt{font-weight:600;margin-bottom:4px}
+.prog-ended-btns{gap:8px;flex-wrap:wrap;margin-top:8px}
+.gtprog-title{text-align:left;min-width:0}
+.gtprog-open{display:flex;align-items:center;gap:12px;flex:1;min-width:0;cursor:pointer}

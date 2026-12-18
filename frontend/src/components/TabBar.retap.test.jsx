@@ -44,8 +44,8 @@ afterEach(() => {
 })
 
 describe('tapping the tab you are on', () => {
-  it.each(['Home', 'Plan', 'Stats', 'Exercises'])('%s scrolls its page to the top, smoothly', async label => {
-    const path = { Home: '/home', Plan: '/plan', Stats: '/stats', Exercises: '/library' }[label]
+  it.each(['Home', 'Programme', 'Stats', 'Exercises'])('%s scrolls its page to the top, smoothly', async label => {
+    const path = { Home: '/home', Programme: '/plan', Stats: '/stats', Exercises: '/library' }[label]
     await act(async () => router.navigate(path))
     const key = router.state.location.key
     at(3000)
@@ -69,7 +69,7 @@ describe('tapping the tab you are on', () => {
 
   it('at the top of another tab does nothing', async () => {
     await act(async () => router.navigate('/plan'))
-    await tap('Plan')
+    await tap('Programme')
     expect(window.scrollTo).not.toHaveBeenCalled()
     expect(document.activeElement).not.toBe(page.querySelector('.search input'))
   })
