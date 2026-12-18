@@ -75,6 +75,20 @@ export async function answer(id, action, p) {
   return r
 }
 export const cancelProposal = async id => keep((await post('/api/chat/cancel', { id }))?.message)
+/** The shared draft: save the exercises over version `rev`. A change made meanwhile by the other
+ *  one comes back as a 409 with the current message, kept here, so the editor shows it. */
+export async function savePlan(id, plan, rev) {
+  try { return keep((await post('/api/chat/plan', { id, plan, rev }))?.message) }
+  catch (e) { if (e?.status === 409 && e.data?.message) keep(e.data.message); throw e }
+}
+/** My result of a session together (lib/battle.js resultOf). */
+export async function sendResult(id, result) {
+  const m = keep((await post('/api/chat/result', { id, result }))?.message)
+  loadSessions().catch(() => {})
+  return m
+}
+/** A message this device holds, by id. */
+export const msgById = id => { for (const l of Object.values(useChat.getState().msgs)) { const m = (l || []).find(x => x.id === id); if (m) return m } return null }
 
 /** The instant a local day and time stand for, as ISO (the reminder is sent an hour before it). */
 export function proposalInstant(date, time) {

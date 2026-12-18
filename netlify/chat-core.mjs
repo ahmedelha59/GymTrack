@@ -29,13 +29,27 @@ export function cleanPerf(p) {
   return out.title ? out : null
 }
 
+// Battle mode: who wins, chosen when the session is suggested (docs/dev/GYMBROS_SOCIAL.md).
+export const BATTLE_RULES = ['max', 'volume', 'both']
+export const cleanBattle = b => (b && BATTLE_RULES.includes(b.rule) ? { rule: b.rule } : null)
+
+const n = (v, max) => { const x = Number(v); return Number.isFinite(x) && x >= 0 ? Math.min(Math.round(x * 100) / 100, max) : 0 }
+// One person's result of a session together: per exercise the best set, the volume, the sets.
+export function cleanResult(r) {
+  if (!r || typeof r !== 'object') return null
+  const ex = (Array.isArray(r.ex) ? r.ex : []).slice(0, 30).map(e => (e && typeof e.id === 'string' && e.id
+    ? { id: str(e.id, 60), w: n(e.w, 2000), r: n(e.r, 1000), vol: n(e.vol, 1e7), sets: n(e.sets, 100) } : null)).filter(Boolean)
+  return { ex, vol: n(r.vol, 1e8), sets: n(r.sets, 1000), unit: r.unit === 'lb' ? 'lb' : 'kg' }
+}
+
 // A proposal as sent: a day, a time, an ISO instant (the sender's clock and zone), a session.
 export function cleanProposal(body) {
   const d = body?.data || {}
   const at = Date.parse(body?.at)
   if (!isDay(d.date) || !isTime(d.time) || !Number.isFinite(at)) return null
   const plan = cleanPlan(d.plan)
-  return { at: new Date(at).toISOString(), data: { date: d.date, time: d.time, title: str(d.title, 80) || '', plan, status: 'open', yes: [], no: [] } }
+  const battle = cleanBattle(d.battle)
+  return { at: new Date(at).toISOString(), data: { date: d.date, time: d.time, title: str(d.title, 80) || '', plan, status: 'open', yes: [], no: [], rev: 0, ...(battle ? { battle } : {}) } }
 }
 
 // The words a push shows for one message, in the reader's language (French or English).
@@ -46,6 +60,13 @@ export function chatPush(lang, { from, group, kind, body, data }) {
   if (kind === 'proposal') text = (fr ? 'Propose une séance' : 'Suggests a workout') + ` : ${data?.title || ''} · ${data?.date || ''} ${data?.time || ''}`.replace(/ : $/, '')
   if (kind === 'perf') text = (fr ? 'A partagé une perf' : 'Shared a lift') + (data?.title ? ` : ${data.title}` : '')
   return { title, body: String(text || '').slice(0, 180), tag: 'gymtrack-chat' }
+}
+
+export function battlePush(lang, title) {
+  const fr = String(lang || '').startsWith('fr')
+  return fr
+    ? { title: 'Résultat du battle', body: `${title || 'Séance'} : vous avez fini tous les deux. Qui a gagné ?`, tag: 'gymtrack-battle' }
+    : { title: 'Battle result', body: `${title || 'Workout'}: you both finished. Who won?`, tag: 'gymtrack-battle' }
 }
 
 export function remindPush(lang, { title, time, with: who }) {
@@ -245,6 +266,8 @@ export function makeChat({ sbJson, friendIds, users, now = () => Date.now(), not
       } else {
         const p = cleanProposal(body)
         if (!p) return json(400, { error: 'bad proposal', code: 'missing' })
+        // A battle is between two: in a group the session is simply together.
+        if (conv.kind !== 'dm') delete p.data.battle
         msg = { kind, body: str(body.body, 300), data: p.data, at: p.at }
       }
       return json(200, { message: await insertMsg(conv, members, s.user.id, msg) })
@@ -279,7 +302,7 @@ export function makeChat({ sbJson, friendIds, users, now = () => Date.now(), not
       else if (body.action === 'decline') { d.no.push(me); d.status = d.yes.length ? 'accepted' : d.no.length >= others ? 'declined' : 'open' }
       else if (body.action === 'counter') {
         // The new time comes with the instant (the day may stay), never the old time beside a new instant.
-        const p = cleanProposal({ at: body.at, data: { date: body.data?.date || m.data?.date, time: body.data?.time, plan: m.data?.plan, title: m.data?.title } })
+        const p = cleanProposal({ at: body.at, data: { date: body.data?.date || m.data?.date, time: body.data?.time, plan: m.data?.plan, title: m.data?.title, battle: m.data?.battle } })
         if (!p) return json(400, { error: 'bad proposal', code: 'missing' })
         const conv = await convOf(m.conv_id)
         const next = await insertMsg(conv, members, me, { kind: 'proposal', body: '', data: { ...p.data, prev: m.id }, at: p.at })
@@ -296,6 +319,44 @@ export function makeChat({ sbJson, friendIds, users, now = () => Date.now(), not
       const m = await msgOf((await readBody(req)).id)
       if (!m || m.kind !== 'proposal' || m.uid !== s.user.id) return json(404, { error: 'not found', code: 'not-found' })
       return json(200, { message: await patchMsg(m.id, { data: { ...m.data, status: 'cancelled' } }) })
+    },
+
+    // The shared draft: anyone in the conversation changes the exercises until the session is
+    // done. `rev` is the version the change was made on; an older one gets 409 and the current one.
+    'POST /api/chat/plan': async (req, s, { json, readBody }) => {
+      if (!s.user) return json(401, { error: 'not signed in' })
+      const body = await readBody(req)
+      const m = await msgOf(body.id)
+      const members = m && (await mustBeMember(m.conv_id, s.user.id))
+      if (!m || m.kind !== 'proposal' || !members) return json(404, { error: 'not found', code: 'not-found' })
+      const d = m.data || {}
+      if (!['open', 'accepted'].includes(d.status) || Object.keys(d.results || {}).length) return json(409, { error: 'closed', code: 'closed', message: outMsg(m) })
+      if (Number(body.rev) !== (d.rev || 0)) return json(409, { error: 'changed meanwhile', code: 'stale', message: outMsg(m) })
+      return json(200, { message: await patchMsg(m.id, { data: { ...d, plan: cleanPlan(body.plan), rev: (d.rev || 0) + 1, by: s.user.id } }) })
+    },
+
+    // My result of a session together, once I finish it: the battle is decided when both are in.
+    'POST /api/chat/result': async (req, s, { json, readBody }) => {
+      if (!s.user) return json(401, { error: 'not signed in' })
+      const body = await readBody(req)
+      const me = s.user.id
+      const m = await msgOf(body.id)
+      const members = m && (await mustBeMember(m.conv_id, me))
+      if (!m || m.kind !== 'proposal' || !members) return json(404, { error: 'not found', code: 'not-found' })
+      const d = m.data || {}
+      if (d.status !== 'accepted' || !(m.uid === me || (d.yes || []).includes(me))) return json(409, { error: 'not a session of yours', code: 'closed' })
+      const r = cleanResult(body.result)
+      if (!r) return json(400, { error: 'bad result', code: 'missing' })
+      const results = { ...(d.results || {}), [me]: { ...r, at: iso(now()) } }
+      const out = await patchMsg(m.id, { data: { ...d, results } })
+      // A battle: once everyone in it has finished, each one is told the result is there.
+      const people = [m.uid, ...(d.yes || [])]
+      if (d.battle && people.every(u => results[u])) {
+        for (const u of people) {
+          try { await notify(u, { ...battlePush(await langOf(u), d.title), url: `#/chat/${m.conv_id}` }) } catch (e) { console.error('battle push failed', e?.message) }
+        }
+      }
+      return json(200, { message: out })
     },
 
     // Read up to now; `on` while the conversation is on screen (no push then), off when it leaves.
@@ -322,7 +383,7 @@ export function makeChat({ sbJson, friendIds, users, now = () => Date.now(), not
       const name = id => nameOf(all.find(u => u.id === id))
       const sessions = list.filter(m => m.uid === me || (m.data?.yes || []).includes(me)).map(m => {
         const going = [m.uid, ...(m.data?.yes || [])].filter(x => x !== me)
-        return { id: m.id, c: m.conv_id, at: m.at, date: m.data.date, time: m.data.time, title: m.data.title || '', plan: cleanPlan(m.data.plan), with: going.map(id => ({ id, name: name(id) })) }
+        return { id: m.id, c: m.conv_id, at: m.at, date: m.data.date, time: m.data.time, title: m.data.title || '', plan: cleanPlan(m.data.plan), with: going.map(id => ({ id, name: name(id) })), ...(m.data.battle ? { battle: m.data.battle } : {}), done: Object.keys(m.data.results || {}) }
       })
       return json(200, { sessions })
     }

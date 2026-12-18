@@ -21,8 +21,8 @@ const okFriends = list => (list || []).filter(f => f.status === 'ok')
 
 /** Ask a gymbro to train together. `plan` is what they get (duoPlan, activePlan); `go` starts mine
  *  on their yes, none when mine already runs. With `to` the gymbro is already picked. */
-export function duoStartSheet({ title, plan, go = null, to = null }) {
-  useUI.getState().openSheet(close => <DuoStart close={close} title={title} plan={plan} go={go} to={to} />)
+export function duoStartSheet({ title, plan, go = null, to = null, pid = '' }) {
+  useUI.getState().openSheet(close => <DuoStart close={close} title={title} plan={plan} go={go} to={to} pid={pid} />)
 }
 
 /** Today's workout for a session together, from Home or anywhere else: the running session, or
@@ -37,7 +37,7 @@ export function duoToday() {
   return { title: routines.map(r => r.name).join(' + '), plan, go: () => startFlow(ids) }
 }
 
-function DuoStart({ close, title, plan, go, to }) {
+function DuoStart({ close, title, plan, go, to, pid }) {
   const list = useGymbros(s => s.list)
   const waiting = useGymbros(s => s.waiting)
   const unit = useStore(s => s.S.unit || 'kg')
@@ -53,7 +53,7 @@ function DuoStart({ close, title, plan, go, to }) {
     try {
       const S = useStore.getState().S
       const session = !go && S.active ? liveSummary(S.active, unit) : null
-      const r = await inviteLive(f.id, title, plan, unit, session)
+      const r = await inviteLive(f.id, title, plan, unit, session, pid)
       useGymbros.setState({ waiting: { to: f.id, name: f.name, at: r?.at || Date.now(), title, plan, go } })
       // Mine already runs: nothing to wait for here, the yes shows as a toast.
       if (!go) { toast(t('Invitation sent to {0}. You will see their sets as soon as they join.', f.name)); close() }
@@ -111,7 +111,7 @@ export function DuoInviteCard() {
     if (!plan.length) { toast(t('None of these exercises are in your library.')); return }
     useGymbros.setState({ joining: inv.id, dismissed: [...dismissed, inv.invite.at] })
     putLive({ name: inv.invite.title, start: Date.now(), unit, cur: '', ex: [], join: inv.id }).catch(() => {})
-    startBuiltSession(plan, inv.invite.title)
+    startBuiltSession(plan, inv.invite.title, null, inv.invite.pid ? { duo: { pid: inv.invite.pid } } : null)
   }
   const later = () => useGymbros.setState({ dismissed: [...dismissed, inv.invite.at] })
   return <div className="card duo-invite" role="status">

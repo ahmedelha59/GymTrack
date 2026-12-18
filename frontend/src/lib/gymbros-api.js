@@ -31,7 +31,7 @@ export async function loadInvites() {
 
 export const putLive = data => api('/api/live', { method: 'PUT', body: JSON.stringify({ data }) })
 export const endLive = () => api('/api/live', { method: 'DELETE' })
-export const inviteLive = (to, title, plan, unit, session) => post('/api/live/invite', { to, title, plan, unit, ...(session ? { session } : {}) })
+export const inviteLive = (to, title, plan, unit, session, pid = '') => post('/api/live/invite', { to, title, plan, unit, ...(session ? { session } : {}), ...(pid ? { pid } : {}) })
 export async function loadLive() {
   const r = await api('/api/live/gymbros')
   const live = Array.isArray(r?.live) ? r.live : []

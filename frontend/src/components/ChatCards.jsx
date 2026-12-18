@@ -3,12 +3,13 @@
 import { useState } from 'react'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
-import { Button, TextField } from './ui.jsx'
+import { Button, TextField, Switch, Segmented } from './ui.jsx'
 import Icon from './Icon.jsx'
 import Glyph from './Glyph.jsx'
 import { useChat, answer, cancelProposal, sendProposal, sendPerf, react, REACTIONS } from '../lib/chat.js'
 import { perfFromWorkout } from '../lib/chat-perf.js'
 import { duoPlan } from '../lib/gymbros.ts'
+import { BattleLine, planEditorSheet, editable, peopleOf, ruleLabel } from './DuoDraft.jsx'
 import { exName } from '../lib/wrapped-cards.js'
 import { fmtDate, todayISO } from '../lib/format.ts'
 import { t } from '../lib/i18n.js'
@@ -45,14 +46,17 @@ export function ProposalCard({ m, members, me }) {
     <div className="chat-card-eyebrow"><Icon name="calendar" /> {t('Workout together')}</div>
     <div className="chat-card-h">{d.title || t('Workout')}</div>
     <div className="chat-card-when">{fmtDate(d.date, true)} · {d.time}</div>
+    {!plan.length && <div className="muted small">{t('No exercises yet: add them together.')}</div>}
     {!!plan.length && <ul className="chat-card-lines">{plan.slice(0, 10).map((c, i) => <li key={i}>{exName(c.id, c.id)}{c.sets ? ` · ${c.sets} × ${c.sec ? c.sec + ' s' : (c.repsMin && c.repsMin !== c.reps ? `${c.repsMin}-${c.reps}` : c.reps || '')}` : ''}</li>)}</ul>}
     {status && <div className="chat-card-st">{status}</div>}
+    <BattleLine m={m} members={members} me={me} nameOf={nameOf} />
     {d.status !== 'countered' && d.status !== 'cancelled' && d.status !== 'declined' && <div className="chat-card-act">
       {!mine && !answered && <>
         <Button size="sm" variant="primary" disabled={busy} onClick={() => run(() => answer(m.id, 'accept'))}>{t('Accept')}</Button>
         <Button size="sm" variant="tinted" disabled={busy} onClick={() => counterSheet(m)}>{t('Another time')}</Button>
         <Button size="sm" variant="ghost" disabled={busy} onClick={() => run(() => answer(m.id, 'decline'))}>{t('Decline')}</Button>
       </>}
+      {editable(m) && <Button size="sm" variant="tinted" icon="pencil" onClick={() => planEditorSheet(m)}>{t('Edit the workout')}</Button>}
       {mine && d.status === 'open' && <Button size="sm" variant="ghost" disabled={busy} onClick={() => run(() => cancelProposal(m.id))}>{t('Cancel')}</Button>}
     </div>}
   </div>
@@ -67,7 +71,9 @@ function WhenFields({ date, time, setDate, setTime }) {
   </div>
 }
 
-/** Suggest a session: a day, a time, one of my routines. */
+const BLANK = '__blank'
+
+/** Suggest a session: a day, a time, one of my routines or an empty one built together. */
 export function proposeSheet(c) {
   useUI.getState().openSheet(close => <Propose c={c} close={close} />)
 }
@@ -75,26 +81,46 @@ function Propose({ c, close }) {
   const routines = useStore(s => s.S.routines || [])
   const [date, setDate] = useState(todayISO())
   const [time, setTime] = useState('18:00')
-  const [rid, setRid] = useState(routines[0]?.id || '')
+  const dm = useChat(s => (s.convs || []).find(x => x.id === c)?.kind !== 'group')
+  const [rid, setRid] = useState(routines[0]?.id || BLANK)
+  const [battle, setBattle] = useState(false)
+  const [rule, setRule] = useState('both')
   const [busy, setBusy] = useState(false)
   const r = routines.find(x => x.id === rid)
   const go = async () => {
-    if (!r || !date || !time) return
+    if ((!r && rid !== BLANK) || !date || !time) return
     setBusy(true)
-    try { await sendProposal(c, { date, time, title: r.name || t('Workout'), plan: duoPlan([r]) }); close() } catch (e) { fail(e) } finally { setBusy(false) }
+    const p = r ? { title: r.name || t('Workout'), plan: duoPlan([r]) } : { title: t('Workout together'), plan: [] }
+    try { await sendProposal(c, { date, time, ...p, ...(dm && battle ? { battle: { rule } } : {}) }); close() } catch (e) { fail(e) } finally { setBusy(false) }
   }
   return <>
     <h3>{t('Suggest a workout')}</h3>
     <p className="muted" style={{ marginTop: 0 }}>{t('Once accepted, it is in the plan of both of you, with a reminder an hour before.')}</p>
     <WhenFields date={date} time={time} setDate={setDate} setTime={setTime} />
     <div className="sect-h">{t('Which workout')}</div>
-    {!routines.length ? <div className="empty">{t('You have no routines yet. Make one in Plan first.')}</div>
-      : <div className="list">{routines.map(x => <button key={x.id} type="button" className={'item' + (x.id === rid ? ' on' : '')} onClick={() => setRid(x.id)}>
+    <div className="list">
+      <button type="button" className={'item' + (rid === BLANK ? ' on' : '')} onClick={() => setRid(BLANK)}>
+        <div className="grow"><div className="tt">{t('Build it together')}</div><div className="muted small">{t('Start empty and choose the exercises together.')}</div></div>
+        {rid === BLANK && <Icon name="check" className="chev" />}
+      </button>
+      {routines.map(x => <button key={x.id} type="button" className={'item' + (x.id === rid ? ' on' : '')} onClick={() => setRid(x.id)}>
         <div className="grow"><div className="tt">{x.name || t('Workout')}</div><div className="muted small">{t('{0} exercises', String((x.ex || []).length))}</div></div>
         {x.id === rid && <Icon name="check" className="chev" />}
-      </button>)}</div>}
+      </button>)}
+    </div>
+    <div className="muted small" style={{ marginTop: 6 }}>{t('Both of you can change the exercises afterwards.')}</div>
+    {dm && <>
+      <div className="row battle-switch">
+        <div className="grow"><div className="tt">{t('Battle mode')}</div><div className="muted small">{t('Same exercises, each their own weights: the app says who won.')}</div></div>
+        <Switch checked={battle} onChange={setBattle} aria-label={t('Battle mode')} />
+      </div>
+      {battle && <>
+        <Segmented value={rule} onChange={setRule} options={[{ value: 'max', label: t('Max load') }, { value: 'volume', label: t('Volume') }, { value: 'both', label: t('Both') }]} />
+        <div className="muted small" style={{ marginTop: 6 }}>{ruleLabel(rule)}</div>
+      </>}
+    </>}
     <div className="duo-actions" style={{ marginTop: 14 }}>
-      <Button variant="primary" disabled={busy || !r} onClick={go}>{t('Send the suggestion')}</Button>
+      <Button variant="primary" disabled={busy || (!r && rid !== BLANK)} onClick={go}>{t('Send the suggestion')}</Button>
     </div>
   </>
 }

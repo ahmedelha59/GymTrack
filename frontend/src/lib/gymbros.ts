@@ -16,7 +16,7 @@ export interface LiveData {
 }
 /** One exercise of a session together's workout, as a routine lists it. */
 export interface PlanItem { id: string; sets?: number; reps?: number; repsMin?: number; rest?: number; sec?: number }
-export interface DuoInvite { title: string; plan: PlanItem[]; at: number }
+export interface DuoInvite { title: string; plan: PlanItem[]; at: number; pid?: string }
 export interface BuddyLive { id: string; name: string; at: number; data: LiveData; invite?: DuoInvite; joined?: boolean }
 
 interface SetLike { w?: number | null; r?: number | null; sec?: number | null; done?: boolean; phase?: string; warmup?: boolean }

@@ -14,6 +14,8 @@ import { exerciseCopy } from './lib/exercise-copy.ts'
 import { activeProfile, exAvailable, ALL_EQUIPMENT, newProfile, profileEquipment, ACC_V, kitOf, knownKit } from './lib/equipment.js'
 import { MACHINE_EQ, profileMachines, machinesOf, machineFields, machinesSummary } from './lib/machine-kinds.js'
 import { machinePickerSheet, NotHereButton } from './components/MachinePicker.jsx'
+import { sendResult } from './lib/chat.js'
+import { resultOf } from './lib/battle.js'
 import { activeGym, gymsOf, gymLabel, copyInventory, gymHasStack, workoutGymLabel } from './lib/gym-inventory.ts'
 import { autoGymHere } from './lib/gym-auto.js'
 import { withDayApart } from './lib/day-sessions.js'
@@ -4475,7 +4477,7 @@ export function repeatWorkout(w, close) {
 // A built session (components/SessionBuilder.jsx, lib/session-builder.js) as a freestyle workout
 // dated today: each exercise built the way one added to a running session is (buildSessionEntry),
 // so it opens at last time's numbers, or the pick's own sets and reps for an exercise new to you.
-export function startBuiltSession(cfgs, name, close) {
+export function startBuiltSession(cfgs, name, close, extra = null) {
   const st = S()
   if (st.active) { toast(t('Finish the current workout first.')); return }
   const go = bw => {
@@ -4487,6 +4489,8 @@ export function startBuiltSession(cfgs, name, close) {
         id: uid(), d: todayISO(), start: Date.now(), tz: deviceZone(), routineIds: [],
         name: name || t('Freestyle'), bw: bw || null, cur: 0, entries,
         workoutView: s.workoutView || 'cards',
+        // A session together planned in the chat (components/DuoDraft.jsx): its result goes there.
+        ...(extra?.duo?.pid ? { duo: { pid: extra.duo.pid, ...(extra.duo.battle ? { battle: extra.duo.battle } : {}) } } : {}),
       }
     })
     useUI.getState().stopRest()
@@ -5286,6 +5290,8 @@ function doFinishWorkout({ end: endAt, auto, kcal } = {}) {
   if (Number(kcal) > 0) w.kcal = Math.round(Number(kcal))
   // Read before the session is gone: the summary offers these to their routines (#592).
   const additions = past ? [] : routineAdditions(A, st.routines)
+  // A session together planned in the chat keeps its link, for the duo's history.
+  if (!past && A.duo?.pid) w.duo = { ...A.duo }
   let shown = w
   update(s => {
     if (past) {
@@ -5318,6 +5324,8 @@ function doFinishWorkout({ end: endAt, auto, kcal } = {}) {
     refillAfter(s, w)
   })
   useStore.getState().autoBackupNow()
+  // A session together: my result goes to the suggestion it was planned in (lib/battle.js).
+  if (w.duo?.pid) sendResult(w.duo.pid, resultOf(w, st.unit || 'kg')).catch(() => toast(t('Your result could not reach your gymbro. It is saved in your history.')))
   useUI.getState().stopRest()
   // A hold still counting (a plank left unchecked, then Finish early) goes with the workout, as
   // on Discard: its bar is app-wide and would chime over the summary, and its callback writes

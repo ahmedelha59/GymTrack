@@ -51,13 +51,15 @@ export function cleanLive(data) {
   const inv = data.invite
   if (inv && typeof inv === 'object' && typeof inv.to === 'string' && inv.to) {
     const plan = cleanPlan(inv.plan)
-    if (plan.length) out.invite = { to: str(inv.to, 60), title: str(inv.title, 80), plan, at: num(inv.at, 1e14) || 0 }
+    if (plan.length) out.invite = { to: str(inv.to, 60), title: str(inv.title, 80), plan, at: num(inv.at, 1e14) || 0, ...(isId(inv.pid) ? { pid: inv.pid } : {}) }
   }
   return JSON.stringify(out).length > LIVE_MAX_BYTES ? null : out
 }
 
 // The workout a session together starts with: each exercise's id and its planned sets, reps and
 // rest, the way a routine lists them. The one invited starts it from their own numbers.
+const isId = v => typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v)
+
 export function cleanPlan(plan) {
   return (Array.isArray(plan) ? plan : []).slice(0, 30).map(c => {
     if (!c || typeof c !== 'object' || typeof c.id !== 'string' || !c.id) return null
@@ -271,7 +273,8 @@ export function makeDuo({ sbJson, now = () => Date.now(), notify = async () => 0
       const at = now()
       const base = cleanLive(body.session) || { name: title, start: null, unit: body.unit === 'lb' ? 'lb' : 'kg', cur: '', ex: [] }
       delete base.invite
-      const data = { ...base, invite: { to, title, plan, at } }
+      // `pid`: the planned session (a chat proposal) this one is, so both results land on it.
+      const data = { ...base, invite: { to, title, plan, at, ...(isId(body.pid) ? { pid: body.pid } : {}) } }
       const r = await sbJson('/rest/v1/live_sessions', {
         method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' },
         body: JSON.stringify({ uid: s.user.id, data, updated_at: new Date(now()).toISOString() })
@@ -298,7 +301,7 @@ export function makeDuo({ sbJson, now = () => Date.now(), notify = async () => 0
       return json(200, { live: rows.map(row => {
         const { invite, join, ...data } = row.data || {}
         const out = { id: row.uid, name: nameOf(byId.get(row.uid)), at: Date.parse(row.updated_at) || 0, data }
-        if (invite && invite.to === me) out.invite = { title: invite.title || '', plan: cleanPlan(invite.plan), at: invite.at || 0 }
+        if (invite && invite.to === me) out.invite = { title: invite.title || '', plan: cleanPlan(invite.plan), at: invite.at || 0, ...(isId(invite.pid) ? { pid: invite.pid } : {}) }
         if (join === me) out.joined = true
         return out
       }) })

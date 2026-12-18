@@ -107,7 +107,7 @@ test('helpers: one key per pair, small perfs, proposals need a day, a time and a
   assert.equal(cleanProposal({ at: 'nope', data: { date: '2026-12-19', time: '18:00' } }), null)
   const p = cleanProposal({ at: '2026-12-19T17:00:00Z', data: { date: '2026-12-19', time: '18:00', title: 'Lower 2', plan: [{ id: '0251', sets: 4 }] } })
   assert.equal(p.at, '2026-12-19T17:00:00.000Z')
-  assert.deepEqual(p.data, { date: '2026-12-19', time: '18:00', title: 'Lower 2', plan: [{ id: '0251', sets: 4 }], status: 'open', yes: [], no: [] })
+  assert.deepEqual(p.data, { date: '2026-12-19', time: '18:00', title: 'Lower 2', plan: [{ id: '0251', sets: 4 }], status: 'open', yes: [], no: [], rev: 0 })
   assert.match(chatPush('fr', { from: 'Ahmed', kind: 'proposal', data: { title: 'Lower 2', date: '2026-12-19', time: '18:00' } }).body, /^Propose une séance : Lower 2/)
   assert.equal(chatPush('en', { from: 'Ahmed', group: 'Team', kind: 'text', body: 'yo' }).title, 'Ahmed · Team')
   assert.match(remindPush('fr', { title: 'Lower 2', time: '18:00', with: 'Karim' }).title, /^Séance à 18:00 avec Karim/)
@@ -213,4 +213,44 @@ test('proposals in a group: accepted once one says yes; declined only when every
   assert.deepEqual((await call(chat, 'GET /api/chat/sessions', B)).body.sessions, [])
   assert.equal((await call(chat, 'POST /api/chat/cancel', B, { id: id2 })).status, 404)
   assert.equal((await call(chat, 'POST /api/chat/cancel', A, { id: id2 })).body.message.data.status, 'cancelled')
+})
+
+test('a shared draft: both change the exercises, an older version is refused; battle between two only; results', async () => {
+  const { chat, pushes } = setup()
+  const c = (await call(chat, 'POST /api/chat/dm', A, { to: B })).body.id
+  const prop = { c, kind: 'proposal', at: '2026-12-19T17:00:00Z', data: { date: '2026-12-19', time: '18:00', title: 'Duo', plan: [], battle: { rule: 'both' } } }
+  const sent = (await call(chat, 'POST /api/chat/send', A, prop)).body.message
+  assert.deepEqual(sent.data.battle, { rule: 'both' })
+  assert.equal(sent.data.rev, 0)
+  // Karim adds the bench, then Ahmed, who had not seen it yet, is told to start again from it.
+  const b1 = await call(chat, 'POST /api/chat/plan', B, { id: sent.id, rev: 0, plan: [{ id: '0025', sets: 4, reps: 8 }] })
+  assert.equal(b1.body.message.data.rev, 1)
+  const stale = await call(chat, 'POST /api/chat/plan', A, { id: sent.id, rev: 0, plan: [{ id: '0251', sets: 3 }] })
+  assert.equal(stale.status, 409)
+  assert.equal(stale.body.code, 'stale')
+  assert.deepEqual(stale.body.message.data.plan, [{ id: '0025', sets: 4, reps: 8 }])
+  const a1 = await call(chat, 'POST /api/chat/plan', A, { id: sent.id, rev: 1, plan: [{ id: '0025', sets: 4, reps: 8 }, { id: '0251', sets: 3 }] })
+  assert.equal(a1.body.message.data.plan.length, 2)
+  assert.equal((await call(chat, 'POST /api/chat/plan', X, { id: sent.id, rev: 2, plan: [] })).status, 404)
+  // Another time keeps the plan as edited and the battle.
+  const next = (await call(chat, 'POST /api/chat/answer', B, { id: sent.id, action: 'counter', at: '2026-12-19T18:00:00Z', data: { time: '19:00' } })).body.next
+  assert.equal(next.data.plan.length, 2)
+  assert.deepEqual(next.data.battle, { rule: 'both' })
+  // No result before it is accepted; then each sends theirs, and the plan is frozen.
+  const res = { ex: [{ id: '0025', w: 100, r: 8, vol: 3000, sets: 4 }], vol: 3000, sets: 4, unit: 'kg' }
+  assert.equal((await call(chat, 'POST /api/chat/result', A, { id: next.id, result: res })).status, 409)
+  await call(chat, 'POST /api/chat/answer', A, { id: next.id, action: 'accept' })
+  const sessions = (await call(chat, 'GET /api/chat/sessions', A)).body.sessions
+  assert.deepEqual(sessions[0].battle, { rule: 'both' })
+  const r1 = await call(chat, 'POST /api/chat/result', A, { id: next.id, result: res })
+  assert.equal(r1.body.message.data.results[A].vol, 3000)
+  const r2 = await call(chat, 'POST /api/chat/result', B, { id: next.id, result: { ...res, vol: -5, ex: [{ id: '0025', w: 'x', r: 9 }] } })
+  assert.deepEqual(r2.body.message.data.results[B].ex, [{ id: '0025', w: 0, r: 9, vol: 0, sets: 0 }])
+  assert.equal(r2.body.message.data.results[B].vol, 0)
+  assert.deepEqual(pushes.filter(p => p.tag === 'gymtrack-battle').map(p => p.uid).sort(), [A, B].sort())
+  assert.equal((await call(chat, 'POST /api/chat/plan', A, { id: next.id, rev: next.data.rev, plan: [] })).body.code, 'closed')
+  // In a group, a suggestion is never a battle.
+  const g = (await call(chat, 'POST /api/chat/group', A, { name: 'Team', members: [B, C] })).body.id
+  const gm = (await call(chat, 'POST /api/chat/send', A, { ...prop, c: g })).body.message
+  assert.equal(gm.data.battle, undefined)
 })
