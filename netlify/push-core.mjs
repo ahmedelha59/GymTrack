@@ -57,7 +57,7 @@ const keyError = k => (typeof k === 'string' && /^[A-Za-z0-9_=-]{16,200}$/.test(
  * @param {Function} o.readState  uid => the profile document or null
  * @param {Function} o.send  ({endpoint, keys}, body) => Promise; throws {statusCode} on failure (web-push)
  */
-export function makePush({ env, sbJson, readState, send }) {
+export function makePush({ env, sbJson, readState, send, onTick = async () => 0 }) {
   const publicKey = env.VAPID_PUBLIC_KEY || ''
   const cronSecret = env.CRON_SECRET || ''
 
@@ -222,7 +222,9 @@ export function makePush({ env, sbJson, readState, send }) {
           try { await remindersFor(uid); reminders++ } catch (e) { console.error('reminder tick', uid, e) }
         }
       }
-      return h.json(200, { ok: true, timers, checked: reminders })
+      let chat = 0
+      try { chat = await onTick() } catch (e) { console.error('chat tick', e) }
+      return h.json(200, { ok: true, timers, checked: reminders, chat })
     }
   }
 

@@ -10,6 +10,7 @@ import { stampPut } from '../api/sync-stamps.js'
 import { makePush, langOfState } from './push-core.mjs'
 import { makeCoachProxy } from './coach-proxy.mjs'
 import { makeDuo, cleanInviteCode } from './duo-core.mjs'
+import { makeChat } from './chat-core.mjs'
 
 const COOKIE = 'gt_session'
 const WID_KEEP = 50
@@ -74,10 +75,10 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send } = {}) {
     const tok = readCookie(req)
     if (!tok) return { user: null }
     const me = await sbJson('/auth/v1/user', { headers: { Authorization: 'Bearer ' + tok.a } }, pub)
-    if (me.ok && me.body?.id) return { user: me.body }
+    if (me.ok && me.body?.id) return { user: me.body, token: tok.a }
     const fresh = await sbJson('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: JSON.stringify({ refresh_token: tok.r }) }, pub)
     if (!fresh.ok || !fresh.body?.user) return { user: null, cookie: setCookie(req, null) }
-    return { user: fresh.body.user, cookie: setCookie(req, fresh.body) }
+    return { user: fresh.body.user, token: fresh.body.access_token, cookie: setCookie(req, fresh.body) }
   }
 
   /* ---------- the profile document ---------- */
@@ -246,8 +247,22 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send } = {}) {
     }
   }
 
+  // GymTrack: the chat between gymbros (chat-core.mjs); its reminders run on the push tick.
+  const chat = makeChat({
+    sbJson, friendIds: duo.friendIds, users: duo.users,
+    notify: (uid, payload) => push.sendPush(uid, payload),
+    langOf: async uid => { try { return langOfState(await readState(uid)) } catch { return '' } }
+  })
+  // The browser listens to its conversations over Supabase Realtime with its own access token
+  // (the select policies of 0006_chat.sql keep it to its own rows). Short-lived; asked again.
+  routes['GET /api/realtime/token'] = async (req, s) => {
+    if (!s.user || !s.token) return json(401, { error: 'not signed in' }, s.cookie)
+    return json(200, { url: base, key: pub, token: s.token, uid: s.user.id }, s.cookie)
+  }
+  for (const [k, fn] of Object.entries(chat.routes)) routes[k] = (req, s) => fn(req, s, { json: (st, b) => json(st, b, s.cookie), readBody })
+
   // Push routes (netlify/push-core.mjs). Their answers carry a refreshed session cookie like the rest.
-  const push = makePush({ env, sbJson, readState, send: send || (async () => { throw new Error('push not configured') }) })
+  const push = makePush({ env, sbJson, readState, send: send || (async () => { throw new Error('push not configured') }), onTick: () => chat.tick() })
   for (const [k, fn] of Object.entries(push.routes)) {
     routes[k] = async (req, s) => {
       const res = await fn(req, s, { json: (st, b) => json(st, b, s.cookie), readBody })

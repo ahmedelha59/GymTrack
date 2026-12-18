@@ -1,0 +1,104 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+
+vi.mock('./api.js', () => ({ api: vi.fn(async () => ({})) }))
+const { useChat, mergeMsg, rowToMsg, onRow, unreadTotal, proposalInstant, convTitle } = await import('./chat.js')
+const { socketUrl, joinMsg, changeOf, listen } = await import('./realtime.js')
+const { bestSet, perfFromWorkout, volumeOf } = await import('./chat-perf.js')
+
+const row = (id, c, uid, created, extra = {}) => ({ id, conv_id: c, uid, kind: 'text', body: id, data: {}, reactions: {}, at: null, created_at: created, ...extra })
+
+describe('chat store', () => {
+  beforeEach(() => useChat.setState({ me: 'me', convs: null, msgs: {}, more: {}, open: '', sessions: [] }))
+
+  it('keeps messages oldest first and replaces an updated one', () => {
+    let l = mergeMsg([], rowToMsg(row('b', 'c1', 'x', '2026-12-18T10:00:02Z')))
+    l = mergeMsg(l, rowToMsg(row('a', 'c1', 'x', '2026-12-18T10:00:01Z')))
+    l = mergeMsg(l, { ...rowToMsg(row('b', 'c1', 'x', '2026-12-18T10:00:02Z')), reactions: { me: '🔥' } })
+    expect(l.map(m => m.id)).toEqual(['a', 'b'])
+    expect(l[1].reactions).toEqual({ me: '🔥' })
+  })
+
+  it('a row from realtime: into the open list, last message, unread only when not on screen', () => {
+    useChat.setState({
+      convs: [
+        { id: 'c1', kind: 'dm', members: [{ id: 'x', name: 'Karim' }], at: '2026-12-18T09:00:00Z', unread: 0, last: null },
+        { id: 'c2', kind: 'group', name: 'Team', members: [], at: '2026-12-18T09:30:00Z', unread: 0, last: null }
+      ],
+      msgs: { c1: [] }, open: 'c2'
+    })
+    onRow(row('m1', 'c1', 'x', '2026-12-18T10:00:00Z'))
+    onRow(row('m1', 'c1', 'x', '2026-12-18T10:00:00Z', { reactions: { me: '💪' } }))
+    onRow(row('m2', 'c2', 'x', '2026-12-18T10:01:00Z'))
+    onRow(row('m3', 'c1', 'me', '2026-12-18T10:02:00Z'))
+    const s = useChat.getState()
+    expect(s.msgs.c1.map(m => m.id)).toEqual(['m1', 'm3'])
+    expect(s.msgs.c1[0].reactions).toEqual({ me: '💪' })
+    expect(s.convs.find(c => c.id === 'c1').unread).toBe(1)
+    expect(s.convs.find(c => c.id === 'c2').unread).toBe(0)
+    expect(s.convs[0].id).toBe('c1')
+    expect(unreadTotal(s.convs)).toBe(1)
+    expect(convTitle(s.convs[0])).toBe('Karim')
+    expect(convTitle(s.convs[1])).toBe('Team')
+  })
+
+  it('a proposal time is the local day and hour as an instant', () => {
+    const iso = proposalInstant('2026-12-19', '18:30')
+    const d = new Date(iso)
+    expect([d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()]).toEqual([2026, 11, 19, 18, 30])
+  })
+})
+
+describe('realtime protocol', () => {
+  it('builds the socket url and the join with the table and the token', () => {
+    expect(socketUrl('https://abc.supabase.co/', 'pk')).toBe('wss://abc.supabase.co/realtime/v1/websocket?apikey=pk&vsn=1.0.0')
+    const j = joinMsg('realtime:chat_messages', 'chat_messages', 'tok', '1')
+    expect(j.event).toBe('phx_join')
+    expect(j.payload.access_token).toBe('tok')
+    expect(j.payload.config.postgres_changes).toEqual([{ event: '*', schema: 'public', table: 'chat_messages' }])
+  })
+  it('reads a change out of a frame, and nothing out of others', () => {
+    expect(changeOf({ event: 'phx_reply', payload: {} })).toBe(null)
+    expect(changeOf({ event: 'postgres_changes', payload: { data: { type: 'INSERT', table: 't', record: { id: 1 } } } })).toEqual({ type: 'INSERT', table: 't', record: { id: 1 }, old: null })
+  })
+  it('joins once open, passes changes on, and stops for good', async () => {
+    const sockets = []
+    class FakeWS {
+      constructor(url) { this.url = url; this.sent = []; this.readyState = 1; sockets.push(this); setTimeout(() => this.onopen?.(), 0) }
+      send(m) { this.sent.push(JSON.parse(m)) }
+      close() { this.closed = true }
+    }
+    const got = []
+    const stop = listen({ table: 'chat_messages', getToken: async () => ({ url: 'https://x.supabase.co', key: 'k', token: 't' }), onChange: c => got.push(c), WS: FakeWS })
+    await new Promise(r => setTimeout(r, 10))
+    expect(sockets[0].url).toContain('wss://x.supabase.co/realtime/v1/websocket')
+    expect(sockets[0].sent[0].event).toBe('phx_join')
+    sockets[0].onmessage({ data: JSON.stringify({ event: 'postgres_changes', payload: { data: { type: 'INSERT', table: 'chat_messages', record: { id: 'm' } } } }) })
+    expect(got.map(c => c.record.id)).toEqual(['m'])
+    stop()
+    expect(sockets[0].closed).toBe(true)
+  })
+})
+
+describe('a workout to share', () => {
+  const w = {
+    id: 'w', d: '2026-12-18', name: 'Lower 2', prs: ['b'],
+    entries: [
+      { id: 'a', sets: [{ w: 40, r: 10, phase: 'warmup' }, { w: 100, r: 8 }, { w: 100, r: 9 }, { w: 90, r: 12 }] },
+      { id: 'b', sets: [{ w: 0, r: 12 }, { w: 20, r: 6 }] },
+      { id: 'c', sets: [{ sec: 60 }] },
+      { id: 'd', sets: [{ w: 50, r: 5, done: false }] }
+    ]
+  }
+  it('best set: heaviest, then most reps; warm-ups and undone sets left out', () => {
+    expect(bestSet(w.entries[0])).toEqual({ w: 100, r: 9, sec: null })
+    expect(bestSet(w.entries[3])).toBe(null)
+    expect(volumeOf(w)).toBe(100 * 8 + 100 * 9 + 90 * 12 + 20 * 6)
+  })
+  it('the card: a line per exercise, the record marked', () => {
+    const p = perfFromWorkout(w, { unit: 'kg', name: id => id.toUpperCase() })
+    expect(p.title).toBe('Lower 2')
+    expect(p.lines).toEqual(['A : 100 kg × 9', 'B : 20 kg × 6 🏆', 'C : 60 s'])
+    expect(p.pr).toBe(true)
+    expect(p.sub).toMatch(/^2026-12-18 · /)
+  })
+})

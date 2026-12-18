@@ -217,15 +217,21 @@ self.addEventListener('push', e => {
       // The status bar draws the badge as a mask: the mark in white on clear, not the square icon.
       badge: 'badge-96.png',
       tag,
-      renotify: true
+      renotify: true,
+      // GymTrack: where a tap leads (a chat conversation), a hash route of the app.
+      data: { url: typeof data.url === 'string' && data.url.startsWith('#/') ? data.url : '' }
     })
   })())
 })
 self.addEventListener('notificationclick', e => {
   e.notification.close()
+  const to = e.notification.data?.url || ''
   e.waitUntil(self.clients.matchAll({ type: 'window' }).then(clients => {
     const c = clients.find(c => 'focus' in c)
-    return c ? c.focus() : self.clients.openWindow('./')
+    if (!c) return self.clients.openWindow('./' + to)
+    // The app moves itself on this message (App.jsx), keeping its state; navigate() would reload.
+    if (to) c.postMessage({ type: 'gymtrack-open', url: to })
+    return c.focus()
   }))
 })
 // The push service rotated the subscription (key change, expiry): subscribe again with the same

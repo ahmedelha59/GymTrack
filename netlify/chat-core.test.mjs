@@ -1,0 +1,216 @@
+// node --test chat-core.test.mjs   (a tiny PostgREST in memory: no network, no keys)
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { makeChat, dmKey, cleanPerf, cleanProposal, chatPush, remindPush, REMIND_BEFORE_MS } from './chat-core.mjs'
+
+const A = '00000000-0000-4000-8000-00000000000a'
+const B = '00000000-0000-4000-8000-00000000000b'
+const C = '00000000-0000-4000-8000-00000000000c'
+const X = '00000000-0000-4000-8000-0000000000ff'
+const USERS = [
+  { id: A, user_metadata: { name: 'Ahmed' } },
+  { id: B, user_metadata: { name: 'Karim' } },
+  { id: C, user_metadata: { name: 'Yanis' } },
+  { id: X, user_metadata: { name: 'Stranger' } }
+]
+// A, B and C are gymbros of each other; X is nobody's.
+const FRIENDS = { [A]: [B, C], [B]: [A, C], [C]: [A, B], [X]: [] }
+
+function fakeRest() {
+  const tables = { chat_conversations: [], chat_members: [], chat_messages: [] }
+  let seq = 0
+  let clock = Date.parse('2026-12-18T10:00:00Z')
+  const tick = () => new Date(clock += 1000).toISOString()
+  const uuid = () => `10000000-0000-4000-8000-${String(++seq).padStart(12, '0')}`
+  const val = (row, col) => {
+    const m = col.match(/^(\w+)->>(\w+)$/)
+    return m ? row[m[1]]?.[m[2]] : row[col]
+  }
+  const test1 = (row, col, op, v) => {
+    const x = val(row, col)
+    const s = x == null ? null : String(x)
+    if (op === 'eq') return s === v
+    if (op === 'neq') return s !== v
+    if (op === 'gt') return s != null && s > v
+    if (op === 'gte') return s != null && s >= v
+    if (op === 'lt') return s != null && s < v
+    if (op === 'lte') return s != null && s <= v
+    if (op === 'is') return v === 'null' ? x == null : v === 'false' ? x === false : v === 'true' ? x === true : false
+    if (op === 'in') return v.replace(/^\(|\)$/g, '').split(',').includes(s)
+    throw new Error('op ' + op)
+  }
+  const matches = (row, params) => params.every(([k, raw]) => {
+    if (['select', 'order', 'limit'].includes(k)) return true
+    const [op, ...v] = raw.split('.')
+    return test1(row, k, op, v.join('.'))
+  })
+  const defaults = {
+    chat_conversations: () => ({ id: uuid(), name: null, dm_key: null, created_at: tick(), last_at: tick() }),
+    chat_members: () => ({ joined_at: tick(), read_at: tick(), seen_at: null }),
+    chat_messages: () => ({ id: uuid(), body: '', data: {}, reactions: {}, at: null, reminded: false, created_at: tick() })
+  }
+  async function sbJson(path, init = {}) {
+    const u = new URL('http://x' + path)
+    const t = u.pathname.replace('/rest/v1/', '')
+    const params = [...u.searchParams]
+    const method = init.method || 'GET'
+    const prefer = init.headers?.Prefer || ''
+    if (method === 'GET') {
+      let out = tables[t].filter(r => matches(r, params))
+      const order = u.searchParams.get('order')
+      if (order) { const [c, dir] = order.split('.'); out.sort((p, q) => (String(p[c]) < String(q[c]) ? -1 : 1) * (dir === 'desc' ? -1 : 1)) }
+      const limit = +u.searchParams.get('limit'); if (limit) out = out.slice(0, limit)
+      return { ok: true, status: 200, body: out.map(r => structuredClone(r)) }
+    }
+    if (method === 'POST') {
+      const list = [].concat(JSON.parse(init.body))
+      const made = []
+      for (const row of list) {
+        const full = { ...defaults[t](), ...row }
+        if (t === 'chat_conversations' && full.dm_key && tables[t].some(r => r.dm_key === full.dm_key)) return { ok: false, status: 409, body: {} }
+        if (t === 'chat_members' && tables[t].some(r => r.conv_id === full.conv_id && r.uid === full.uid)) { if (prefer.includes('ignore')) continue; return { ok: false, status: 409, body: {} } }
+        tables[t].push(full); made.push(structuredClone(full))
+      }
+      return { ok: true, status: 201, body: prefer.includes('representation') ? made : [] }
+    }
+    if (method === 'PATCH') {
+      const hit = tables[t].filter(r => matches(r, params))
+      hit.forEach(r => Object.assign(r, JSON.parse(init.body)))
+      return { ok: true, status: 200, body: hit.map(r => structuredClone(r)) }
+    }
+    if (method === 'DELETE') {
+      tables[t] = tables[t].filter(r => !matches(r, params))
+      return { ok: true, status: 200, body: [] }
+    }
+  }
+  return { tables, sbJson }
+}
+
+const json = (status, body) => ({ status, body })
+const call = (chat, key, uid, body = {}, url = 'http://x/api') => chat.routes[key]({ url }, { user: uid ? { id: uid } : null }, { json, readBody: async () => body })
+
+function setup(nowMs = Date.parse('2026-12-18T10:00:00Z')) {
+  const rest = fakeRest()
+  const pushes = []
+  let now = nowMs
+  const chat = makeChat({
+    sbJson: rest.sbJson, users: async () => USERS, friendIds: async uid => FRIENDS[uid] || [],
+    now: () => now, notify: async (uid, p) => { pushes.push({ uid, ...p }); return 1 }, langOf: async uid => (uid === B ? 'fr' : 'en')
+  })
+  return { ...rest, chat, pushes, setNow: t => { now = t } }
+}
+
+test('helpers: one key per pair, small perfs, proposals need a day, a time and an instant', () => {
+  assert.equal(dmKey(B, A), dmKey(A, B))
+  assert.equal(cleanPerf({ title: '' }), null)
+  assert.deepEqual(cleanPerf({ title: ' Bench 120 kg ', sub: 'PR', lines: ['1 × 120', ''], pr: true, x: 1 }), { title: 'Bench 120 kg', sub: 'PR', lines: ['1 × 120'], pr: true })
+  assert.equal(cleanProposal({ at: 'nope', data: { date: '2026-12-19', time: '18:00' } }), null)
+  const p = cleanProposal({ at: '2026-12-19T17:00:00Z', data: { date: '2026-12-19', time: '18:00', title: 'Lower 2', plan: [{ id: '0251', sets: 4 }] } })
+  assert.equal(p.at, '2026-12-19T17:00:00.000Z')
+  assert.deepEqual(p.data, { date: '2026-12-19', time: '18:00', title: 'Lower 2', plan: [{ id: '0251', sets: 4 }], status: 'open', yes: [], no: [] })
+  assert.match(chatPush('fr', { from: 'Ahmed', kind: 'proposal', data: { title: 'Lower 2', date: '2026-12-19', time: '18:00' } }).body, /^Propose une séance : Lower 2/)
+  assert.equal(chatPush('en', { from: 'Ahmed', group: 'Team', kind: 'text', body: 'yo' }).title, 'Ahmed · Team')
+  assert.match(remindPush('fr', { title: 'Lower 2', time: '18:00', with: 'Karim' }).title, /^Séance à 18:00 avec Karim/)
+})
+
+test('a private chat only with a gymbro, made once, and nobody else can read it', async () => {
+  const { chat, tables } = setup()
+  assert.equal((await call(chat, 'POST /api/chat/dm', A, { to: X })).status, 404)
+  const one = await call(chat, 'POST /api/chat/dm', A, { to: B })
+  assert.equal(one.status, 200)
+  assert.equal((await call(chat, 'POST /api/chat/dm', B, { to: A })).body.id, one.body.id)
+  assert.equal(tables.chat_conversations.length, 1)
+  assert.equal(tables.chat_members.length, 2)
+  assert.equal((await call(chat, 'GET /api/chat/messages', X, {}, 'http://x/api/chat/messages?c=' + one.body.id)).status, 404)
+  assert.equal((await call(chat, 'POST /api/chat/send', X, { c: one.body.id, body: 'hi' })).status, 404)
+})
+
+test('messages: sent, listed in order, unread counted, pushed unless the chat is on screen', async () => {
+  const { chat, pushes } = setup()
+  const c = (await call(chat, 'POST /api/chat/dm', A, { to: B })).body.id
+  assert.equal((await call(chat, 'POST /api/chat/send', A, { c, body: '   ' })).status, 400)
+  const m1 = await call(chat, 'POST /api/chat/send', A, { c, body: 'Séance ce soir ?' })
+  assert.equal(m1.status, 200)
+  assert.equal(m1.body.message.body, 'Séance ce soir ?')
+  assert.deepEqual(pushes.map(p => [p.uid, p.title, p.body, p.url]), [[B, 'Ahmed', 'Séance ce soir ?', `#/chat/${c}`]])
+  // Karim opens the chat: read, and on screen, so the next message does not buzz his phone.
+  const list = await call(chat, 'GET /api/chat', B)
+  assert.equal(list.body.convs[0].unread, 1)
+  assert.deepEqual(list.body.convs[0].members, [{ id: A, name: 'Ahmed' }])
+  await call(chat, 'POST /api/chat/seen', B, { c })
+  await call(chat, 'POST /api/chat/send', A, { c, body: '18 h ?' })
+  assert.equal(pushes.length, 1)
+  const page = await call(chat, 'GET /api/chat/messages', B, {}, 'http://x/api/chat/messages?c=' + c)
+  assert.deepEqual(page.body.messages.map(m => m.body), ['Séance ce soir ?', '18 h ?'])
+  assert.equal(page.body.more, false)
+})
+
+test('groups: named, gymbros only, at least two others; leaving works', async () => {
+  const { chat } = setup()
+  assert.equal((await call(chat, 'POST /api/chat/group', A, { name: 'Team', members: [B] })).body.code, 'too-few')
+  assert.equal((await call(chat, 'POST /api/chat/group', A, { name: '', members: [B, C] })).body.code, 'missing')
+  const g = await call(chat, 'POST /api/chat/group', A, { name: 'Team salle', members: [B, C, X] })
+  assert.equal(g.status, 200)
+  const list = (await call(chat, 'GET /api/chat', C)).body.convs
+  assert.equal(list[0].name, 'Team salle')
+  assert.deepEqual(list[0].members.map(m => m.name).sort(), ['Ahmed', 'Karim'])
+  assert.equal((await call(chat, 'GET /api/chat', X)).body.convs.length, 0)
+  assert.equal((await call(chat, 'POST /api/chat/leave', C, { c: g.body.id })).status, 200)
+  assert.equal((await call(chat, 'GET /api/chat', C)).body.convs.length, 0)
+})
+
+test('reactions: one per person, the same one again takes it back', async () => {
+  const { chat } = setup()
+  const c = (await call(chat, 'POST /api/chat/dm', A, { to: B })).body.id
+  const id = (await call(chat, 'POST /api/chat/send', A, { c, body: 'PR !' })).body.message.id
+  assert.equal((await call(chat, 'POST /api/chat/react', B, { id, emoji: '🍕' })).status, 400)
+  assert.deepEqual((await call(chat, 'POST /api/chat/react', B, { id, emoji: '🔥' })).body.message.reactions, { [B]: '🔥' })
+  assert.deepEqual((await call(chat, 'POST /api/chat/react', B, { id, emoji: '💪' })).body.message.reactions, { [B]: '💪' })
+  assert.deepEqual((await call(chat, 'POST /api/chat/react', B, { id, emoji: '💪' })).body.message.reactions, {})
+})
+
+test('proposals: accept, or another time, then the plan of both and a reminder an hour before', async () => {
+  const { chat, pushes, setNow, tables } = setup(Date.parse('2026-12-18T10:00:00Z'))
+  const c = (await call(chat, 'POST /api/chat/dm', A, { to: B })).body.id
+  const prop = { c, kind: 'proposal', at: '2026-12-18T17:00:00Z', data: { date: '2026-12-18', time: '18:00', title: 'Lower 2', plan: [{ id: '0251', sets: 3 }] } }
+  const sent = (await call(chat, 'POST /api/chat/send', A, prop)).body.message
+  assert.equal(sent.data.status, 'open')
+  assert.equal((await call(chat, 'POST /api/chat/answer', A, { id: sent.id, action: 'accept' })).body.code, 'own')
+  // Karim asks for 19:00 instead; the first one is closed, the new one is his.
+  const counter = await call(chat, 'POST /api/chat/answer', B, { id: sent.id, action: 'counter', at: '2026-12-18T18:00:00Z', data: { time: '19:00' } })
+  assert.equal(counter.body.message.data.status, 'countered')
+  assert.equal(counter.body.next.uid, B)
+  assert.equal(counter.body.next.data.time, '19:00')
+  assert.equal(counter.body.next.data.title, 'Lower 2')
+  assert.equal((await call(chat, 'POST /api/chat/answer', B, { id: sent.id, action: 'accept' })).status, 409)
+  // Ahmed accepts Karim's time: both have it in their sessions.
+  const ok = await call(chat, 'POST /api/chat/answer', A, { id: counter.body.next.id, action: 'accept' })
+  assert.equal(ok.body.message.data.status, 'accepted')
+  const mine = (await call(chat, 'GET /api/chat/sessions', A)).body.sessions
+  assert.deepEqual(mine.map(s => [s.time, s.title, s.with[0].name]), [['19:00', 'Lower 2', 'Karim']])
+  assert.deepEqual((await call(chat, 'GET /api/chat/sessions', B)).body.sessions.map(s => s.with[0].name), ['Ahmed'])
+  // The tick: nothing two hours before, both reminded within the hour, and only once.
+  pushes.length = 0
+  setNow(Date.parse('2026-12-18T16:00:00Z'))
+  assert.equal(await chat.tick(), 0)
+  setNow(Date.parse('2026-12-18T18:00:00Z') - REMIND_BEFORE_MS + 60 * 1000)
+  assert.equal(await chat.tick(), 2)
+  assert.deepEqual(pushes.map(p => [p.uid, p.title]).sort(), [[A, 'Workout at 19:00 with Karim'], [B, 'Séance à 19:00 avec Ahmed']].sort())
+  assert.equal(await chat.tick(), 0)
+  assert.equal(tables.chat_messages.filter(m => m.reminded).length, 1)
+})
+
+test('proposals in a group: accepted once one says yes; declined only when everyone did; the sender can cancel', async () => {
+  const { chat } = setup()
+  const c = (await call(chat, 'POST /api/chat/group', A, { name: 'Team', members: [B, C] })).body.id
+  const prop = { c, kind: 'proposal', at: '2026-12-19T17:00:00Z', data: { date: '2026-12-19', time: '18:00', title: 'Upper 1', plan: [] } }
+  const id = (await call(chat, 'POST /api/chat/send', A, prop)).body.message.id
+  assert.equal((await call(chat, 'POST /api/chat/answer', B, { id, action: 'decline' })).body.message.data.status, 'open')
+  assert.equal((await call(chat, 'POST /api/chat/answer', C, { id, action: 'decline' })).body.message.data.status, 'declined')
+  const id2 = (await call(chat, 'POST /api/chat/send', A, prop)).body.message.id
+  assert.equal((await call(chat, 'POST /api/chat/answer', C, { id: id2, action: 'accept' })).body.message.data.status, 'accepted')
+  assert.deepEqual((await call(chat, 'GET /api/chat/sessions', C)).body.sessions.map(s => s.with.map(w => w.name)), [['Ahmed']])
+  assert.deepEqual((await call(chat, 'GET /api/chat/sessions', B)).body.sessions, [])
+  assert.equal((await call(chat, 'POST /api/chat/cancel', B, { id: id2 })).status, 404)
+  assert.equal((await call(chat, 'POST /api/chat/cancel', A, { id: id2 })).body.message.data.status, 'cancelled')
+})

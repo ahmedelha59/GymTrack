@@ -56,6 +56,7 @@ import { useTour } from './lib/tour.js'
 import { useTourOffer } from './lib/tour-offer.js'
 import { exitWorkoutEdit, beginWorkout, bwSheet, finishWorkoutNow, confirmSheet } from './sheets.jsx'
 import { BrandMark } from './components/BrandLogo.jsx'
+import { startChat, stopChat } from './lib/chat.js'
 import TabBar from './components/TabBar.jsx'
 import { startOrPreview, startPickerSheet } from './components/StartSheets.jsx'
 import ScrollTopButton from './components/ScrollTopButton.jsx'
@@ -92,6 +93,8 @@ const views = []
 const lazyView = load => lazyViewOf(load, views)
 const Admin = lazyView(() => import('./views/Admin.jsx'))
 const CoachChat = lazyView(() => import('./views/CoachChat.jsx'))
+const Chat = lazyView(() => import('./views/Chat.jsx'))
+const ChatThread = lazyView(() => import('./views/ChatThread.jsx'))
 const Connect = lazyView(() => import('./views/Connect.jsx'))
 const Measurements = lazyView(() => import('./views/Measurements.jsx'))
 const CoachIntake = lazyView(() => import('./views/CoachIntake.jsx'))
@@ -266,6 +269,18 @@ function Shell() {
   // leaves at 'en' while this phone shows French. `pushLang` tells it the language on screen here.
   // Written when this device's language changes, never in answer to another device's write, so two
   // phones in two languages cannot bounce it (the last one opened wins).
+  // GymTrack chat: live while signed in (lib/chat.js), and a tapped notification opens its page.
+  useEffect(() => {
+    if (!user) { stopChat(); return }
+    startChat()
+  }, [user?.id])   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const sw = typeof navigator !== 'undefined' ? navigator.serviceWorker : null
+    if (!sw) return
+    const on = e => { if (e.data?.type === 'gymtrack-open' && typeof e.data.url === 'string' && e.data.url.startsWith('#/')) navigate(e.data.url.slice(1)) }
+    sw.addEventListener('message', on)
+    return () => sw.removeEventListener('message', on)
+  }, [navigate])
   useEffect(() => {
     if (!user || S.langAuto !== true || S.pushLang === lang) return
     useStore.getState().update(s => { s.pushLang = lang })
@@ -385,7 +400,7 @@ function Shell() {
   }, [inWorkout])
   // The chat owns the bottom of the screen as well: its composer sits where the tabs would be.
   // The first-launch card has no tabs either: they changed the route behind it.
-  const noTabs = inWorkout || loc.pathname === '/coach' || needsMobileOnboarding || permSteps
+  const noTabs = inWorkout || loc.pathname === '/coach' || loc.pathname.startsWith('/chat/') || needsMobileOnboarding || permSteps
 
   const authed = user || isGuest
   // The first setup is through (sign-in or "Use on this device", and the phone's permission
@@ -451,6 +466,8 @@ function Shell() {
           none yet): a reload on /admin waits for the answer instead of bouncing to Home. */}
       <Route path="/admin" element={user?.admin ? <Admin /> : ready ? <Navigate to="/home" replace /> : null} />
       {/* The dashboard decides for itself once the config is in, so a deep link survives the boot. */}
+      {user && <Route path="/chat" element={<Chat />} />}
+      {user && <Route path="/chat/:id" element={<ChatThread />} />}
       {user && <Route path="/trainer" element={<Trainer />} />}
       {user && <Route path="/trainer/m/:id" element={<Trainer />} />}
       <Route path="*" element={<Navigate to="/home" replace />} />

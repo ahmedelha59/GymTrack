@@ -45,7 +45,8 @@ import { MeasurementsCard } from '../components/MeasurementsCard.jsx'
 import { SpotifyCard } from '../components/SpotifyCard.jsx'
 import { NutritionCard } from '../components/NutritionCard.jsx'
 import { WeekCard } from '../components/WeekCard.jsx'
-import GymTrackNews from '../components/GymTrackNews.jsx'
+import GymTrackNews, { ShortcutsRow } from '../components/GymTrackNews.jsx'
+import PlannedTogether from '../components/PlannedTogether.jsx'
 import { isOn } from '../lib/modules.js'
 import { Arranged, CustomizeLink } from '../components/PageLayout.jsx'
 
@@ -169,11 +170,13 @@ export default function Home() {
   return <div className="narrow">
     <div className="hdr">
       <SeasonDeco spot="header-bats" />
-      <div><h1>{user ? t('Hi {0}', user.name) : 'openGym'}</h1><div className="sub">{today.toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' })}</div></div>
+      <div><h1>{user ? t('Hi {0}', user.name) : 'GymTrack'}</h1><div className="sub">{today.toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' })}</div></div>
       <button className="iconbtn" data-tour="settings-gear" onClick={() => nav('/settings')} aria-label={trouble ? t('Settings') + ', ' + t('Connection problem') : t('Settings')}><Icon name="gear" />{trouble && <span className="tab-dot" aria-hidden="true" />}</button>
     </div>
+    <ShortcutsRow />
     <TrainerNotice />
     <DuoInviteCard />
+    <PlannedTogether />
     <GymTrackNews />
 
     <div className="card">

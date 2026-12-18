@@ -305,5 +305,5 @@ export function makeDuo({ sbJson, now = () => Date.now(), notify = async () => 0
     }
   }
 
-  return { routes, openInvite, useInvite }
+  return { routes, openInvite, useInvite, friendIds, users }
 }
