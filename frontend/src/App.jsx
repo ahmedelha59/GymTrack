@@ -95,6 +95,7 @@ const Admin = lazyView(() => import('./views/Admin.jsx'))
 const CoachChat = lazyView(() => import('./views/CoachChat.jsx'))
 const Chat = lazyView(() => import('./views/Chat.jsx'))
 const ChatThread = lazyView(() => import('./views/ChatThread.jsx'))
+const DuoHistory = lazyView(() => import('./views/DuoHistory.jsx'))
 const Connect = lazyView(() => import('./views/Connect.jsx'))
 const Measurements = lazyView(() => import('./views/Measurements.jsx'))
 const CoachIntake = lazyView(() => import('./views/CoachIntake.jsx'))
@@ -468,6 +469,7 @@ function Shell() {
       {/* The dashboard decides for itself once the config is in, so a deep link survives the boot. */}
       {user && <Route path="/chat" element={<Chat />} />}
       {user && <Route path="/chat/:id" element={<ChatThread />} />}
+      {user && <Route path="/duo/:uid" element={<DuoHistory />} />}
       {user && <Route path="/trainer" element={<Trainer />} />}
       {user && <Route path="/trainer/m/:id" element={<Trainer />} />}
       <Route path="*" element={<Navigate to="/home" replace />} />

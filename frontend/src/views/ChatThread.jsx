@@ -61,6 +61,7 @@ export default function ChatThread() {
     title: convTitle(conv),
     subtitle: members.map(m => m.name).join(', '),
     items: [
+      ...(conv?.kind === 'dm' && members[0] ? [{ icon: 'chartLine', accent: true, label: t('Our history together'), sub: t('Sessions, battles and records'), onClick: () => nav('/duo/' + members[0].id) }] : []),
       { icon: 'people', label: t('Gymbros'), onClick: () => nav('/settings/gymbros') },
       ...(conv?.kind === 'group' ? [{ icon: 'trash', danger: true, label: t('Leave the group'), onClick: () => confirmSheet({
         title: t('Leave {0}?', convTitle(conv)), confirmText: t('Leave'), danger: true,

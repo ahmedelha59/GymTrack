@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { Section, Row, Switch, Button, TextField } from './ui.jsx'
@@ -83,6 +84,7 @@ export default function GymbrosPage() {
   })
 
   // A gymbro's row: train together now (the running session or today's plan), or remove them.
+  const nav = useNavigate()
   const open = f => menuSheet({
     title: f.name,
     items: [
@@ -91,6 +93,7 @@ export default function GymbrosPage() {
         if (!d) { toast(t('No workout planned today. Start one, then invite {0} from its ⋯ menu.', f.name)); return }
         duoStartSheet({ ...d, to: f.id })
       } },
+      f.status === 'ok' && { icon: 'chartLine', label: t('Our history together'), sub: t('Sessions, battles and records'), onClick: () => nav('/duo/' + f.id) },
       { icon: 'trash', danger: true, label: t('Remove {0}', f.name), onClick: () => remove(f) },
     ],
   })

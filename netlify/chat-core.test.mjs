@@ -254,3 +254,35 @@ test('a shared draft: both change the exercises, an older version is refused; ba
   const gm = (await call(chat, 'POST /api/chat/send', A, { ...prop, c: g })).body.message
   assert.equal(gm.data.battle, undefined)
 })
+
+test('the history of a duo: sessions both finished, newest first, records kept; nobody else sees it', async () => {
+  const { chat } = setup()
+  const c = (await call(chat, 'POST /api/chat/dm', A, { to: B })).body.id
+  const res = (w, pr) => ({ ex: [{ id: '0025', w, r: 8, vol: w * 8, sets: 1, ...(pr ? { pr: true } : {}) }], vol: w * 8, sets: 1, unit: 'kg' })
+  const plan = async (date, battle) => {
+    const m = (await call(chat, 'POST /api/chat/send', A, { c, kind: 'proposal', at: `${date}T17:00:00Z`, data: { date, time: '18:00', title: 'Duo', plan: [], ...(battle ? { battle: { rule: 'max' } } : {}) } })).body.message
+    await call(chat, 'POST /api/chat/answer', B, { id: m.id, action: 'accept' })
+    return m.id
+  }
+  const p1 = await plan('2026-12-10', true)
+  const p2 = await plan('2026-12-17', false)
+  const p3 = await plan('2026-12-18', false)
+  await call(chat, 'POST /api/chat/result', A, { id: p1, result: res(100) })
+  await call(chat, 'POST /api/chat/result', B, { id: p1, result: res(90) })
+  await call(chat, 'POST /api/chat/result', A, { id: p2, result: res(105, true) })
+  await call(chat, 'POST /api/chat/result', B, { id: p2, result: res(95) })
+  await call(chat, 'POST /api/chat/result', A, { id: p3, result: res(110) })   // Karim has not finished it
+  const h = await call(chat, 'GET /api/chat/duo', A, {}, `http://x/api/chat/duo?with=${B}`)
+  assert.equal(h.status, 200)
+  assert.equal(h.body.name, 'Karim')
+  assert.deepEqual(h.body.sessions.map(x => x.date), ['2026-12-17', '2026-12-10'])
+  assert.equal(h.body.sessions[0].me.ex[0].pr, true)
+  assert.equal(h.body.sessions[0].them.ex[0].w, 95)
+  assert.deepEqual(h.body.sessions[1].battle, { rule: 'max' })
+  // Karim sees the same sessions from his side; a stranger sees nothing of theirs.
+  const hb = await call(chat, 'GET /api/chat/duo', B, {}, `http://x/api/chat/duo?with=${A}`)
+  assert.equal(hb.body.sessions[0].me.ex[0].w, 95)
+  assert.deepEqual((await call(chat, 'GET /api/chat/duo', X, {}, `http://x/api/chat/duo?with=${A}`)).body.sessions, [])
+  assert.equal((await call(chat, 'GET /api/chat/duo', A, {}, 'http://x/api/chat/duo')).status, 400)
+  assert.equal((await call(chat, 'GET /api/chat/duo', null, {}, `http://x/api/chat/duo?with=${B}`)).status, 401)
+})

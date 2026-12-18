@@ -5325,7 +5325,7 @@ function doFinishWorkout({ end: endAt, auto, kcal } = {}) {
   })
   useStore.getState().autoBackupNow()
   // A session together: my result goes to the suggestion it was planned in (lib/battle.js).
-  if (w.duo?.pid) sendResult(w.duo.pid, resultOf(w, st.unit || 'kg')).catch(() => toast(t('Your result could not reach your gymbro. It is saved in your history.')))
+  if (w.duo?.pid) sendResult(w.duo.pid, resultOf(w, st.unit || 'kg', prs)).catch(() => toast(t('Your result could not reach your gymbro. It is saved in your history.')))
   useUI.getState().stopRest()
   // A hold still counting (a plank left unchecked, then Finish early) goes with the workout, as
   // on Discard: its bar is app-wide and would chime over the summary, and its callback writes

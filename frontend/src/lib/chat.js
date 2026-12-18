@@ -82,6 +82,9 @@ export async function savePlan(id, plan, rev) {
   catch (e) { if (e?.status === 409 && e.data?.message) keep(e.data.message); throw e }
 }
 /** My result of a session together (lib/battle.js resultOf). */
+/** The history of a duo, from the server: { name, sessions } (netlify/chat-core.mjs GET /api/chat/duo). */
+export const loadDuo = uid => api(`/api/chat/duo?with=${encodeURIComponent(uid)}`)
+
 export async function sendResult(id, result) {
   const m = keep((await post('/api/chat/result', { id, result }))?.message)
   loadSessions().catch(() => {})

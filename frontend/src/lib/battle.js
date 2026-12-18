@@ -8,8 +8,11 @@ const isWarm = s => (s?.phase ? s.phase === 'warmup' : !!s?.warmup)
 const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
 const r2 = v => Math.round(v * 100) / 100
 
-/** One person's result of a finished workout: per exercise the best set, the volume, the sets. */
-export function resultOf(w, unit = 'kg') {
+/**
+ * One person's result of a finished workout: per exercise the best set, the volume, the sets,
+ * and `pr` on the exercises where this workout set a record (`prs`, ids from sessionPrs).
+ */
+export function resultOf(w, unit = 'kg', prs = []) {
   const ex = []
   let vol = 0, sets = 0
   for (const e of w?.entries || []) {
@@ -21,7 +24,7 @@ export function resultOf(w, unit = 'kg') {
       if (s.r == null && s.sec == null) continue
       v += num(s.w) * num(s.r); n++
     }
-    ex.push({ id: e.id, w: r2(best.w || 0), r: best.r ?? 0, vol: Math.round(v), sets: n })
+    ex.push({ id: e.id, w: r2(best.w || 0), r: best.r ?? 0, vol: Math.round(v), sets: n, ...(prs.includes(e.id) ? { pr: true } : {}) })
     vol += v; sets += n
   }
   return { ex, vol: Math.round(vol), sets, unit: unit === 'lb' ? 'lb' : 'kg' }

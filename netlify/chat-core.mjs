@@ -38,7 +38,7 @@ const n = (v, max) => { const x = Number(v); return Number.isFinite(x) && x >= 0
 export function cleanResult(r) {
   if (!r || typeof r !== 'object') return null
   const ex = (Array.isArray(r.ex) ? r.ex : []).slice(0, 30).map(e => (e && typeof e.id === 'string' && e.id
-    ? { id: str(e.id, 60), w: n(e.w, 2000), r: n(e.r, 1000), vol: n(e.vol, 1e7), sets: n(e.sets, 100) } : null)).filter(Boolean)
+    ? { id: str(e.id, 60), w: n(e.w, 2000), r: n(e.r, 1000), vol: n(e.vol, 1e7), sets: n(e.sets, 100), ...(e.pr === true ? { pr: true } : {}) } : null)).filter(Boolean)
   return { ex, vol: n(r.vol, 1e8), sets: n(r.sets, 1000), unit: r.unit === 'lb' ? 'lb' : 'kg' }
 }
 
@@ -386,6 +386,30 @@ export function makeChat({ sbJson, friendIds, users, now = () => Date.now(), not
         return { id: m.id, c: m.conv_id, at: m.at, date: m.data.date, time: m.data.time, title: m.data.title || '', plan: cleanPlan(m.data.plan), with: going.map(id => ({ id, name: name(id) })), ...(m.data.battle ? { battle: m.data.battle } : {}), done: Object.keys(m.data.results || {}) }
       })
       return json(200, { sessions })
+    },
+
+    // The history of a duo: every planned session both of us finished, newest first, each one's
+    // result side by side. Only conversations we are both in; nothing of theirs outside them.
+    'GET /api/chat/duo': async (req, s, { json }) => {
+      if (!s.user) return json(401, { error: 'not signed in' })
+      const me = s.user.id
+      const them = new URL(req.url, 'http://x').searchParams.get('with') || ''
+      if (!them || them === me) return json(400, { error: 'who with?', code: 'missing' })
+      const convs = async u => rows(await sbJson(`/rest/v1/chat_members?uid=eq.${enc(u)}&select=conv_id`)).map(m => m.conv_id)
+      const mine = await convs(me)
+      const theirs = new Set(await convs(them))
+      const both = mine.filter(c => theirs.has(c))
+      const all = await users()
+      const who = all.find(u => u.id === them)
+      if (!who) return json(404, { error: 'not found', code: 'not-found' })
+      if (!both.length) return json(200, { name: nameOf(who), sessions: [] })
+      const list = rows(await sbJson(`/rest/v1/chat_messages?conv_id=in.(${both.map(enc).join(',')})&kind=eq.proposal&data->>status=eq.accepted&select=*&order=at.desc&limit=200`))
+      const sessions = list.filter(m => m.data?.results?.[me] && m.data?.results?.[them]).map(m => ({
+        id: m.id, c: m.conv_id, date: m.data.date, time: m.data.time, title: m.data.title || '',
+        ...(m.data.battle ? { battle: m.data.battle } : {}),
+        me: m.data.results[me], them: m.data.results[them]
+      }))
+      return json(200, { name: nameOf(who), sessions })
     }
   }
 

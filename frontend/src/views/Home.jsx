@@ -46,6 +46,7 @@ import { SpotifyCard } from '../components/SpotifyCard.jsx'
 import { NutritionCard } from '../components/NutritionCard.jsx'
 import { WeekCard } from '../components/WeekCard.jsx'
 import GymTrackNews, { ShortcutsRow } from '../components/GymTrackNews.jsx'
+import InstallOffer from '../components/InstallOffer.jsx'
 import PlannedTogether from '../components/PlannedTogether.jsx'
 import { isOn } from '../lib/modules.js'
 import { Arranged, CustomizeLink } from '../components/PageLayout.jsx'
@@ -178,6 +179,7 @@ export default function Home() {
     <DuoInviteCard />
     <PlannedTogether />
     <GymTrackNews />
+    <InstallOffer />
 
     <div className="card">
       {/* A running programme (lib/programmes.js) wrote this week's plan: where it stands, one tap from its screen. */}
