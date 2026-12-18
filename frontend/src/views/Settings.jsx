@@ -128,6 +128,7 @@ import ReminderSounds from '../components/ReminderSounds.jsx'
 import DisplayRows from '../components/DisplayRows.jsx'
 import { spotifyOf, openSpotify } from '../lib/spotify.ts'
 import GymbrosPage from '../components/GymbrosPage.jsx'
+import InstallGuide from '../components/InstallGuide.jsx'
 import { SPOTIFY_CLIENT_ID, spotifyTokens, spotifyLoginUrl, disconnectSpotify, deviceClient, loadProfileName } from '../lib/spotify-connect.ts'
 
 // GymTrack's own version number, shown in Settings (the build keeps openGym's for its update checks).
@@ -601,6 +602,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
   const pages = {
     modules: () => <ModulesPage />,
     gymbros: () => <GymbrosPage />,
+    guide: () => <InstallGuide />,
     // GymTrack: the Spotify playlist (lib/spotify.ts): the link, opened now (the warm-up) or when
     // a workout starts, and from the workout's ⋯ menu. The link pasted from Spotify, nothing else.
     music: () => <><SpotifyAccount />

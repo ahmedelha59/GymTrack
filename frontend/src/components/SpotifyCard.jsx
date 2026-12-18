@@ -25,7 +25,7 @@ export function SpotifyCard({ S }) {
   const connected = !!SPOTIFY_CLIENT_ID && spotifyConnected(localStorage)
   const ref = spotifyOf(S)
   if (!connected && !ref) return null
-  if (!connected) return <div className="card tap-host spotify-card">
+  if (!connected) return <div className="card tap-host spotify-card" data-tour="home-music">
     <CardHead icon="music" tint="var(--green)" eyebrow="Spotify" title={t('Open my playlist')}
       open={{ onClick: () => openSpotify(S.spotifyUrl) }} action={<Icon name="chevronRight" className="chev" />} />
   </div>
@@ -70,13 +70,13 @@ function SpotifyPlayer({ S, playlist }) {
     setTimeout(() => { load().catch(() => {}) }, 700)
   }
 
-  if (gone) return <div className="card tap-host spotify-card">
+  if (gone) return <div className="card tap-host spotify-card" data-tour="home-music">
     <CardHead icon="music" tint="var(--green)" eyebrow="Spotify" title={t('Connect Spotify again')}
       open={{ onClick: () => { window.location.hash = '#/settings/music' } }} action={<Icon name="chevronRight" className="chev" />} />
   </div>
 
   const onPlaylist = !!(playlist && now?.context === `spotify:${playlist.kind}:${playlist.id}`)
-  return <div className="card spotify-card">
+  return <div className="card spotify-card" data-tour="home-music">
     <CardHead icon="music" tint="var(--green)" eyebrow="Spotify"
       title={now ? now.title : now === null ? t('Nothing playing') : t('Loading…')}
       sub={now ? [now.artist, now.device].filter(Boolean).join(' · ') : null} />

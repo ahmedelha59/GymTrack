@@ -40,6 +40,10 @@ const KEY = 'gym_tour_v1'
      tick, a row this device does not have) is passed over rather than shown pointing at nothing. */
 export const STEPS = [
   { id: 'today', route: '/home', anchor: 'today' },
+  // GymTrack's own cards on Home, when this profile shows them.
+  { id: 'home-week', route: '/home', anchor: 'home-week', optional: true },
+  { id: 'home-nutrition', route: '/home', anchor: 'home-nutrition', optional: true },
+  { id: 'home-music', route: '/home', anchor: 'home-music', optional: true },
   { id: 'go-plan', route: '/home', anchor: 'tab-plan', go: '/plan' },
   { id: 'plan-mode', route: '/plan', anchor: 'plan-mode' },
   { id: 'plan-views', route: '/plan', anchor: 'plan-views' },
@@ -62,6 +66,8 @@ export const STEPS = [
   { id: 'go-home', route: '/stats', anchor: 'tab-home', go: '/home' },
   { id: 'go-settings', route: '/home', anchor: 'settings-gear', go: '/settings' },
   // Top to bottom, as the Settings screen lists them (#1105).
+  { id: 'settings-guide', route: '/settings', anchor: 'settings-guide', optional: true },
+  { id: 'settings-gymbros', route: '/settings', anchor: 'settings-gymbros', optional: true },
   { id: 'units', route: '/settings', anchor: 'settings-units' },
   { id: 'look', route: '/settings', anchor: 'settings-look' },
   { id: 'data', route: '/settings', anchor: 'settings-data' },

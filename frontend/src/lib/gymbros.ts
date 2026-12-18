@@ -11,6 +11,8 @@ export interface LiveData {
   ex?: { id: string; sets: LiveSet[] }[]
   /** A session together: the gymbro whose invitation this one said yes to. */
   join?: string
+  /** A session together asked for while mine already runs, until it is answered. */
+  invite?: { to: string; title: string; plan: PlanItem[]; at: number }
 }
 /** One exercise of a session together's workout, as a routine lists it. */
 export interface PlanItem { id: string; sets?: number; reps?: number; repsMin?: number; rest?: number; sec?: number }
@@ -43,7 +45,7 @@ export function liveSummary(active: ActiveLike | null | undefined, unit: string)
 }
 
 /** Whether two summaries differ in what a gymbro would see (so an unchanged one is not sent). */
-export const liveKey = (d: LiveData | null) => (d ? JSON.stringify([d.name, d.cur, d.ex]) : '')
+export const liveKey = (d: LiveData | null) => (d ? JSON.stringify([d.name, d.cur, d.ex, d.join || '', d.invite?.at || 0]) : '')
 
 const round = (v: number) => Math.round(v * 10) / 10
 const toUnit = (w: number, from: string | undefined, to: string) =>
@@ -98,6 +100,24 @@ export function duoPlan(routines: { ex?: Record<string, unknown>[] }[] | null | 
       out.push(item)
       if (out.length >= 30) return out
     }
+  }
+  return out
+}
+
+/** The workout a running session asks a gymbro to: its exercises in order, each with as many
+ *  work sets as it holds and the reps of its first one. No weights, as with a routine. */
+export function activePlan(active: { entries?: { id?: unknown; sets?: { r?: unknown; sec?: unknown; warm?: unknown; kind?: unknown }[] }[] } | null | undefined): PlanItem[] {
+  const out: PlanItem[] = []
+  for (const e of active?.entries || []) {
+    if (!e || typeof e.id !== 'string' || !e.id) continue
+    const sets = (e.sets || []).filter(s => s && !isWarm(s as SetLike))
+    const item: PlanItem = { id: e.id }
+    if (sets.length) item.sets = Math.min(20, sets.length)
+    const r = n(sets[0]?.r), sec = n(sets[0]?.sec)
+    if (r != null) item.reps = r
+    else if (sec != null) item.sec = sec
+    out.push(item)
+    if (out.length >= 30) break
   }
   return out
 }

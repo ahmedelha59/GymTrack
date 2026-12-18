@@ -22,8 +22,10 @@ export const PAGES = {
   alerts: { title: 'Timer alerts', icon: 'speaker', tint: 'var(--pink)' },
   // GymTrack: the Spotify playlist (lib/spotify.ts), opened before or during a workout.
   music: { title: 'Music', icon: 'music', tint: 'var(--green)', kw: 'music spotify playlist songs warm up warmup album podcast' },
+  // GymTrack: how to install the web app and turn notifications on (components/InstallGuide.jsx).
+  guide: { title: 'Install the app', icon: 'share', tint: 'var(--blue)', kw: 'install app home screen add safari chrome iphone android notifications turn on enable tutorial help how to pwa' },
   // GymTrack: friends who see each other's sessions live (components/GymbrosPage.jsx).
-  gymbros: { title: 'Gymbros', icon: 'person', tint: 'var(--acc)', kw: 'gymbro gymbros friend friends buddy partner together duo invite share live session' },
+  gymbros: { title: 'Gymbros', icon: 'person', tint: 'var(--acc)', kw: 'gymbro gymbros friend friends buddy partner together duo invite invites code pending accepted share live session' },
   reminders: { title: 'Reminders', icon: 'bell', tint: 'var(--red)', kw: 'reminder notification sound tone ringtone' },
   plan: { title: 'Plan & schedule', icon: 'calendar', tint: 'var(--orange)' },
   units: { title: 'Units & language', icon: 'ruler', tint: 'var(--teal)' },
@@ -71,6 +73,7 @@ export const PAGE_IDS = Object.keys(PAGES)
 // The root, top to bottom, under headings (#1105): what you change week to week, what you set once,
 // what openGym talks to, then housekeeping. Whether a row shows is onRoot's call.
 export const ROOT_GROUPS = [
+  { ids: ['guide'] },
   { title: 'Training', ids: ['workout', 'music', 'gymbros', 'alerts', 'plan', 'reminders'] },
   { title: 'Set once', ids: ['units', 'equipment', 'look', 'modules'] },
   { title: 'Connections', ids: ['watches', 'zepp', 'integrations', 'coach'] },
@@ -190,7 +193,6 @@ export const SEARCH = [
   { page: 'music', title: 'Spotify playlist', icon: 'music', tint: 'var(--green)', kw: 'spotify playlist music songs link album podcast warm up warmup' },
   { page: 'music', title: 'Connect Spotify', icon: 'music', tint: 'var(--green)', kw: 'spotify account sign in login premium play pause skip now playing' },
   { page: 'gymbros', title: 'Share my sessions live', icon: 'person', tint: 'var(--acc)', kw: 'gymbro friend buddy partner together duo live share session' },
-  { page: 'gymbros', title: 'Make an invite', icon: 'share', tint: 'var(--acc)', kw: 'invite code friend gymbro sign up join link' },
   { page: 'workout', title: 'Daily check-in', icon: 'moon', tint: 'var(--indigo)', mod: 'health', kw: 'check in checkin daily form readiness sleep energy soreness sore stress mood lighter deload tired how do you feel watch wrist' },
   { page: 'workout', title: 'Weigh in before workouts', icon: 'scale', tint: 'var(--green)', mod: 'body', kw: 'body weight weigh scale start' },
   { page: 'workout', title: 'Keep screen awake', icon: 'phoneScreen', tint: 'var(--yellow)', kw: 'wake lock screen sleep display on', when: c => c.wakeOK || !c.mobile },

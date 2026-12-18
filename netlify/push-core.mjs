@@ -13,6 +13,14 @@ const REMINDER_WINDOW_MIN = 15
 const MAX_SUBS_PER_USER = 10
 const MAX_ENDPOINT = 1024
 
+// GymTrack: the language a profile's notifications are written in. One picked in Settings is S.lang;
+// one never picked follows the phone, which says so in S.pushLang (frontend App.jsx).
+export function langOfState(S) {
+  if (!S) return ''
+  if (S.langAuto === true && typeof S.pushLang === 'string' && S.pushLang) return S.pushLang
+  return typeof S.lang === 'string' ? S.lang : ''
+}
+
 const deviceIdOf = v => (typeof v === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(v) ? v : '')
 const enc = encodeURIComponent
 
@@ -96,7 +104,7 @@ export function makePush({ env, sbJson, readState, send }) {
       const late = now ? minutesLate(chk.time, now) : NaN
       if (late >= 0 && late <= REMINDER_WINDOW_MIN) {
         const kind = checkinDueKind(checkinDueKeys(S, now.date))
-        if (kind && await claim(uid, 'last_checkin', now.date)) await sendPush(uid, checkinPush(S.lang, kind))
+        if (kind && await claim(uid, 'last_checkin', now.date)) await sendPush(uid, checkinPush(langOfState(S), kind))
       }
     }
     if (!rem.on) return
@@ -106,7 +114,7 @@ export function makePush({ env, sbJson, readState, send }) {
       const rid = nudgeFor(S, now.date)
       if (rid && await claim(uid, 'last_nudge', now.date)) {
         const routine = (S.routines || []).find(r => r?.id === rid)
-        await sendPush(uid, nudgePush(S.lang, toneOf(rem), routine, now.date))
+        await sendPush(uid, nudgePush(langOfState(S), toneOf(rem), routine, now.date))
       }
     }
     const late = minutesLate(rem.time, now)
@@ -116,7 +124,7 @@ export function makePush({ env, sbJson, readState, send }) {
     const rid = effectiveRoutineId(S, now.date)
     if (!rid) return   // rest day
     const routine = (S.routines || []).find(r => r?.id === rid)
-    if (await claim(uid, 'last_reminder', now.date)) await sendPush(uid, dayReminderPush(S.lang, routine))
+    if (await claim(uid, 'last_reminder', now.date)) await sendPush(uid, dayReminderPush(langOfState(S), routine))
   }
 
   async function dueTimers() {
@@ -172,7 +180,7 @@ export function makePush({ env, sbJson, readState, send }) {
     'POST /api/push/test': async (req, s, h) => {
       if (!s.user) return h.json(401, { error: 'not signed in' })
       const S = await readState(s.user.id)
-      await sendPush(s.user.id, testPush(S?.lang))
+      await sendPush(s.user.id, testPush(langOfState(S)))
       return h.json(200, { ok: true })
     },
 
@@ -186,7 +194,7 @@ export function makePush({ env, sbJson, readState, send }) {
       const S = await readState(s.user.id)
       const row = {
         uid: s.user.id, device_id: deviceIdOf(body.deviceId), due_at: new Date(Date.now() + sec * 1000).toISOString(),
-        next: cleanNext(body.next) || null, lang: typeof S?.lang === 'string' ? S.lang : null
+        next: cleanNext(body.next) || null, lang: langOfState(S) || null
       }
       const r = await sbJson('/rest/v1/push_timers', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify(row) })
       if (!r.ok) throw new Error('rest timer failed: ' + r.status)

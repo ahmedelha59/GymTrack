@@ -22,7 +22,7 @@ function fakeRest(users = USERS) {
     throw new Error('op ' + op)
   }
   const matches = (row, params) => params.every(([k, raw]) => {
-    if (k === 'select') return true
+    if (k === 'select' || k === 'order' || k === 'limit') return true
     if (k === 'or') return raw.replace(/^\(|\)$/g, '').split(',').some(p => { const [c, op, ...v] = p.split('.'); return test1(row, c, op, v.join('.')) })
     const [op, ...v] = raw.split('.')
     return test1(row, k, op, v.join('.'))
@@ -111,14 +111,36 @@ test('an invite is used once and links the new account to whoever made it', asyn
   assert.equal(await duo.openInvite('NOPE'), null)
 })
 
-test('open invites are capped: asking past five hands back the newest', async () => {
+test('invites: as many as wanted, each named, listed with who used it, cancelled when unused', async () => {
   const { sbJson, tables } = fakeRest()
   let t = 0
   const duo = makeDuo({ sbJson, now: () => 1e12 + (t += 1000) })
-  const codes = []
-  for (let i = 0; i < 6; i++) codes.push((await call(duo, 'POST /api/gymbros/invite', '1aaa')).body.code)
-  assert.equal(tables.gymbro_invites.length, 5)
-  assert.equal(codes[5], codes[4])
+  const mehdi = (await call(duo, 'POST /api/gymbros/invite', '1aaa', { name: '  Mehdi ' })).body
+  const sam = (await call(duo, 'POST /api/gymbros/invite', '1aaa', { name: 'Sam' })).body
+  assert.equal(mehdi.name, 'Mehdi')
+  assert.notEqual(mehdi.code, sam.code)
+  assert.equal(tables.gymbro_invites.length, 2)
+  // Karim signs up with Mehdi's code (it was handed on): the list says so.
+  const inv = await duo.openInvite(mehdi.code)
+  await duo.useInvite(inv, '2bbb')
+  const list = (await call(duo, 'GET /api/gymbros/invites', '1aaa')).body.invites
+  assert.deepEqual(list.map(x => [x.name, x.used, x.by || '']), [['Sam', false, ''], ['Mehdi', true, 'Karim']])
+  // Someone else sees none of them, and cannot cancel them.
+  assert.deepEqual((await call(duo, 'GET /api/gymbros/invites', '3ccc')).body.invites, [])
+  await call(duo, 'POST /api/gymbros/invite/cancel', '3ccc', { code: sam.code })
+  assert.equal(tables.gymbro_invites.length, 2)
+  // A used one stays; an open one goes.
+  await call(duo, 'POST /api/gymbros/invite/cancel', '1aaa', { code: mehdi.code })
+  await call(duo, 'POST /api/gymbros/invite/cancel', '1aaa', { code: sam.code })
+  assert.deepEqual(tables.gymbro_invites.map(x => x.name), ['Mehdi'])
+})
+
+test('open invites are capped at thirty', async () => {
+  const { sbJson, tables } = fakeRest()
+  const duo = makeDuo({ sbJson })
+  for (let i = 0; i < 30; i++) assert.equal((await call(duo, 'POST /api/gymbros/invite', '1aaa', { name: 'x' + i })).status, 200)
+  assert.equal((await call(duo, 'POST /api/gymbros/invite', '1aaa', { name: 'one more' })).status, 429)
+  assert.equal(tables.gymbro_invites.length, 30)
 })
 
 test('live sessions: only gymbros see them, stale ones disappear, finishing removes it', async () => {
@@ -184,4 +206,23 @@ test('a session together: the invite reaches only that gymbro, with a push, and 
   // Not a gymbro, or nothing to do: refused.
   assert.equal((await call(duo, 'POST /api/live/invite', '2bbb', { to: '3ccc', title: 'x', plan })).status, 404)
   assert.equal((await call(duo, 'POST /api/live/invite', '1aaa', { to: '2bbb', title: 'x', plan: [] })).status, 400)
+})
+
+test('a session together asked for while mine already runs keeps my sets and the invitation', async () => {
+  const db = fakeRest()
+  const duo = makeDuo({ sbJson: db.sbJson, notify: async () => 1, langOf: async () => 'fr' })
+  await call(duo, 'POST /api/gymbros/add', '1aaa', { who: 'Karim' })
+  await call(duo, 'POST /api/gymbros/accept', '2bbb', { id: '1aaa' })
+  const session = { name: 'Lower 2', start: 5, unit: 'kg', cur: '0251', ex: [{ id: '0251', sets: [{ w: 30, r: 8 }] }] }
+  const plan = [{ id: '0251', sets: 3, reps: 8 }]
+  const r = await call(duo, 'POST /api/live/invite', '1aaa', { to: '2bbb', title: 'Lower 2', plan, session })
+  assert.equal(r.status, 200)
+  assert.equal(typeof r.body.at, 'number')
+  const forB = (await call(duo, 'GET /api/live/gymbros', '2bbb')).body.live[0]
+  assert.equal(forB.invite.title, 'Lower 2')
+  assert.deepEqual(forB.data.ex, [{ id: '0251', sets: [{ w: 30, r: 8, sec: null }] }])
+  assert.equal(forB.data.start, 5)
+  // My next set keeps the invitation on my row until it is answered.
+  assert.equal((await call(duo, 'PUT /api/live', '1aaa', { data: { ...session, invite: { to: '2bbb', title: 'Lower 2', plan, at: r.body.at } } })).status, 200)
+  assert.equal((await call(duo, 'GET /api/live/gymbros', '2bbb')).body.live[0].invite.plan.length, 1)
 })

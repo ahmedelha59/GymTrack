@@ -24,7 +24,7 @@ export function WeekCard({ S }) {
   const bits = [t('{0} sessions', sum.sessions.length)]
   if (sum.fatigueAvg != null) bits.push(t('average fatigue {0}/5', fmtNum(sum.fatigueAvg)))
   if (sum.food) bits.push(fmtNum(sum.food.kcalAvg) + ' kcal')
-  return <div className="card tap-host week-card">
+  return <div className="card tap-host week-card" data-tour="home-week">
     <CardHead icon="calendar" tint="var(--indigo)" title={t('My week')} sub={bits.join(' · ')}
       open={{ onClick: weekSheet, haspopup: 'dialog' }} action={<Icon name="chevronRight" className="chev" />} />
   </div>

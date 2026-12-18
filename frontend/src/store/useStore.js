@@ -358,6 +358,8 @@ export function freshState() {
   // The first workout asks once how it should look, one exercise per page or the whole list
   // (components/LayoutPick.jsx). DEF has no mark: a profile from before never gets asked.
   s.layoutAsk = true
+  // GymTrack: a new profile gets the tour, not the What's new sheet (components/GymTrackNews.jsx).
+  s.newsSeen = 1
   // The brand's green (1.4.5). DEF stays on the old green, so only a copy made here gets this.
   s.accent = NEW_ACCENT
   return s

@@ -33,6 +33,11 @@ import './Tour.css'
 // What each stop says. Literal t() calls, so check-source-strings sees every one.
 const COPY = {
   today: () => [t('Today at a glance'), t('Today’s session lives here. One tap and you’re lifting. On a rest day it says so, no guilt trip.')],
+  'home-week': () => [t('My week'), t('Your last 7 days in one card: workouts, fatigue, food. Share it with the coach.')],
+  'home-nutrition': () => [t('Nutrition'), t('Calorie and protein targets on Home. Log a meal, the coach estimates it.')],
+  'home-music': () => [t('Spotify'), t('Your playlist on Home, one tap before the warm-up.')],
+  'settings-guide': () => [t('Install the app'), t('On your home screen, with reminders and gymbro invitations as notifications.')],
+  'settings-gymbros': () => [t('Train together'), t('Invite your friends. You see each other’s sets live, exercise by exercise.')],
   'go-plan': () => [t('Off to Plan'), t('Your routines live behind this tab. Tap Plan.')],
   'plan-mode': () => [t('Week or rotation'), t('Train on fixed weekdays, or run your routines in a loop where the next one waits for you.')],
   'plan-views': () => [t('Your routines'), t('Schedule says when, Routines says what. Build your own or grab a starter plan.')],

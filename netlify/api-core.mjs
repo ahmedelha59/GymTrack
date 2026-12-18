@@ -7,7 +7,7 @@
 // HttpOnly cookie, like openGym's own session cookie, so the frontend needs no Supabase code.
 // The sync rules are openGym's own (api/sync-stamps.js), imported, not copied.
 import { stampPut } from '../api/sync-stamps.js'
-import { makePush } from './push-core.mjs'
+import { makePush, langOfState } from './push-core.mjs'
 import { makeCoachProxy } from './coach-proxy.mjs'
 import { makeDuo, cleanInviteCode } from './duo-core.mjs'
 
@@ -144,7 +144,7 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send } = {}) {
   const duo = makeDuo({
     sbJson,
     notify: (uid, payload) => push.sendPush(uid, payload),
-    langOf: async uid => { try { return (await readState(uid))?.lang || '' } catch { return '' } }
+    langOf: async uid => { try { return langOfState(await readState(uid)) } catch { return '' } }
   })
 
   const routes = {

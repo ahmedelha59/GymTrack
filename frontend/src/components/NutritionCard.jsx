@@ -42,7 +42,7 @@ export function NutritionCard({ S }) {
   const tg = targetsFor(S)
   const tot = totalsOf(mealsOn(S, day))
   const set = !!S?.nutrition?.phase
-  return <div className="card tap-host nutrition-card">
+  return <div className="card tap-host nutrition-card" data-tour="home-nutrition">
     <CardHead icon="apple" tint="var(--red)" eyebrow={set ? phaseLabel(tg.phase) : null} title={t('Nutrition')}
       sub={set ? null : t('Pick your phase to get your calories and protein')}
       open={{ onClick: nutritionSheet, haspopup: 'dialog' }} action={<Icon name="chevronRight" className="chev" />} />

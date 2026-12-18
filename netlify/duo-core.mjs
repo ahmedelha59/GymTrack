@@ -14,7 +14,7 @@
 const enc = encodeURIComponent
 const INVITE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const INVITE_LEN = 8
-const MAX_OPEN_INVITES = 5
+const MAX_OPEN_INVITES = 30
 const MAX_GYMBROS = 20
 const LIVE_MAX_BYTES = 24 * 1024
 // A session not updated for this long is over, whatever its row says (a phone that died mid-set).
@@ -47,6 +47,12 @@ export function cleanLive(data) {
   const out = { name: str(data.name, 80), start: num(data.start, 1e14), unit: data.unit === 'lb' ? 'lb' : 'kg', cur: str(data.cur, 60), ex }
   const join = str(data.join, 60)
   if (join) out.join = join
+  // An invitation sent while my session already runs rides along with it until it is answered.
+  const inv = data.invite
+  if (inv && typeof inv === 'object' && typeof inv.to === 'string' && inv.to) {
+    const plan = cleanPlan(inv.plan)
+    if (plan.length) out.invite = { to: str(inv.to, 60), title: str(inv.title, 80), plan, at: num(inv.at, 1e14) || 0 }
+  }
   return JSON.stringify(out).length > LIVE_MAX_BYTES ? null : out
 }
 
@@ -188,22 +194,49 @@ export function makeDuo({ sbJson, now = () => Date.now(), notify = async () => 0
       return json(200, { ok: true })
     },
 
-    'POST /api/gymbros/invite': async (req, s, { json }) => {
+    // A one-use invite for a friend with no account, named after them ("Mehdi") so the list of
+    // invites says who each one was for. Any number may be open, up to MAX_OPEN_INVITES.
+    'POST /api/gymbros/invite': async (req, s, { json, readBody }) => {
       if (!s.user) return json(401, { error: 'not signed in' })
-      const open = await sbJson(`/rest/v1/gymbro_invites?from_uid=eq.${enc(s.user.id)}&used_by=is.null&select=code,created_at`)
-      const mine = open.ok && Array.isArray(open.body) ? open.body : []
-      // Asking again hands back the newest open code rather than piling up new ones.
-      if (mine.length >= MAX_OPEN_INVITES) {
-        const last = [...mine].sort((x, y) => String(y.created_at).localeCompare(String(x.created_at)))[0]
-        return json(200, { code: last.code })
-      }
+      const name = str((await readBody(req))?.name, 40).trim()
+      const open = await sbJson(`/rest/v1/gymbro_invites?from_uid=eq.${enc(s.user.id)}&used_by=is.null&select=code`)
+      if ((open.ok && Array.isArray(open.body) ? open.body : []).length >= MAX_OPEN_INVITES) return json(429, { error: 'too many open invites', code: 'too-many' })
       for (let i = 0; i < 3; i++) {
         const code = newInviteCode()
-        const r = await sbJson('/rest/v1/gymbro_invites', { method: 'POST', body: JSON.stringify({ code, from_uid: s.user.id, created_at: new Date(now()).toISOString() }) })
-        if (r.ok) return json(200, { code })
+        const row = { code, from_uid: s.user.id, created_at: new Date(now()).toISOString() }
+        let r = await sbJson('/rest/v1/gymbro_invites', { method: 'POST', body: JSON.stringify(name ? { ...row, name } : row) })
+        // A database without the name column yet (supabase/migrations/0005): the invite still works.
+        if (!r.ok && name && r.status === 400) r = await sbJson('/rest/v1/gymbro_invites', { method: 'POST', body: JSON.stringify(row) })
+        if (r.ok) return json(200, { code, name })
         if (r.status !== 409) break
       }
       return json(502, { error: 'could not make an invite' })
+    },
+
+    // My invites, newest first: who each was for, and whether it was used and by whom.
+    'GET /api/gymbros/invites': async (req, s, { json }) => {
+      if (!s.user) return json(401, { error: 'not signed in' })
+      const q = `/rest/v1/gymbro_invites?from_uid=eq.${enc(s.user.id)}&order=created_at.desc&limit=100`
+      let r = await sbJson(q + '&select=code,name,created_at,used_by,used_at')
+      if (!r.ok) r = await sbJson(q + '&select=code,created_at,used_by,used_at')
+      const rows = r.ok && Array.isArray(r.body) ? r.body : []
+      const byId = rows.some(x => x.used_by) ? new Map((await users()).map(u => [u.id, u])) : new Map()
+      const invites = rows
+        .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
+        .map(x => ({
+          code: x.code, name: x.name || '', at: Date.parse(x.created_at) || 0,
+          ...(x.used_by ? { used: true, by: nameOf(byId.get(x.used_by)), usedAt: Date.parse(x.used_at) || 0 } : { used: false }),
+        }))
+      return json(200, { invites })
+    },
+
+    // Takes back an invite nobody used yet.
+    'POST /api/gymbros/invite/cancel': async (req, s, { json, readBody }) => {
+      if (!s.user) return json(401, { error: 'not signed in' })
+      const code = cleanInviteCode((await readBody(req))?.code)
+      if (!code) return json(400, { error: 'code required' })
+      await sbJson(`/rest/v1/gymbro_invites?code=eq.${enc(code)}&from_uid=eq.${enc(s.user.id)}&used_by=is.null`, { method: 'DELETE' })
+      return json(200, { ok: true })
     },
 
     'PUT /api/live': async (req, s, { json, readBody }) => {
@@ -234,7 +267,11 @@ export function makeDuo({ sbJson, now = () => Date.now(), notify = async () => 0
       const plan = cleanPlan(body.plan)
       if (!plan.length) return json(400, { error: 'no exercises', code: 'missing' })
       const title = str(body.title, 80)
-      const data = { name: title, start: null, unit: body.unit === 'lb' ? 'lb' : 'kg', cur: '', ex: [], invite: { to, title, plan, at: now() } }
+      // Mine already running (body.session, its live summary): the invitation joins it.
+      const at = now()
+      const base = cleanLive(body.session) || { name: title, start: null, unit: body.unit === 'lb' ? 'lb' : 'kg', cur: '', ex: [] }
+      delete base.invite
+      const data = { ...base, invite: { to, title, plan, at } }
       const r = await sbJson('/rest/v1/live_sessions', {
         method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' },
         body: JSON.stringify({ uid: s.user.id, data, updated_at: new Date(now()).toISOString() })
@@ -243,7 +280,7 @@ export function makeDuo({ sbJson, now = () => Date.now(), notify = async () => 0
       const me = nameOf((await users()).find(u => u.id === s.user.id))
       let pushed = 0
       try { pushed = await notify(to, invitePush(await langOf(to), me, title)) } catch (e) { console.error('duo push failed', e?.message) }
-      return json(200, { ok: true, pushed })
+      return json(200, { ok: true, pushed, at })
     },
 
     // The sessions in progress of my gymbros, nobody else's.

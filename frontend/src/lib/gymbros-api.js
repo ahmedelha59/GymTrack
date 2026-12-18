@@ -6,7 +6,8 @@ import { t } from './i18n.js'
 
 const post = (path, body) => api(path, { method: 'POST', body: JSON.stringify(body || {}) })
 
-// `waiting`: my invitation to a session together, until the gymbro says yes ({ to, name, at }).
+// `waiting`: my invitation to a session together, until the gymbro says yes
+// ({ to, name, at, title, plan, go }: `go` starts mine on the yes, none when mine already runs).
 // `joining`: the gymbro whose invitation I said yes to, sent with my session while it runs.
 // `dismissed`: invitations set aside with Later (their `at`).
 export const useGymbros = create(() => ({ list: null, live: [], at: 0, waiting: null, joining: '', dismissed: [] }))
@@ -20,11 +21,17 @@ export async function loadGymbros() {
 export const addGymbro = who => post('/api/gymbros/add', { who })
 export const acceptGymbro = id => post('/api/gymbros/accept', { id })
 export const removeGymbro = id => post('/api/gymbros/remove', { id })
-export const makeInvite = async () => (await post('/api/gymbros/invite'))?.code || ''
+export const makeInvite = async (name = '') => (await post('/api/gymbros/invite', { name }))?.code || ''
+export const cancelInvite = code => post('/api/gymbros/invite/cancel', { code })
+/** My invites, newest first: [{ code, name, at, used, by }]. */
+export async function loadInvites() {
+  const r = await api('/api/gymbros/invites')
+  return Array.isArray(r?.invites) ? r.invites : []
+}
 
 export const putLive = data => api('/api/live', { method: 'PUT', body: JSON.stringify({ data }) })
 export const endLive = () => api('/api/live', { method: 'DELETE' })
-export const inviteLive = (to, title, plan, unit) => post('/api/live/invite', { to, title, plan, unit })
+export const inviteLive = (to, title, plan, unit, session) => post('/api/live/invite', { to, title, plan, unit, ...(session ? { session } : {}) })
 export async function loadLive() {
   const r = await api('/api/live/gymbros')
   const live = Array.isArray(r?.live) ? r.live : []
@@ -39,6 +46,7 @@ export function gymbroError(e) {
     case 'self': return t('That is you.')
     case 'full': return t('You have reached the limit of gymbros.')
     case 'missing': return t('Enter a name or an e-mail.')
+    case 'too-many': return t('Too many invites waiting. Cancel the ones nobody will use.')
     default: return t('Could not reach GymTrack. Try again.')
   }
 }

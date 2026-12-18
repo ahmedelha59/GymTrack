@@ -1,63 +1,75 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { Button } from './ui.jsx'
 import Icon from './Icon.jsx'
 import { startFlow, startBuiltSession } from '../sheets.jsx'
 import { useGymbros, loadGymbros, inviteLive, putLive, endLive, gymbroError } from '../lib/gymbros-api.js'
-import { duoPlan, duoJoined, openDuoInvite, DUO_INVITE_MS } from '../lib/gymbros.ts'
+import { duoPlan, activePlan, liveSummary, openDuoInvite } from '../lib/gymbros.ts'
+import { effectiveRoutineIds } from '../lib/history.ts'
+import { todayISO } from '../lib/format.ts'
 import { exerciseOf } from '../lib/exercises.ts'
 import { t } from '../lib/i18n.js'
 
-// A session together (GymTrack, netlify/duo-core.mjs). The one who asks picks a gymbro on Home;
-// the gymbro gets a notification and a card on their Home; once they say yes, both phones start:
-// theirs on the same exercises from their own numbers, mine on today's plan as usual.
+// A session together (GymTrack, netlify/duo-core.mjs). I pick a gymbro (on Home, in a running
+// session's menu, or on their row in Settings → Gymbros); they get a notification and a card on
+// their Home; once they say yes, their phone starts the same exercises from their own numbers, and
+// mine starts too, or simply goes on when it already runs. The yes and the time-out are watched by
+// GymbrosLive.jsx, so they land wherever I am in the app.
 
 const okFriends = list => (list || []).filter(f => f.status === 'ok')
 
-/** Home → "With a gymbro": pick one, send today's workout, wait for the yes. */
-export function duoStartSheet({ ids, routines, title }) {
-  useUI.getState().openSheet(close => <DuoStart close={close} ids={ids} routines={routines} title={title} />)
+/** Ask a gymbro to train together. `plan` is what they get (duoPlan, activePlan); `go` starts mine
+ *  on their yes, none when mine already runs. With `to` the gymbro is already picked. */
+export function duoStartSheet({ title, plan, go = null, to = null }) {
+  useUI.getState().openSheet(close => <DuoStart close={close} title={title} plan={plan} go={go} to={to} />)
 }
 
-function DuoStart({ close, ids, routines, title }) {
+/** Today's workout for a session together, from Home or anywhere else: the running session, or
+ *  today's plan. Null when there is neither. */
+export function duoToday() {
+  const S = useStore.getState().S
+  if (S.active) return { title: S.active.name || t('Workout'), plan: activePlan(S.active), go: null }
+  const ids = effectiveRoutineIds(S, todayISO())
+  const routines = ids.map(id => S.routines.find(r => r.id === id)).filter(Boolean)
+  const plan = duoPlan(routines)
+  if (!plan.length) return null
+  return { title: routines.map(r => r.name).join(' + '), plan, go: () => startFlow(ids) }
+}
+
+function DuoStart({ close, title, plan, go, to }) {
   const list = useGymbros(s => s.list)
-  const live = useGymbros(s => s.live)
   const waiting = useGymbros(s => s.waiting)
   const unit = useStore(s => s.S.unit || 'kg')
-  const share = useStore(s => s.S.gymbroLive !== false)
   const toast = useUI(s => s.toast)
   const [busy, setBusy] = useState(false)
+  const asked = useRef(false)
   useEffect(() => { if (!list) loadGymbros().catch(() => {}) }, [list])
-
-  // The yes: both start now. Mine is today's plan, the way the Start button starts it.
-  useEffect(() => {
-    if (!waiting || !duoJoined(live, waiting.to)) return
-    useGymbros.setState({ waiting: null })
-    if (!share) endLive().catch(() => {})
-    close()
-    toast(t('{0} is in. Let’s go!', waiting.name))
-    startFlow(ids)
-  }, [live, waiting])   // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Nobody answered in time: back to the list.
-  useEffect(() => {
-    if (!waiting) return
-    const id = setTimeout(() => { useGymbros.setState({ waiting: null }); endLive().catch(() => {}); toast(t('No answer from {0}.', waiting.name)) }, Math.max(0, waiting.at + DUO_INVITE_MS - Date.now()))
-    return () => clearTimeout(id)
-  }, [waiting])   // eslint-disable-line react-hooks/exhaustive-deps
+  // The yes (or no answer, or Cancel) ends the wait: the sheet goes with it.
+  useEffect(() => { if (waiting) asked.current = true; else if (asked.current) close() }, [waiting])   // eslint-disable-line react-hooks/exhaustive-deps
 
   const ask = async f => {
     setBusy(true)
     try {
-      await inviteLive(f.id, title, duoPlan(routines), unit)
-      useGymbros.setState({ waiting: { to: f.id, name: f.name, at: Date.now() } })
+      const S = useStore.getState().S
+      const session = !go && S.active ? liveSummary(S.active, unit) : null
+      const r = await inviteLive(f.id, title, plan, unit, session)
+      useGymbros.setState({ waiting: { to: f.id, name: f.name, at: r?.at || Date.now(), title, plan, go } })
+      // Mine already runs: nothing to wait for here, the yes shows as a toast.
+      if (!go) { toast(t('Invitation sent to {0}. You will see their sets as soon as they join.', f.name)); close() }
     } catch (e) { toast(gymbroError(e)) } finally { setBusy(false) }
   }
-  const cancel = () => { useGymbros.setState({ waiting: null }); endLive().catch(() => {}); close() }
-  const alone = () => { useGymbros.setState({ waiting: null }); endLive().catch(() => {}); close(); startFlow(ids) }
+  // Picked from their row: ask at once.
+  useEffect(() => {
+    if (!to || !list || asked.current || busy) return
+    const f = okFriends(list).find(x => x.id === to)
+    if (f) ask(f)
+  }, [to, list])   // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (waiting) return <>
+  const cancel = () => { useGymbros.setState({ waiting: null }); endLive().catch(() => {}); close() }
+  const alone = () => { useGymbros.setState({ waiting: null }); endLive().catch(() => {}); close(); go?.() }
+
+  if (waiting && go) return <>
     <h3>{t('Waiting for {0}', waiting.name)}</h3>
     <p className="muted" style={{ marginTop: 0 }}>{t('{0} got a notification for {1}. As soon as they join, your session starts too.', waiting.name, title)}</p>
     <div className="duo-wait" aria-live="polite"><span className="duo-dot" /><span className="duo-dot" /><span className="duo-dot" /></div>
@@ -71,7 +83,7 @@ function DuoStart({ close, ids, routines, title }) {
   return <>
     <h3>{t('Train with a gymbro')}</h3>
     <p className="muted" style={{ marginTop: 0 }}>{t('Pick who trains with you. They get {0} and start it from their own numbers.', title)}</p>
-    {list == null ? <div className="empty">{t('Loading…')}</div>
+    {list == null || (to && busy) ? <div className="empty">{t('Loading…')}</div>
       : !friends.length ? <div className="empty">{t('No gymbros yet. Add one in Settings → Gymbros.')}</div>
       : <div className="list">
         {friends.map(f => <button key={f.id} type="button" className="item" disabled={busy} onClick={() => ask(f)}>

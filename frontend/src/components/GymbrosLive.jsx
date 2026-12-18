@@ -1,7 +1,9 @@
 import { useEffect, useRef } from 'react'
 import { useStore } from '../store/useStore.js'
+import { useUI } from '../store/useUI.js'
+import { t } from '../lib/i18n.js'
 import { useGymbros, loadGymbros, putLive, endLive, loadLive } from '../lib/gymbros-api.js'
-import { liveSummary, liveKey } from '../lib/gymbros.ts'
+import { liveSummary, liveKey, duoJoined, DUO_INVITE_MS } from '../lib/gymbros.ts'
 
 // Sessions together (GymTrack, netlify/duo-core.mjs). Renders nothing. Signed in, with at least
 // one gymbro, while a session runs: sends its done sets as they are ticked (S.gymbroLive off keeps
@@ -21,7 +23,9 @@ export default function GymbrosLive() {
   const unit = useStore(s => s.S.unit || 'kg')
   const share = useStore(s => s.S.gymbroLive !== false)
   const list = useGymbros(s => s.list)
-  const waiting = useGymbros(s => !!s.waiting)
+  const wait = useGymbros(s => s.waiting)
+  const waiting = !!wait
+  const live = useGymbros(s => s.live)
   const joining = useGymbros(s => s.joining)
   const friends = (list || []).filter(f => f.status === 'ok').length
   const running = !!(user && active)
@@ -39,7 +43,9 @@ export default function GymbrosLive() {
 
   // Mine, a moment after each change. A session I joined says whose it joined.
   const summary = running && friends && share ? liveSummary(active, unit) : null
-  const data = summary && joining ? { ...summary, join: joining } : summary
+  let data = summary && joining ? { ...summary, join: joining } : summary
+  // An invitation I sent while mine runs rides along until it is answered (duo-core.mjs).
+  if (data && wait && !wait.go) data = { ...data, invite: { to: wait.to, title: wait.title, plan: wait.plan, at: wait.at } }
   const key = liveKey(data)
   useEffect(() => {
     if (!data || key === sent.current) return
@@ -53,6 +59,25 @@ export default function GymbrosLive() {
     sent.current = ''
     endLive().catch(() => {})
   }, [!!data])   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The gymbro said yes: mine starts now (or already runs), wherever I am in the app.
+  useEffect(() => {
+    if (!wait || !duoJoined(live, wait.to)) return
+    useGymbros.setState({ waiting: null })
+    useUI.getState().toast(t('{0} is in. Let’s go!', wait.name))
+    if (wait.go) { if (!share) endLive().catch(() => {}); wait.go() }
+  }, [live, wait])   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Nobody answered in time.
+  useEffect(() => {
+    if (!wait) return
+    const id = setTimeout(() => {
+      useGymbros.setState({ waiting: null })
+      if (wait.go) endLive().catch(() => {})
+      useUI.getState().toast(t('No answer from {0}.', wait.name))
+    }, Math.max(0, wait.at + DUO_INVITE_MS - Date.now()))
+    return () => clearTimeout(id)
+  }, [wait])   // eslint-disable-line react-hooks/exhaustive-deps
 
   // Theirs, while the page is in front: often while waiting for a yes, every 20 seconds in a
   // session, once a minute otherwise (an invitation also comes as a notification).

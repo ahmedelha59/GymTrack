@@ -176,7 +176,8 @@ describe('the stops', () => {
     expect(card().textContent).toMatch(/Step 1 of \d+/)
     expect(btn('Back')).toBeUndefined()
     await click(btn('Next'))
-    expect(step()).toBe('go-plan')
+    // GymTrack: its own Home cards come next when they are on screen (lib/tour.js).
+    expect(step()).toBe('home-nutrition')
     await click(btn('Back'))
     expect(step()).toBe('today')
     expect(readTour().at).toBe('today')
@@ -280,7 +281,9 @@ describe('the ways between screens', () => {
     expect(step()).toBe('go-settings')
     await click(anchor('settings-gear'))
     expect(where).toBe('/settings')
-    // top to bottom, as the screen lists them since #1105: Units & language comes before Look & Home
+    // GymTrack's Gymbros first, then top to bottom as the screen lists them since #1105
+    expect(step()).toBe('settings-gymbros')
+    await click(btn('Next'))
     expect(step()).toBe('units')
   })
 })

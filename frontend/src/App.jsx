@@ -262,6 +262,14 @@ function Shell() {
   const ownStep = profileStep(S)
   useEffect(() => { setWeightDecimals(ownStep && stepPlaces(ownStep) >= 2 ? 2 : S.wdec) }, [S.wdec, ownStep])
   useEffect(() => { document.documentElement.lang = lang }, [langV, lang])
+  // GymTrack: the server writes notifications in S.lang, which a profile that never picked one
+  // leaves at 'en' while this phone shows French. `pushLang` tells it the language on screen here.
+  // Written when this device's language changes, never in answer to another device's write, so two
+  // phones in two languages cannot bounce it (the last one opened wins).
+  useEffect(() => {
+    if (!user || S.langAuto !== true || S.pushLang === lang) return
+    useStore.getState().update(s => { s.pushLang = lang })
+  }, [user, lang])   // eslint-disable-line react-hooks/exhaustive-deps
   // Forward navigation starts at the top; going back lands where you left off.
   // The position is recorded from scroll events rather than read at route
   // change, because by then a shorter page may already have clamped it.

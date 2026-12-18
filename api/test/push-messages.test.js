@@ -9,7 +9,7 @@ test('localizes every server-generated notification in pt-BR', () => {
     tag: 'rest-timer',
   });
   assert.deepEqual(testPush('pt-BR'), {
-    title: 'openGym',
+    title: 'GymTrack',
     body: 'Notificação de teste ✅ É assim que os alertas aparecem.',
     tag: 'test',
   });
@@ -27,7 +27,7 @@ test('localizes every server-generated notification in id', () => {
     tag: 'rest-timer',
   });
   assert.deepEqual(testPush('id'), {
-    title: 'openGym',
+    title: 'GymTrack',
     body: 'Notifikasi uji coba ✅ Begini tampilan notifikasinya.',
     tag: 'test',
   });
@@ -43,8 +43,16 @@ test('localizes every server-generated notification in id', () => {
   });
 });
 
+// GymTrack: French, and a regional tag read as its language.
+test('localizes the server notifications in French', () => {
+  assert.equal(restTimerPush('fr').title, 'Repos terminé 💪');
+  assert.equal(restTimerPush('fr-FR').title, 'Repos terminé 💪');
+  assert.equal(dayReminderPush('fr', { name: 'Lower 2', emoji: '💪' }).title, '💪 Lower 2 aujourd’hui');
+  assert.equal(testPush('fr').title, 'GymTrack');
+});
+
 test('keeps the existing English copy as the fallback', () => {
-  assert.deepEqual(restTimerPush('fr'), restTimerPush('en'));
+  assert.deepEqual(restTimerPush('xx'), restTimerPush('en'));
   assert.equal(dayReminderPush('unknown', null).title, 'Workout planned today');
   assert.equal(testPush(undefined).body, 'Test notification ✅ This is what alerts look like.');
 });

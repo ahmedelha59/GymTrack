@@ -11,7 +11,8 @@ import { fmtNum, fmtDate, todayISO, isoOf, weekStartOf, weekDayOffset, DAYS, DAY
 import { t, tn, dateLocale } from '../lib/i18n.js'
 import { duoStartSheet, DuoInviteCard, hasGymbros } from '../components/DuoStart.jsx'
 import { useGymbros } from '../lib/gymbros-api.js'
-import { bwSheet, goalSheet, dayOverrideSheet, calendarSheet, starterPlanSheet, bwDeltaColor, weighInsSheet, workoutDetailSheet } from '../sheets.jsx'
+import { bwSheet, goalSheet, dayOverrideSheet, calendarSheet, starterPlanSheet, bwDeltaColor, weighInsSheet, workoutDetailSheet, startFlow } from '../sheets.jsx'
+import { duoPlan } from '../lib/gymbros.ts'
 import { startOrPreview, startPickerSheet } from '../components/StartSheets.jsx'
 import { daySessionsStatus } from '../lib/day-sessions.js'
 import { deriveSessionName } from '../lib/session-merge.js'
@@ -44,6 +45,7 @@ import { MeasurementsCard } from '../components/MeasurementsCard.jsx'
 import { SpotifyCard } from '../components/SpotifyCard.jsx'
 import { NutritionCard } from '../components/NutritionCard.jsx'
 import { WeekCard } from '../components/WeekCard.jsx'
+import GymTrackNews from '../components/GymTrackNews.jsx'
 import { isOn } from '../lib/modules.js'
 import { Arranged, CustomizeLink } from '../components/PageLayout.jsx'
 
@@ -172,6 +174,7 @@ export default function Home() {
     </div>
     <TrainerNotice />
     <DuoInviteCard />
+    <GymTrackNews />
 
     <div className="card">
       {/* A running programme (lib/programmes.js) wrote this week's plan: where it stands, one tap from its screen. */}
@@ -260,7 +263,7 @@ export default function Home() {
         </Button>
         {/* GymTrack: today's plan with a gymbro, both phones starting together (components/DuoStart.jsx). */}
         {user && duoOn && todayRoutines.length > 0 && !doneToday && <Button size="sm" variant="ghost" className="dim" icon="person"
-          onClick={() => duoStartSheet({ ids: effectiveRoutineIds(S, todayISO()), routines: todayRoutines, title: todayName })}>
+          onClick={() => { const ids = effectiveRoutineIds(S, todayISO()); duoStartSheet({ title: todayName, plan: duoPlan(todayRoutines), go: () => startFlow(ids) }) }}>
           {t('With a gymbro')}
         </Button>}
         {/* Rotation mode has no week strip, and the today row starts what is planned, so a day

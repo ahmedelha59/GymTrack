@@ -10,6 +10,14 @@ const COPY = {
     dayRoutineSuffix: 'today',
     dayBody: "It's on your plan. Let's go 💪",
   },
+  fr: {
+    restTitle: 'Repos terminé 💪',
+    restBody: 'C’est l’heure de ta série suivante.',
+    testBody: 'Notification de test ✅ Voilà à quoi ressemblent les alertes.',
+    dayFallbackTitle: 'Séance prévue aujourd’hui',
+    dayRoutineSuffix: 'aujourd’hui',
+    dayBody: 'C’est dans ton plan. On y va 💪',
+  },
   'pt-BR': {
     restTitle: 'Descanso terminado 💪',
     restBody: 'Hora da próxima série.',
@@ -44,7 +52,7 @@ const COPY = {
   },
 };
 
-const copyFor = lang => COPY[lang] || COPY.en;
+const copyFor = lang => COPY[lang] || COPY[String(lang || '').split('-')[0]] || COPY.en;
 
 // A routine's `emoji` field held a literal emoji until the glyph redesign; since then it holds
 // an icon key ('dumbbell', 'figureRun') that the app renders as an SVG. A push notification has
@@ -77,7 +85,7 @@ export function restTimerPush(lang, next = null) {
 export const cleanNext = v => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) : '');
 
 export function testPush(lang) {
-  return { title: 'openGym', body: copyFor(lang).testBody, tag: 'test' };
+  return { title: 'GymTrack', body: copyFor(lang).testBody, tag: 'test' };
 }
 
 export function dayReminderPush(lang, routine) {
@@ -105,6 +113,6 @@ const nudgeCopyFor = lang => {
 export function nudgePush(lang, tone, routine, iso) {
   const copy = nudgeCopyFor(lang)[NUDGE_COPY.en[tone] ? tone : 'friendly'];
   const line = copy.lines[lineIndex(iso, copy.lines.length)];
-  const name = routine?.name || 'openGym';
+  const name = routine?.name || 'GymTrack';
   return { title: copy.title, body: line.replace('{0}', () => name), tag: 'nudge' };
 }

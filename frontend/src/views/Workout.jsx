@@ -104,6 +104,8 @@ import { usesBands, setBandsOf, toggleSetBand, bandsOf } from '../lib/bands.js'
 import { BandChips } from '../components/Bands.jsx'
 import { isoDir } from '../lib/bidi.js'
 import BuddyLine from '../components/BuddyLine.jsx'
+import { duoStartSheet, duoToday, hasGymbros } from '../components/DuoStart.jsx'
+import { useGymbros } from '../lib/gymbros-api.js'
 
 // How long after a key starts a hold the same key is not yet its "Done" (#133). A USB button
 // that bounces, or a double press, sends two presses a moment apart: the first starts the hold,
@@ -1365,6 +1367,8 @@ const coveredTop = () => {
 function ActiveWorkout() {
   const nav = useNavigate()
   const S = useStore(s => s.S)
+  const user = useStore(s => s.user)
+  const gymbroList = useGymbros(s => s.list)
   const tourSandbox = useStore(s => s.tourSandbox)
   const update = useStore(s => s.update)
   // Whether "Ask the Coach" is on the exercise menu (lib/use-coach-gate.js).
@@ -2153,6 +2157,7 @@ function ActiveWorkout() {
       ui.pauseAuto()
     }
   }
+  const duoOn = !!user && hasGymbros(gymbroList)
   const openViewMenu = () => menuSheet({
     sections: [
       { items: [
@@ -2169,6 +2174,8 @@ function ActiveWorkout() {
         { icon: 'layout', label: t('Layout'), sub: LAYOUT_LABEL[workoutView] || LAYOUT_LABEL.cards, onClick: openLayoutMenu },
         // GymTrack: the playlist from Settings → Workout, in the Spotify app (lib/spotify.ts)
         spotifyOf(S) && { icon: 'music', label: t('Open my playlist'), sub: 'Spotify', onClick: () => openSpotify(S.spotifyUrl) },
+        // GymTrack: a session together, asked for once mine already runs (components/DuoStart.jsx)
+        duoOn && !A.backfill && !editing && { icon: 'person', label: t('Invite a gymbro'), sub: t('They do this workout with you'), onClick: () => { const d = duoToday(); if (d) duoStartSheet(d) } },
       ] },
       { more: [{ items: [
         !editing && { icon: 'clipboard', label: t('Add routine'), sub: t('Bring another routine into this session'), onClick: addRoutineToSessionSheet },
