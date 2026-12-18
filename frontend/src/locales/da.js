@@ -6444,4 +6444,5 @@ export default {
   "It keeps running until you choose what comes next.": "Det kører videre, indtil du vælger, hvad der skal ske.",
   "One more month": "En måned mere",
   "“{0}” has reached its end date": "“{0}” har nået sin slutdato",
+  'This invitation has passed.': 'This invitation has passed.',
 }

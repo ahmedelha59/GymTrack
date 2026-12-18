@@ -192,6 +192,8 @@ test('a session together: the invite reaches only that gymbro, with a push, and 
   assert.equal(sent.length, 1)
   assert.equal(sent[0][0], '2bbb')
   assert.match(sent[0][1].title, /^Ahmed t'invite/)
+  // No chat hooked up: the notification opens Home, where the card is.
+  assert.equal(sent[0][1].url, '#/home')
   const forB = (await call(duo, 'GET /api/live/gymbros', '2bbb')).body.live
   assert.deepEqual(forB[0].invite.plan, [{ id: '2289', sets: 3, reps: 10, rest: 90 }])
   assert.equal(forB[0].invite.title, 'Upper 3')
@@ -225,4 +227,28 @@ test('a session together asked for while mine already runs keeps my sets and the
   // My next set keeps the invitation on my row until it is answered.
   assert.equal((await call(duo, 'PUT /api/live', '1aaa', { data: { ...session, invite: { to: '2bbb', title: 'Lower 2', plan, at: r.body.at } } })).status, 200)
   assert.equal((await call(duo, 'GET /api/live/gymbros', '2bbb')).body.live[0].invite.plan.length, 1)
+})
+
+test('a session together: the invitation is also written into our chat, and its push opens it', async () => {
+  const db = fakeRest()
+  const sent = [], posted = []
+  const duo = makeDuo({
+    sbJson: db.sbJson, notify: async (uid, p) => { sent.push([uid, p]); return 1 }, langOf: async () => 'fr',
+    onInvite: async (...a) => { posted.push(a); return 'c0nv' }
+  })
+  const other = USERS.find(u => u.user_metadata.name === 'Karim').id
+  await call(duo, 'POST /api/gymbros/add', '1aaa', { who: 'Karim' })
+  await call(duo, 'POST /api/gymbros/accept', other, { id: '1aaa' })
+  const r = await call(duo, 'POST /api/live/invite', '1aaa', { to: other, title: 'Lower 2', plan: [{ id: '2289', sets: 3, reps: 10 }] })
+  assert.equal(r.status, 200)
+  assert.equal(r.body.conv, 'c0nv')
+  assert.deepEqual(posted[0].slice(0, 3), ['1aaa', other, 'Lower 2'])
+  assert.equal(posted[0][3], r.body.at)
+  assert.equal(posted[0][4], 'fr')
+  assert.equal(sent[0][1].url, '#/chat/c0nv')
+  // The chat failing never stops the invitation.
+  const duo2 = makeDuo({ sbJson: db.sbJson, notify: async (uid, p) => { sent.push([uid, p]); return 1 }, onInvite: async () => { throw new Error('down') } })
+  const r2 = await call(duo2, 'POST /api/live/invite', '1aaa', { to: other, title: 'Lower 2', plan: [{ id: '2289', sets: 3, reps: 10 }] })
+  assert.equal(r2.status, 200)
+  assert.equal(sent.at(-1)[1].url, '#/home')
 })

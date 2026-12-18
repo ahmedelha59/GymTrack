@@ -286,3 +286,22 @@ test('the history of a duo: sessions both finished, newest first, records kept; 
   assert.equal((await call(chat, 'GET /api/chat/duo', A, {}, 'http://x/api/chat/duo')).status, 400)
   assert.equal((await call(chat, 'GET /api/chat/duo', null, {}, `http://x/api/chat/duo?with=${B}`)).status, 401)
 })
+
+test('a session together asked from the workout: a message in the private chat (made if needed), no push of its own', async () => {
+  const { chat, tables, pushes } = setup()
+  const c = await chat.postLive(A, B, 'Lower 2', 1234, 'fr')
+  assert.match(c, /^[0-9a-f-]{36}$/i)
+  assert.equal(tables.chat_conversations.length, 1)
+  assert.equal(pushes.length, 0)
+  const page = await call(chat, 'GET /api/chat/messages', B, {}, 'http://x/api/chat/messages?c=' + c)
+  assert.equal(page.body.messages.length, 1)
+  const m = page.body.messages[0]
+  assert.equal(m.uid, A)
+  assert.equal(m.kind, 'text')
+  assert.match(m.body, /Lower 2/)
+  assert.deepEqual(m.data.live, { title: 'Lower 2', at: 1234 })
+  // Unread for Karim, and the same conversation the next time.
+  assert.equal((await call(chat, 'GET /api/chat', B)).body.convs[0].unread, 1)
+  assert.equal(await chat.postLive(B, A, 'Upper 1', 5678, 'en'), c)
+  assert.equal(tables.chat_conversations.length, 1)
+})

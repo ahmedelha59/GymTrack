@@ -4,8 +4,8 @@ import { useUI } from '../store/useUI.js'
 import { Button } from './ui.jsx'
 import Icon from './Icon.jsx'
 import { startFlow, startBuiltSession } from '../sheets.jsx'
-import { useGymbros, loadGymbros, inviteLive, putLive, endLive, gymbroError } from '../lib/gymbros-api.js'
-import { duoPlan, activePlan, liveSummary, openDuoInvite } from '../lib/gymbros.ts'
+import { useGymbros, loadGymbros, loadLive, inviteLive, putLive, endLive, gymbroError } from '../lib/gymbros-api.js'
+import { duoPlan, activePlan, liveSummary, openDuoInvite, DUO_INVITE_MS } from '../lib/gymbros.ts'
 import { effectiveRoutineIds } from '../lib/history.ts'
 import { todayISO } from '../lib/format.ts'
 import { exerciseOf } from '../lib/exercises.ts'
@@ -107,12 +107,7 @@ export function DuoInviteCard() {
   const inv = active ? null : openDuoInvite(live, Date.now(), dismissed)
   if (!inv) return null
   const plan = inv.invite.plan.filter(c => exerciseOf(c.id))
-  const join = () => {
-    if (!plan.length) { toast(t('None of these exercises are in your library.')); return }
-    useGymbros.setState({ joining: inv.id, dismissed: [...dismissed, inv.invite.at] })
-    putLive({ name: inv.invite.title, start: Date.now(), unit, cur: '', ex: [], join: inv.id }).catch(() => {})
-    startBuiltSession(plan, inv.invite.title, null, inv.invite.pid ? { duo: { pid: inv.invite.pid } } : null)
-  }
+  const join = () => joinDuoInvite(inv, unit, toast)
   const later = () => useGymbros.setState({ dismissed: [...dismissed, inv.invite.at] })
   return <div className="card duo-invite" role="status">
     <div className="row" style={{ gap: 10, alignItems: 'flex-start' }}>
@@ -126,6 +121,39 @@ export function DuoInviteCard() {
       <Button size="sm" variant="primary" onClick={join}>{t('Join')}</Button>
       <Button size="sm" variant="ghost" onClick={later}>{t('Later')}</Button>
     </div>
+  </div>
+}
+
+/** Starts the session a gymbro invited me to, as the Join button of the card or the chat. */
+export function joinDuoInvite(inv, unit, toast) {
+  const plan = inv.invite.plan.filter(c => exerciseOf(c.id))
+  if (!plan.length) { toast(t('None of these exercises are in your library.')); return false }
+  const { dismissed } = useGymbros.getState()
+  useGymbros.setState({ joining: inv.id, dismissed: [...dismissed, inv.invite.at] })
+  putLive({ name: inv.invite.title, start: Date.now(), unit, cur: '', ex: [], join: inv.id }).catch(() => {})
+  startBuiltSession(plan, inv.invite.title, null, inv.invite.pid ? { duo: { pid: inv.invite.pid } } : null)
+  return true
+}
+
+/** The invitation's message in the chat: Join while it is open, else that it has passed. */
+export function LiveInviteMsg({ m, mine }) {
+  const live = useGymbros(s => s.live)
+  const active = useStore(s => s.S.active)
+  const unit = useStore(s => s.S.unit || 'kg')
+  const toast = useUI(s => s.toast)
+  const at = m.data?.live?.at || 0
+  const fresh = Date.now() - at < DUO_INVITE_MS
+  const find = list => (list || []).find(x => x?.id === m.uid && x.invite?.at === at && x.invite.plan?.length)
+  const join = async () => {
+    let inv = find(live)
+    if (!inv) { try { inv = find(await loadLive()) } catch { inv = null } }
+    if (!inv) { toast(t('This invitation has passed.')); return }
+    joinDuoInvite(inv, unit, toast)
+  }
+  return <div className="chat-card duo-invite-msg">
+    <div className="tt">{m.body}</div>
+    {!mine && fresh && !active && <Button size="sm" variant="primary" onClick={join}>{t('Join')}</Button>}
+    {!fresh && <div className="ss muted">{t('This invitation has passed.')}</div>}
   </div>
 }
 

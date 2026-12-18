@@ -6504,4 +6504,5 @@ export default {
   "It keeps running until you choose what comes next.": "Sonrasına sen karar verene kadar devam eder.",
   "One more month": "Bir ay daha",
   "“{0}” has reached its end date": "“{0}” bitiş tarihine ulaştı",
+  'This invitation has passed.': 'This invitation has passed.',
 }

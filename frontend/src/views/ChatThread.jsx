@@ -7,6 +7,7 @@ import Icon from '../components/Icon.jsx'
 import ChatInput from '../components/ChatInput.jsx'
 import { menuSheet, confirmSheet } from '../sheets.jsx'
 import { PerfCard, ProposalCard, proposeSheet, sharePerfSheet, reactSheet } from '../components/ChatCards.jsx'
+import { LiveInviteMsg } from '../components/DuoStart.jsx'
 import { useChat, loadConvs, loadMessages, setOpen, sendText, leaveGroup, convTitle } from '../lib/chat.js'
 import { fmtChatTimestamp } from '../lib/format.ts'
 import { t } from '../lib/i18n.js'
@@ -89,9 +90,10 @@ export default function ChatThread() {
           const prev = msgs[i - 1]
           const who = !mine && conv?.kind === 'group' && prev?.uid !== m.uid ? members.find(x => x.id === m.uid)?.name : ''
           const reacts = reactionCounts(m.reactions)
-          return <div key={m.id} className={'msg ' + (mine ? 'user' : 'coach') + (m.kind !== 'text' ? ' wide' : '')}>
+          return <div key={m.id} className={'msg ' + (mine ? 'user' : 'coach') + (m.kind !== 'text' || m.data?.live ? ' wide' : '')}>
             {who && <div className="msg-who">{who}</div>}
             {m.kind === 'proposal' ? <ProposalCard m={m} members={members} me={me} />
+              : m.data?.live ? <LiveInviteMsg m={m} mine={mine} />
               : m.kind === 'perf' ? <button type="button" className="chat-card-b" onClick={() => reactSheet(m)}><PerfCard m={m} /></button>
               : <button type="button" className="bub" onClick={() => reactSheet(m)}>{m.body}</button>}
             {!!reacts.length && <div className="chat-reacts">{reacts.map(([e, n]) => <span key={e}>{e}{n > 1 ? ' ' + n : ''}</span>)}</div>}

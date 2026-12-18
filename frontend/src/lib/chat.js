@@ -145,9 +145,34 @@ export function startChat() {
   const stop = listen({
     table: 'chat_messages', getToken,
     onChange: c => { if (c.record) onRow(c.record) },
-    onOpen: () => { useChat.setState({ live: true }); loadConvs().catch(() => {}); loadSessions().catch(() => {}) }
+    onOpen: () => { useChat.setState({ live: true }); catchUp() }
   })
-  stopRt = () => { stop(); stopRt = null; useChat.setState({ live: false }) }
+  // Back to the front (or back online): what came in meanwhile, and a fresh link. iOS suspends a
+  // home-screen app in the background and its socket with it, so nothing arrives until this runs.
+  let hiddenAt = 0
+  const onVis = () => {
+    if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return }
+    const long = hiddenAt && Date.now() - hiddenAt > 15 * 1000
+    hiddenAt = 0
+    if (long) stop.kick(); else catchUp()
+  }
+  const onBack = () => stop.kick()
+  document.addEventListener('visibilitychange', onVis)
+  window.addEventListener('online', onBack)
+  window.addEventListener('pageshow', onBack)
+  stopRt = () => {
+    stop(); stopRt = null; useChat.setState({ live: false })
+    document.removeEventListener('visibilitychange', onVis)
+    window.removeEventListener('online', onBack)
+    window.removeEventListener('pageshow', onBack)
+  }
   return stopRt
+}
+/** Everything the link may have missed: the list, the planned sessions, the open conversation. */
+export function catchUp() {
+  loadConvs().catch(() => {})
+  loadSessions().catch(() => {})
+  const open = useChat.getState().open
+  if (open) loadMessages(open).catch(() => {})
 }
 export function stopChat() { stopRt?.(); useChat.setState({ me: '', convs: null, msgs: {}, more: {}, open: '', sessions: [] }) }

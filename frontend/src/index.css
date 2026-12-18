@@ -171,6 +171,7 @@
 .chat-card-b{all:unset;display:block;width:100%;cursor:pointer}
 .chat-card{background:var(--surface);border-radius:18px;padding:14px 16px;border:1px solid var(--sep-op);width:100%;box-sizing:border-box}
 .msg.user .chat-card{border-color:var(--acc)}
+.duo-invite-msg{display:flex;flex-direction:column;gap:10px;align-items:flex-start}
 .chat-card-eyebrow{display:flex;align-items:center;gap:6px;font-size:var(--fs-caption);font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--acc-ink);margin-bottom:4px}
 .chat-card-eyebrow svg{width:14px;height:14px}
 .chat-card-h{font-size:var(--fs-headline,1.0625rem);font-weight:700;letter-spacing:-.015em}

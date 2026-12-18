@@ -6504,4 +6504,5 @@ export default {
   "It keeps running until you choose what comes next.": "다음을 고를 때까지 계속 진행돼요.",
   "One more month": "한 달 더",
   "“{0}” has reached its end date": "“{0}”이(가) 종료일에 도달했어요",
+  'This invitation has passed.': 'This invitation has passed.',
 }

@@ -6436,4 +6436,5 @@ export default {
   "It keeps running until you choose what comes next.": "次を選ぶまで続きます。",
   "One more month": "あと1か月",
   "“{0}” has reached its end date": "「{0}」が終了日になりました",
+  'This invitation has passed.': 'This invitation has passed.',
 }

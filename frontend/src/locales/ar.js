@@ -6559,4 +6559,5 @@ export default {
   "It keeps running until you choose what comes next.": "يستمر حتى تختار ما يأتي بعده.",
   "One more month": "شهر إضافي",
   "“{0}” has reached its end date": "وصل ”{0}“ إلى تاريخ انتهائه",
+  'This invitation has passed.': 'This invitation has passed.',
 }

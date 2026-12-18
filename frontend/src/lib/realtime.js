@@ -30,12 +30,25 @@ export function changeOf(frame) {
 }
 
 /**
+ * Whether a server frame says our channel is gone while the socket stays open (an expired token,
+ * a join refused): the socket must then be dropped and opened again, or nothing more arrives.
+ */
+export function channelLost(frame, topic) {
+  if (!frame) return false
+  if (frame.topic === topic && (frame.event === 'phx_error' || frame.event === 'phx_close')) return true
+  if (frame.topic === topic && frame.event === 'phx_reply' && frame.payload?.status === 'error') return true
+  return frame.event === 'system' && frame.payload?.status === 'error'
+}
+
+/**
  * Listen to one table. `getToken` returns { url, key, token } (or null when signed out).
  * Reconnects by itself (1 s, 2 s, 4 s… up to 30 s) and sends a fresh token before the old one
- * runs out. Returns stop().
+ * runs out. A socket that stops answering (iOS suspends an app in the background and leaves its
+ * socket dead but "open") is dropped after two missed heartbeats. Returns stop(), and stop.kick()
+ * reconnects at once (the app coming back to the front).
  */
 export function listen({ table, topic = 'realtime:' + table, getToken, onChange, onOpen, WS = globalThis.WebSocket }) {
-  let ws = null, ref = 0, stopped = false, retry = 0, beat = null, renew = null, wait = null
+  let ws = null, ref = 0, stopped = false, retry = 0, beat = null, renew = null, wait = null, heard = 0
   const send = m => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)) }
   const clear = () => { clearInterval(beat); clearInterval(renew); beat = renew = null }
 
@@ -48,8 +61,12 @@ export function listen({ table, topic = 'realtime:' + table, getToken, onChange,
     ws = new WS(socketUrl(cfg.url, cfg.key))
     ws.onopen = () => {
       retry = 0
+      heard = Date.now()
       send(joinMsg(topic, table, cfg.token, String(++ref)))
-      beat = setInterval(() => send(heartbeatMsg(String(++ref))), HEARTBEAT_MS)
+      beat = setInterval(() => {
+        if (Date.now() - heard > HEARTBEAT_MS * 2 + 5000) { try { ws?.close() } catch {} return }
+        send(heartbeatMsg(String(++ref)))
+      }, HEARTBEAT_MS)
       renew = setInterval(async () => {
         try { const next = await getToken(); if (next?.token) send(tokenMsg(topic, next.token, String(++ref))) } catch {}
       }, TOKEN_MS)
@@ -58,6 +75,8 @@ export function listen({ table, topic = 'realtime:' + table, getToken, onChange,
     ws.onmessage = e => {
       let f = null
       try { f = JSON.parse(e.data) } catch { return }
+      heard = Date.now()
+      if (channelLost(f, topic)) { try { ws?.close() } catch {} return }
       const c = changeOf(f)
       if (c) onChange(c)
     }
@@ -70,10 +89,18 @@ export function listen({ table, topic = 'realtime:' + table, getToken, onChange,
     wait = setTimeout(open, ms)
   }
   open()
-  return function stop() {
+  function stop() {
     stopped = true
     clearTimeout(wait); clear()
     try { ws?.close() } catch {}
     ws = null
   }
+  stop.kick = () => {
+    if (stopped) return
+    retry = 0
+    if (ws) { const old = ws; ws = null; clear(); old.onclose = null; try { old.close() } catch {} }
+    clearTimeout(wait)
+    open()
+  }
+  return stop
 }

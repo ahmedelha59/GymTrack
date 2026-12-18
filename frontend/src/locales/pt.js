@@ -6504,4 +6504,5 @@ export default {
   "It keeps running until you choose what comes next.": "Continua a correr até escolheres o que vem a seguir.",
   "One more month": "Mais um mês",
   "“{0}” has reached its end date": "«{0}» chegou à data de fim",
+  'This invitation has passed.': 'Este convite já passou.',
 }

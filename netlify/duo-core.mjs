@@ -87,7 +87,7 @@ export function invitePush(lang, from, title) {
  * @param {Function} o.sbJson  Supabase call with the service key: (path, init) => {ok,status,body}
  * @param {Function} [o.now]
  */
-export function makeDuo({ sbJson, now = () => Date.now(), notify = async () => 0, langOf = async () => '' }) {
+export function makeDuo({ sbJson, now = () => Date.now(), notify = async () => 0, langOf = async () => '', onInvite = async () => '' }) {
   async function users() {
     const r = await sbJson('/auth/v1/admin/users?per_page=1000')
     return r.ok ? (r.body?.users || []) : []
@@ -281,9 +281,14 @@ export function makeDuo({ sbJson, now = () => Date.now(), notify = async () => 0
       })
       if (!r.ok) throw new Error('invite write failed: ' + r.status)
       const me = nameOf((await users()).find(u => u.id === s.user.id))
+      const lang = await langOf(to)
+      // Also a message in our private conversation, so it can be found there, and the
+      // notification opens that conversation (Home, where the card is, when there is none).
+      let conv = ''
+      try { conv = await onInvite(s.user.id, to, title, at, lang) || '' } catch (e) { console.error('duo chat failed', e?.message) }
       let pushed = 0
-      try { pushed = await notify(to, invitePush(await langOf(to), me, title)) } catch (e) { console.error('duo push failed', e?.message) }
-      return json(200, { ok: true, pushed, at })
+      try { pushed = await notify(to, { ...invitePush(lang, me, title), url: conv ? `#/chat/${conv}` : '#/home' }) } catch (e) { console.error('duo push failed', e?.message) }
+      return json(200, { ok: true, pushed, at, conv })
     },
 
     // The sessions in progress of my gymbros, nobody else's.

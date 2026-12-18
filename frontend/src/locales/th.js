@@ -6515,4 +6515,5 @@ export default {
   "It keeps running until you choose what comes next.": "โปรแกรมจะทำงานต่อจนกว่าคุณจะเลือกขั้นต่อไป",
   "One more month": "อีกหนึ่งเดือน",
   "“{0}” has reached its end date": "“{0}” ถึงวันสิ้นสุดแล้ว",
+  'This invitation has passed.': 'This invitation has passed.',
 }

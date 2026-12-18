@@ -6497,4 +6497,5 @@ export default {
   "It keeps running until you choose what comes next.": "在你決定下一步之前，它會繼續進行。",
   "One more month": "再加一個月",
   "“{0}” has reached its end date": "「{0}」已到結束日期",
+  'This invitation has passed.': 'This invitation has passed.',
 }

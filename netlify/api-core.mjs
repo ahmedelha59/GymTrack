@@ -145,6 +145,8 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send } = {}) {
   const duo = makeDuo({
     sbJson,
     notify: (uid, payload) => push.sendPush(uid, payload),
+    // `chat` is made further down; this only runs on a request, once both exist.
+    onInvite: (from, to, title, at, lang) => chat.postLive(from, to, title, at, lang),
     langOf: async uid => { try { return langOfState(await readState(uid)) } catch { return '' } }
   })
 

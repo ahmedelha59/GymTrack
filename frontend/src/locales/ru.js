@@ -6508,4 +6508,5 @@ export default {
   "It keeps running until you choose what comes next.": "Она продолжается, пока ты не решишь, что дальше.",
   "One more month": "Ещё месяц",
   "“{0}” has reached its end date": "«{0}» дошла до даты окончания",
+  'This invitation has passed.': 'This invitation has passed.',
 }

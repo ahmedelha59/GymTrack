@@ -6507,4 +6507,5 @@ export default {
   "It keeps running until you choose what comes next.": "Addig fut tovább, amíg nem döntesz a folytatásról.",
   "One more month": "Még egy hónap",
   "“{0}” has reached its end date": "„{0}” elérte a befejezési dátumát",
+  'This invitation has passed.': 'This invitation has passed.',
 }

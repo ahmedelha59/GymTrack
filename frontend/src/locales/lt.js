@@ -6500,4 +6500,5 @@ export default {
   "It keeps running until you choose what comes next.": "Ji tęsiasi, kol pasirinksi, kas toliau.",
   "One more month": "Dar mėnuo",
   "“{0}” has reached its end date": "„{0}“ pasiekė pabaigos datą",
+  'This invitation has passed.': 'This invitation has passed.',
 }

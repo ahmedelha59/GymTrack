@@ -6411,4 +6411,5 @@ export default {
   "It keeps running until you choose what comes next.": "היא ממשיכה עד שתבחרו מה הלאה.",
   "One more month": "עוד חודש",
   "“{0}” has reached its end date": "”{0}” הגיעה לתאריך הסיום",
+  'This invitation has passed.': 'This invitation has passed.',
 }

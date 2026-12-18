@@ -6470,4 +6470,5 @@ export default {
   "It keeps running until you choose what comes next.": "Běží dál, dokud nevybereš, co dál.",
   "One more month": "O měsíc víc",
   "“{0}” has reached its end date": "„{0}“ dosáhl data konce",
+  'This invitation has passed.': 'This invitation has passed.',
 }

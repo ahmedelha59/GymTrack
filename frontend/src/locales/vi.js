@@ -6470,4 +6470,5 @@ export default {
   "It keeps running until you choose what comes next.": "Nó vẫn chạy cho đến khi bạn chọn bước tiếp theo.",
   "One more month": "Thêm một tháng",
   "“{0}” has reached its end date": "“{0}” đã đến ngày kết thúc",
+  'This invitation has passed.': 'This invitation has passed.',
 };

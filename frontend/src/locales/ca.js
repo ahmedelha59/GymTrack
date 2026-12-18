@@ -6533,4 +6533,5 @@ export default {
   "It keeps running until you choose what comes next.": "Continua funcionant fins que triïs què ve després.",
   "One more month": "Un mes més",
   "“{0}” has reached its end date": "«{0}» ha arribat a la data de fi",
+  'This invitation has passed.': 'This invitation has passed.',
 }

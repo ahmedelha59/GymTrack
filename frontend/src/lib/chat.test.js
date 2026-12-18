@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 
 vi.mock('./api.js', () => ({ api: vi.fn(async () => ({})) }))
 const { useChat, mergeMsg, rowToMsg, onRow, unreadTotal, proposalInstant, convTitle } = await import('./chat.js')
-const { socketUrl, joinMsg, changeOf, listen } = await import('./realtime.js')
+const { socketUrl, joinMsg, changeOf, listen, channelLost } = await import('./realtime.js')
 const { bestSet, perfFromWorkout, volumeOf } = await import('./chat-perf.js')
 
 const row = (id, c, uid, created, extra = {}) => ({ id, conv_id: c, uid, kind: 'text', body: id, data: {}, reactions: {}, at: null, created_at: created, ...extra })
@@ -76,6 +76,36 @@ describe('realtime protocol', () => {
     expect(got.map(c => c.record.id)).toEqual(['m'])
     stop()
     expect(sockets[0].closed).toBe(true)
+  })
+  it('sees a channel the server dropped (expired token, refused join) while the socket stays open', () => {
+    const T = 'realtime:chat_messages'
+    expect(channelLost({ topic: T, event: 'phx_error', payload: {} }, T)).toBe(true)
+    expect(channelLost({ topic: T, event: 'phx_close', payload: {} }, T)).toBe(true)
+    expect(channelLost({ topic: T, event: 'phx_reply', payload: { status: 'error' } }, T)).toBe(true)
+    expect(channelLost({ topic: T, event: 'system', payload: { status: 'error', message: 'Token has expired' } }, T)).toBe(true)
+    expect(channelLost({ topic: T, event: 'phx_reply', payload: { status: 'ok' } }, T)).toBe(false)
+    expect(channelLost({ topic: 'phoenix', event: 'phx_reply', payload: { status: 'ok' } }, T)).toBe(false)
+  })
+  it('opens a new socket when the channel is lost, and at once on kick (back to the front)', async () => {
+    const sockets = []
+    class FakeWS {
+      constructor(url) { this.url = url; this.sent = []; this.readyState = 1; sockets.push(this); setTimeout(() => this.onopen?.(), 0) }
+      send(m) { this.sent.push(JSON.parse(m)) }
+      close() { this.closed = true; setTimeout(() => this.onclose?.(), 0) }
+    }
+    let opened = 0
+    const stop = listen({ table: 'chat_messages', getToken: async () => ({ url: 'https://x.supabase.co', key: 'k', token: 't' }), onChange: () => {}, onOpen: () => opened++, WS: FakeWS })
+    await new Promise(r => setTimeout(r, 10))
+    stop.kick()
+    await new Promise(r => setTimeout(r, 10))
+    expect(sockets).toHaveLength(2)
+    expect(sockets[0].closed).toBe(true)
+    expect(opened).toBe(2)
+    sockets[1].onmessage({ data: JSON.stringify({ topic: 'realtime:chat_messages', event: 'phx_error', payload: {} }) })
+    expect(sockets[1].closed).toBe(true)
+    await new Promise(r => setTimeout(r, 1100))
+    expect(sockets).toHaveLength(3)
+    stop()
   })
 })
 

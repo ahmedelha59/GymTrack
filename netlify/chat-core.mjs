@@ -113,7 +113,7 @@ export function makeChat({ sbJson, friendIds, users, now = () => Date.now(), not
     return conv
   }
 
-  async function insertMsg(conv, members, uid, msg) {
+  async function insertMsg(conv, members, uid, msg, { push = true } = {}) {
     const r = await sbJson('/rest/v1/chat_messages', {
       method: 'POST', headers: { Prefer: 'return=representation' },
       body: JSON.stringify({ conv_id: conv.id, uid, ...msg })
@@ -124,6 +124,7 @@ export function makeChat({ sbJson, friendIds, users, now = () => Date.now(), not
     await sbJson(`/rest/v1/chat_conversations?id=eq.${enc(conv.id)}`, { method: 'PATCH', body: JSON.stringify({ last_at: at }) })
     await sbJson(`/rest/v1/chat_members?conv_id=eq.${enc(conv.id)}&uid=eq.${enc(uid)}`, { method: 'PATCH', body: JSON.stringify({ read_at: at }) })
     // A push to everyone else, unless the conversation is on their screen right now.
+    if (!push) return outMsg(m)
     const all = await users()
     const from = nameOf(all.find(u => u.id === uid))
     for (const mem of members) {
@@ -135,6 +136,32 @@ export function makeChat({ sbJson, friendIds, users, now = () => Date.now(), not
       } catch (e) { console.error('chat push failed', e?.message) }
     }
     return outMsg(m)
+  }
+
+  // The private conversation of two gymbros, made the first time it is needed.
+  async function dmWith(a, b) {
+    const key = dmKey(a, b)
+    const find = async () => rows(await sbJson(`/rest/v1/chat_conversations?dm_key=eq.${enc(key)}&select=id`))[0]
+    const had = await find()
+    if (had) return { id: had.id, kind: 'dm' }
+    const conv = await createConv({ kind: 'dm', dm_key: key, created_by: a }, [a, b])
+    // Two first messages at once: the other request made it.
+    const got = conv || await find()
+    return got ? { id: got.id, kind: 'dm' } : null
+  }
+
+  /**
+   * A session together asked from the workout (duo-core.mjs POST /api/live/invite): written into
+   * the private conversation too, so it is found there, with no push of its own (the invitation
+   * sends one). In the invited one's language. Returns the conversation's id, or ''.
+   */
+  async function postLive(from, to, title, at, lang) {
+    const conv = await dmWith(from, to)
+    if (!conv) return ''
+    const fr = String(lang || '').startsWith('fr')
+    const body = fr ? `On s'entraîne ensemble ? Je lance « ${title || 'ma séance'} ».` : `Train with me? I'm starting “${title || 'my workout'}”.`
+    await insertMsg(conv, await membersOf(conv.id), from, { kind: 'text', body, data: { live: { title, at } } }, { push: false })
+    return conv.id
   }
 
   async function msgOf(id) {
@@ -199,16 +226,8 @@ export function makeChat({ sbJson, friendIds, users, now = () => Date.now(), not
       if (!s.user) return json(401, { error: 'not signed in' })
       const to = (await readBody(req)).to
       if (typeof to !== 'string' || !(await friendIds(s.user.id)).includes(to)) return json(404, { error: 'not a gymbro', code: 'not-found' })
-      const key = dmKey(s.user.id, to)
-      const had = rows(await sbJson(`/rest/v1/chat_conversations?dm_key=eq.${enc(key)}&select=id`))[0]
-      if (had) return json(200, { id: had.id })
-      const conv = await createConv({ kind: 'dm', dm_key: key, created_by: s.user.id }, [s.user.id, to])
-      if (!conv) {
-        // Two first messages at once: the other request made it.
-        const again = rows(await sbJson(`/rest/v1/chat_conversations?dm_key=eq.${enc(key)}&select=id`))[0]
-        return again ? json(200, { id: again.id }) : json(500, { error: 'server error' })
-      }
-      return json(200, { id: conv.id })
+      const conv = await dmWith(s.user.id, to)
+      return conv ? json(200, { id: conv.id }) : json(500, { error: 'server error' })
     },
 
     // A named group of my gymbros.
@@ -413,5 +432,5 @@ export function makeChat({ sbJson, friendIds, users, now = () => Date.now(), not
     }
   }
 
-  return { routes, tick }
+  return { routes, tick, postLive }
 }

@@ -6469,4 +6469,5 @@ export default {
   "It keeps running until you choose what comes next.": "Program tetap berjalan sampai kamu memilih langkah berikutnya.",
   "One more month": "Satu bulan lagi",
   "“{0}” has reached its end date": "“{0}” sudah sampai tanggal selesainya",
+  'This invitation has passed.': 'This invitation has passed.',
 };

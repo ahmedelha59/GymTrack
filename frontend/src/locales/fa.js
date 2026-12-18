@@ -6470,4 +6470,5 @@ export default {
   "It keeps running until you choose what comes next.": "تا وقتی ادامه را انتخاب نکنی، ادامه دارد.",
   "One more month": "یک ماه دیگر",
   "“{0}” has reached its end date": "«{0}» به تاریخ پایانش رسید",
+  'This invitation has passed.': 'This invitation has passed.',
 }

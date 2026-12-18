@@ -6504,4 +6504,5 @@ export default {
   "It keeps running until you choose what comes next.": "जब तक आप आगे का तय नहीं करते, यह चलता रहेगा।",
   "One more month": "एक महीना और",
   "“{0}” has reached its end date": "“{0}” अपनी खत्म होने की तारीख तक पहुँच गया",
+  'This invitation has passed.': 'This invitation has passed.',
 }
