@@ -7,17 +7,19 @@ const A = '00000000-0000-4000-8000-00000000000a'
 const B = '00000000-0000-4000-8000-00000000000b'
 const C = '00000000-0000-4000-8000-00000000000c'
 const X = '00000000-0000-4000-8000-0000000000ff'
+const S = '00000000-0000-4000-8000-0000000000ee'
 const USERS = [
   { id: A, user_metadata: { name: 'Ahmed' } },
   { id: B, user_metadata: { name: 'Karim' } },
   { id: C, user_metadata: { name: 'Yanis' } },
-  { id: X, user_metadata: { name: 'Stranger' } }
+  { id: X, user_metadata: { name: 'Stranger' } },
+  { id: S, email: 'Support@Example.com', user_metadata: { name: 'Ahmed support' } }
 ]
 // A, B and C are gymbros of each other; X is nobody's.
 const FRIENDS = { [A]: [B, C], [B]: [A, C], [C]: [A, B], [X]: [] }
 
 function fakeRest() {
-  const tables = { chat_conversations: [], chat_members: [], chat_messages: [] }
+  const tables = { chat_conversations: [], chat_members: [], chat_messages: [], support_requests: [] }
   let seq = 0
   let clock = Date.parse('2026-12-18T10:00:00Z')
   const tick = () => new Date(clock += 1000).toISOString()
@@ -47,7 +49,8 @@ function fakeRest() {
   const defaults = {
     chat_conversations: () => ({ id: uuid(), name: null, dm_key: null, created_at: tick(), last_at: tick() }),
     chat_members: () => ({ joined_at: tick(), read_at: tick(), seen_at: null }),
-    chat_messages: () => ({ id: uuid(), body: '', data: {}, reactions: {}, at: null, reminded: false, created_at: tick() })
+    chat_messages: () => ({ id: uuid(), body: '', data: {}, reactions: {}, at: null, reminded: false, created_at: tick() }),
+    support_requests: () => ({ id: uuid(), status: 'open', created_at: tick() })
   }
   async function sbJson(path, init = {}) {
     const u = new URL('http://x' + path)
@@ -89,13 +92,13 @@ function fakeRest() {
 const json = (status, body) => ({ status, body })
 const call = (chat, key, uid, body = {}, url = 'http://x/api') => chat.routes[key]({ url }, { user: uid ? { id: uid } : null }, { json, readBody: async () => body })
 
-function setup(nowMs = Date.parse('2026-12-18T10:00:00Z')) {
+function setup(nowMs = Date.parse('2026-12-18T10:00:00Z'), supportEmail = '') {
   const rest = fakeRest()
   const pushes = []
   let now = nowMs
   const chat = makeChat({
     sbJson: rest.sbJson, users: async () => USERS, friendIds: async uid => FRIENDS[uid] || [],
-    now: () => now, notify: async (uid, p) => { pushes.push({ uid, ...p }); return 1 }, langOf: async uid => (uid === B ? 'fr' : 'en')
+    now: () => now, notify: async (uid, p) => { pushes.push({ uid, ...p }); return 1 }, langOf: async uid => (uid === B ? 'fr' : 'en'), supportEmail
   })
   return { ...rest, chat, pushes, setNow: t => { now = t } }
 }
@@ -304,4 +307,49 @@ test('a session together asked from the workout: a message in the private chat (
   assert.equal((await call(chat, 'GET /api/chat', B)).body.convs[0].unread, 1)
   assert.equal(await chat.postLive(B, A, 'Upper 1', 5678, 'en'), c)
   assert.equal(tables.chat_conversations.length, 1)
+})
+
+test('support: a request goes to the support account as a message, one conversation per user, kept for the admin', async () => {
+  const { chat, tables, pushes, setNow } = setup(Date.parse('2026-12-19T10:00:00Z'), 'support@example.com')
+  assert.equal((await call(chat, 'POST /api/support', null, {})).status, 401)
+  assert.equal((await call(chat, 'POST /api/support', B, { topic: 'nope', body: 'hi' })).status, 400)
+  assert.equal((await call(chat, 'POST /api/support', B, { topic: 'bug', body: '   ' })).status, 400)
+  const info = { version: '1.0', platform: 'iPhone', installed: true, junk: 'x', browser: 'y'.repeat(500) }
+  const r = await call(chat, 'POST /api/support', B, { topic: 'bug', body: 'Le minuteur flotte', info })
+  assert.equal(r.status, 200)
+  const conv = tables.chat_conversations.find(c => c.id === r.body.c)
+  assert.equal(conv.kind, 'support')
+  assert.deepEqual(tables.chat_members.filter(m => m.conv_id === conv.id).map(m => m.uid).sort(), [B, S].sort())
+  assert.equal(r.body.message.body, 'Le minuteur flotte')
+  assert.equal(r.body.message.data.support.topic, 'bug')
+  assert.deepEqual(Object.keys(r.body.message.data.support.info).sort(), ['browser', 'installed', 'platform', 'version'])
+  assert.equal(r.body.message.data.support.info.browser.length, 200)
+  // The support account gets a push that says it is support, and it is kept for the admin space.
+  assert.deepEqual(pushes.map(p => [p.uid, p.title, p.url]), [[S, 'Karim · Support', `#/chat/${conv.id}`]])
+  assert.equal(tables.support_requests.length, 1)
+  assert.equal(tables.support_requests[0].topic, 'bug')
+  assert.equal(tables.support_requests[0].msg_id, r.body.message.id)
+  // A second request lands in the same conversation; each side sees who is answering.
+  const r2 = await call(chat, 'POST /api/support', B, { topic: 'thanks', body: 'Merci !' })
+  assert.equal(r2.body.c, conv.id)
+  const mine = (await call(chat, 'GET /api/chat', B)).body.convs.find(c => c.id === conv.id)
+  assert.equal(mine.agent, false)
+  const theirs = (await call(chat, 'GET /api/chat', S)).body.convs.find(c => c.id === conv.id)
+  assert.equal(theirs.agent, true)
+  assert.deepEqual(theirs.members, [{ id: B, name: 'Karim' }])
+  // Support answers like in any chat.
+  assert.equal((await call(chat, 'POST /api/chat/send', S, { c: conv.id, body: 'Corrigé, merci' })).status, 200)
+  // Five a day at most.
+  for (let i = 0; i < 3; i++) await call(chat, 'POST /api/support', B, { topic: 'question', body: 'q' + i })
+  assert.equal((await call(chat, 'POST /api/support', B, { topic: 'question', body: 'one more' })).status, 429)
+  setNow(Date.parse('2026-12-21T10:00:00Z'))
+})
+
+test('support: nobody to answer without SUPPORT_EMAIL, and the support account cannot write to itself', async () => {
+  const off = setup(Date.parse('2026-12-19T10:00:00Z'))
+  const r = await call(off.chat, 'POST /api/support', B, { topic: 'idea', body: 'x' })
+  assert.equal(r.status, 503)
+  assert.equal(r.body.code, 'no-support')
+  const on = setup(Date.parse('2026-12-19T10:00:00Z'), 'support@example.com')
+  assert.equal((await call(on.chat, 'POST /api/support', S, { topic: 'idea', body: 'x' })).body.code, 'self')
 })

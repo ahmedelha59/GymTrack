@@ -4,6 +4,7 @@
 import { create } from 'zustand'
 import { api } from './api.js'
 import { listen } from './realtime.js'
+import { t } from './i18n.js'
 
 const post = (path, body) => api(path, { method: 'POST', body: JSON.stringify(body || {}) })
 
@@ -30,7 +31,10 @@ export const rowToMsg = r => ({
   reactions: r.reactions || {}, at: r.at || null, created: r.created_at
 })
 
-export const convTitle = c => (c?.kind === 'group' ? c.name : c?.members?.[0]?.name) || ''
+export const convTitle = c => (c?.kind === 'support'
+  // The person asking sees "GymTrack support"; the account answering sees who it is.
+  ? (c.agent ? 'Support · ' + (c.members?.[0]?.name || '') : t('GymTrack support'))
+  : (c?.kind === 'group' ? c.name : c?.members?.[0]?.name) || '')
 
 export async function loadConvs() {
   const r = await api('/api/chat')

@@ -24,6 +24,8 @@ export const PAGES = {
   music: { title: 'Music', icon: 'music', tint: 'var(--green)', kw: 'music spotify playlist songs warm up warmup album podcast' },
   // GymTrack: how to install the web app and turn notifications on (components/InstallGuide.jsx).
   guide: { title: 'Install the app', icon: 'share', tint: 'var(--blue)', kw: 'install app home screen add safari chrome iphone android notifications turn on enable tutorial help how to pwa' },
+  // GymTrack: a message to the support account, answered in Messages (components/SupportPage.jsx).
+  support: { title: 'Contact support', icon: 'help', tint: 'var(--green)', kw: 'support help contact bug problem issue question idea suggestion feedback thanks report message' },
   // GymTrack: friends who see each other's sessions live (components/GymbrosPage.jsx).
   gymbros: { title: 'Gymbros', icon: 'person', tint: 'var(--acc)', kw: 'gymbro gymbros friend friends buddy partner together duo invite invites code pending accepted share live session' },
   reminders: { title: 'Reminders', icon: 'bell', tint: 'var(--red)', kw: 'reminder notification sound tone ringtone' },
@@ -73,7 +75,7 @@ export const PAGE_IDS = Object.keys(PAGES)
 // The root, top to bottom, under headings (#1105): what you change week to week, what you set once,
 // what openGym talks to, then housekeeping. Whether a row shows is onRoot's call.
 export const ROOT_GROUPS = [
-  { ids: ['guide'] },
+  { ids: ['guide', 'support'] },
   { title: 'Training', ids: ['workout', 'music', 'gymbros', 'alerts', 'plan', 'reminders'] },
   { title: 'Set once', ids: ['units', 'equipment', 'look', 'modules'] },
   { title: 'Connections', ids: ['watches', 'zepp', 'integrations', 'coach'] },
@@ -352,6 +354,8 @@ export const SEARCH = [
   { page: 'integrations', mod: 'health', title: 'Oura', icon: 'ring', tint: 'var(--grey)', kw: 'oura ring heart rate' },
   { page: 'integrations', mod: 'health', title: 'Withings', icon: 'scale', tint: 'var(--grey)', kw: 'withings scale weight body' },
   { page: 'integrations', mod: 'health', title: 'Renpho', icon: 'scale', tint: 'var(--grey)', kw: 'renpho scale weight body' },
+  // GymTrack: Contact support
+  { page: 'support', title: 'Add technical details', icon: 'info', tint: 'var(--blue)', kw: 'support technical details version phone device bug report', when: c => !!c.user },
   // About & updates
   { page: 'about', title: 'Check for updates', net: true, icon: 'download', tint: 'var(--green)', kw: 'update apk android version', when: c => c.mobile && c.android },
   { page: 'about', title: 'Show the tour again', icon: 'lightbulb', tint: 'var(--yellow)', kw: 'tour tutorials intro introduction tutorial walkthrough guide help onboarding how to start' },

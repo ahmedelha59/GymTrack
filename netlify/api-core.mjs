@@ -252,6 +252,8 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send } = {}) {
   // GymTrack: the chat between gymbros (chat-core.mjs); its reminders run on the push tick.
   const chat = makeChat({
     sbJson, friendIds: duo.friendIds, users: duo.users,
+    // The account that receives "Contact support" (its e-mail; set in Netlify).
+    supportEmail: env.SUPPORT_EMAIL || '',
     notify: (uid, payload) => push.sendPush(uid, payload),
     langOf: async uid => { try { return langOfState(await readState(uid)) } catch { return '' } }
   })

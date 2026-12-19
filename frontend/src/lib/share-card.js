@@ -291,12 +291,12 @@ export function customPalette(base, { template = 'classic', bg = 'auto', ink = '
  * weight, size)` a width in px, `map` { aspect } of one body view or null, `photo` true when a
  * photo is behind the photo template. Returns { width, height, transparent, items }.
  */
-export function layoutShareCard(model, { template = 'classic', format = 'story', show = shownElements(), measure, rtl = false, map = null, photo = false, full = null }) {
+export function layoutShareCard(model, { template = 'classic', format = 'story', show = shownElements(), measure, rtl = false, map = null, photo = false, full = null, solid = false, pr = '' }) {
   const tpl = SHARE_TEMPLATES.includes(template) ? template : 'classic'
   const F = SHARE_FORMATS[format] || SHARE_FORMATS.story
   const width = F.width
   const small = format === 'square'
-  const ctx = { model, show, measure, rtl, width, small, start: rtl ? width - PAD : PAD, end: rtl ? PAD : width - PAD, dir: rtl ? -1 : 1, inner: width - PAD * 2 }
+  const ctx = { model, show, measure, rtl, width, small, solid, pr, start: rtl ? width - PAD : PAD, end: rtl ? PAD : width - PAD, dir: rtl ? -1 : 1, inner: width - PAD * 2 }
   ctx.stats = model.stats.filter(s => show[s.id] !== false && !(s.id === 'prs' && !show.prs))
   ctx.hasMap = !!(map && model.levels && show.map)
   ctx.aspect = map?.aspect || 1.76
@@ -484,7 +484,7 @@ function pageLayout(ctx, items, F, height, tpl) {
   const listH = n => (n ? listTop + n * rowH + (lifts.length > n ? lh(moreSize) : 0) : 0)
   const rowsIn = r => { let n = cap; while (n > 0 && listH(n) > r) n--; return n }
   // A new record without the list: its own short block, as the old card had.
-  const recs = !lifts.length && show.prs ? model.lifts.filter(l => l.pr) : []
+  const recs = !lifts.length && show.prs ? pickRecords(model.lifts, ctx.pr) : []
   const recSize = small ? 32 : 40
   const recH = lh(recSize) + 12
   const recHead = 24 + lh(small ? 28 : 32) + 10
@@ -586,8 +586,8 @@ function photoLayout(ctx, items, F, height) {
     const sizes = small ? { title: 64, titleLines: plan.titleLines, date: 32 } : { title: 84, titleLines: plan.titleLines, date: 36 }
     const lifts = plan.list ? lifts0 : []
     const listLines = lifts.length ? joinLines(lifts.map(l => l.name), ctx.inner, s2 => ctx.measure(s2, 500, listSize), plan.listMax) : []
-    const recs = show.prs && !lifts.length ? model.lifts.filter(l => l.pr) : []
-    const recLine = recs.length ? `${tnRecords(recs.length)}: ${recs.map(r => r.name).join(', ')}` : ''
+    const recs = show.prs && !lifts.length ? pickRecords(model.lifts, ctx.pr) : []
+    const recLine = recs.length ? recordsText(recs, ctx.pr) : ''
     const hh = headH(ctx, sizes)
     const blocks = [
       plan.mapH ? plan.mapH + gap : 0,
@@ -618,11 +618,11 @@ function photoLayout(ctx, items, F, height) {
   if (ctx.stats.length) y = statRow(ctx, items, y, statSize) + gap
   if (listLines.length) {
     for (const line of listLines) y = textItem(ctx, items, line, y, listSize, 500, 'label2')
-    const prs = lifts.filter(l => l.pr)
+    const prs = pickRecords(lifts, ctx.pr)
     if (prs.length) {
       const ic = Math.round(listSize * 1.05)
       items.push({ kind: 'trophy', x: ctx.rtl ? ctx.start - ic : ctx.start, y: y + 2, size: ic })
-      const [line] = wrapText(`${tnRecords(prs.length)}: ${prs.map(r => r.name).join(', ')}`, ctx.inner - ic - 12, s2 => ctx.measure(s2, 600, listSize), 1)
+      const [line] = wrapText(recordsText(prs, ctx.pr), ctx.inner - ic - 12, s2 => ctx.measure(s2, 600, listSize), 1)
       items.push({ kind: 'text', text: line, x: ctx.start + (ic + 12) * ctx.dir, y: y + listSize, size: listSize, weight: 600, color: 'label' })
       y += lh(listSize)
     }
@@ -642,18 +642,30 @@ function photoLayout(ctx, items, F, height) {
 }
 // "PRs: Bench press, Squat": the count is right there in the names.
 const tnRecords = () => t('PRs')
+/** The records the card names: every one, or only the one picked in the sheet when it is there. */
+export function pickRecords(lifts, pick = '') {
+  const all = (lifts || []).filter(l => l.pr)
+  const one = pick ? all.find(l => l.id === pick) : null
+  return one ? [one] : all
+}
+/** One picked record with its best set ("Weighted pull-up · 20 kg × 8"), or "PRs: a, b, c". */
+export function recordsText(recs, pick = '') {
+  if (pick && recs.length === 1 && recs[0].id === pick) return recs[0].best ? `${recs[0].name} · ${recs[0].best}` : recs[0].name
+  return `${tnRecords(recs.length)}: ${recs.map(r => r.name).join(', ')}`
+}
 
 // Sticker: the numbers alone on a transparent canvas, cut to their own height, to lay over a
 // photo that is already in Instagram.
 function stickerLayout(ctx) {
-  const items = []
+  // With a background (the sheet's "With background"): a rounded card, its corners left clear.
+  const items = ctx.solid ? [{ kind: 'panel', r: 56 }] : []
   const sizes = { title: 72, titleLines: 2, date: 34 }
   const pad = 64
   let y = pad
   if (ctx.show.logo) { items.push({ kind: 'brand', x: PAD, y: y + 34, w: ctx.inner, size: 34, badge: true }); y += 34 + 40 }
   if (headH(ctx, sizes)) y = head(ctx, items, y, sizes) + 30
   if (ctx.stats.length) y = statRow(ctx, items, y, 64) + 26
-  const prs = ctx.show.prs ? ctx.model.lifts.filter(l => l.pr) : []
+  const prs = ctx.show.prs ? pickRecords(ctx.model.lifts, ctx.pr) : []
   if (ctx.show.exercises && ctx.model.lifts.length) {
     const shown = ctx.model.lifts.slice(0, 5)
     for (const lift of shown) { liftRow(ctx, items, y, lift, { size: 36, right: lift.best || '', rightColor: 'label', rightWeight: 700 }); y += lh(36) + 10 }
@@ -662,7 +674,7 @@ function stickerLayout(ctx) {
   } else if (prs.length) {
     const ic = 38
     items.push({ kind: 'trophy', x: ctx.rtl ? ctx.start - ic : ctx.start, y: y + 2, size: ic })
-    const [line] = wrapText(`${tnRecords(prs.length)}: ${prs.map(r => r.name).join(', ')}`, ctx.inner - ic - 12, s => ctx.measure(s, 600, 36), 1)
+    const [line] = wrapText(recordsText(prs, ctx.pr), ctx.inner - ic - 12, s => ctx.measure(s, 600, 36), 1)
     items.push({ kind: 'text', text: line, x: ctx.start + (ic + 12) * ctx.dir, y: y + 36, size: 36, weight: 600, color: 'label' })
     y += lh(36) + 16
   }
@@ -790,6 +802,12 @@ export function drawShareCard(ctx, layout, colors, { map = null, photo = null, f
   if (layout.transparent || !colors.bg) ctx.clearRect(0, 0, width, height)
   for (const item of items) {
     switch (item.kind) {
+      case 'panel':
+        if (!colors.bg) break
+        ctx.fillStyle = colors.bg
+        roundRect(ctx, 0, 0, width, height, item.r)
+        ctx.fill()
+        break
       case 'bg':
         if (!colors.bg) break   // see-through (the sheet's Background → See-through)
         ctx.fillStyle = colors.bg

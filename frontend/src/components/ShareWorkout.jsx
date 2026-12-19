@@ -51,8 +51,10 @@ export function readSharePref() {
       bg: colorPick(v.bg, SHARE_BG_PRESETS), ink: colorPick(v.ink, SHARE_INK_PRESETS), hi: colorPick(v.hi, SHARE_HI_PRESETS),
       // Warm-ups on the Full workout picture (#1698): off unless switched on, kept on this device.
       warmups: v.warmups === true,
+      // GymTrack: a sticker on a card of its own, for photos it blends into badly.
+      stickerBg: v.stickerBg === true,
     }
-  } catch (e) { return { template: 'classic', format: 'story', look: 'dark', bg: 'auto', ink: 'auto', hi: 'auto', warmups: false } }
+  } catch (e) { return { template: 'classic', format: 'story', look: 'dark', bg: 'auto', ink: 'auto', hi: 'auto', warmups: false, stickerBg: false } }
 }
 
 // The swatches of one colour row: what each preset is called and what it shows.
@@ -87,7 +89,10 @@ function ColorRow({ title, value, presets, labels, named, acc, onPick }) {
   </div>
 }
 /** The card's colours: the look's, with the sheet's own picks on top. */
-export const paletteOf = (pref, acc) => customPalette(sharePalette(pref.template, pref.look, acc), { template: pref.template, bg: pref.bg, ink: pref.ink, hi: pref.hi }, acc)
+export const paletteOf = (pref, acc) => pref.template === 'sticker' && pref.stickerBg
+  // A sticker with a background is coloured as a card is, its background picks included.
+  ? customPalette(sharePalette('classic', pref.look, acc), { template: 'classic', bg: pref.bg === 'clear' ? 'auto' : pref.bg, ink: pref.ink, hi: pref.hi }, acc)
+  : customPalette(sharePalette(pref.template, pref.look, acc), { template: pref.template, bg: pref.bg, ink: pref.ink, hi: pref.hi }, acc)
 function writePref(p) { try { localStorage.setItem(PREF, JSON.stringify(p)) } catch (e) { /* not remembered then */ } }
 
 /** The element switches as the profile keeps them: a list of the ones turned off, and the muscle
@@ -154,6 +159,8 @@ export default function ShareWorkout({ w, close }) {
   const pickRef = useRef(null)
   const camRef = useRef(null)
   const set = patch => setPref(p => { const next = { ...p, ...patch }; writePref(next); return next })
+  // The record the card names, when there were several: all of them until one is picked.
+  const [prPick, setPrPick] = useState('')
 
   const day = workoutDay(w) || todayISO()
   const warmups = countsWarmups(st)
@@ -192,6 +199,7 @@ export default function ShareWorkout({ w, close }) {
     const layout = layoutShareCard(model, {
       template: pref.template, format: pref.format, show, measure, rtl: isRtl(),
       map: shape ? { aspect: viewAspect(shape.front) } : null, photo: !!photo, full,
+      solid: pref.template === 'sticker' && pref.stickerBg, pr: prPick,
     })
     const cut = (layout.left || []).join(',')
     if (cut !== leftOut) setLeftOut(cut)
@@ -308,6 +316,7 @@ export default function ShareWorkout({ w, close }) {
   ].filter(e => e[2] && !(isFull && notOnFull.has(e[0])))
 
   const sticker = pref.template === 'sticker'
+  const records = model.lifts.filter(l => l.pr)
   const acc = currentAccent()
   const cutIds = leftOut ? leftOut.split(',') : []
   const clearBg = !sticker && pref.template !== 'photo' && pref.bg === 'clear'
@@ -325,7 +334,11 @@ export default function ShareWorkout({ w, close }) {
         { value: 'classic', label: t('Classic') }, { value: 'photo', label: t('Photo') },
         { value: 'lifts', label: t('Lifts') }, { value: 'sticker', label: t('Sticker') }, { value: 'full', label: t('All sets') },
       ]} />
-    {sticker && <p className="small muted sharew-hint">{t('A see-through PNG. Lay it over a photo you already have in Instagram.')}</p>}
+    {sticker && <Segmented className="sharew-stickerbg" value={pref.stickerBg ? 'solid' : 'clear'} onChange={v => set({ stickerBg: v === 'solid' })}
+      options={[{ value: 'clear', label: t('See-through') }, { value: 'solid', label: t('With background') }]} />}
+    {sticker && <p className="small muted sharew-hint">{pref.stickerBg
+      ? t('A card with its own background, for photos the numbers would get lost on.')
+      : t('A see-through PNG. Lay it over a photo you already have in Instagram.')}</p>}
     {isFull && <p className="small muted sharew-hint">{t('One long picture with every set. The bigger the workout, the longer it gets.')}</p>}
 
     {pref.template === 'photo' && <div className="sharew-photo">
@@ -366,7 +379,7 @@ export default function ShareWorkout({ w, close }) {
     {/* Colours of one's own (TestFlight 11-08). The background only where the card has paper of
         its own; the logo always keeps the brand, on its badge where the paper is not its own. */}
     <div className="sharew-colors">
-      {(pref.template === 'classic' || pref.template === 'lifts' || isFull) && <ColorRow title={t('Background')} value={pref.bg} presets={SHARE_BG_PRESETS} labels={SWATCH_LABEL} named={BG_NAMED} acc={acc} onPick={bg => set({ bg })} />}
+      {(pref.template === 'classic' || pref.template === 'lifts' || isFull || (sticker && pref.stickerBg)) && <ColorRow title={t('Background')} value={sticker && pref.bg === 'clear' ? 'auto' : pref.bg} presets={sticker ? SHARE_BG_PRESETS.filter(x => x !== 'clear') : SHARE_BG_PRESETS} labels={SWATCH_LABEL} named={BG_NAMED} acc={acc} onPick={bg => set({ bg })} />}
       <ColorRow title={t('Text')} value={pref.ink} presets={SHARE_INK_PRESETS} labels={INK_LABEL} named={INK_NAMED} acc={acc} onPick={ink => set({ ink })} />
       <ColorRow title={t('Highlights')} value={pref.hi} presets={SHARE_HI_PRESETS} labels={HI_LABEL} named={HI_NAMED} acc={acc} onPick={hi => set({ hi })} />
       {pref.bg === 'clear' && (pref.template === 'classic' || pref.template === 'lifts' || isFull) && <p className="small muted sharew-hint">{t('A see-through PNG: only the type, the tiles and the logo. Lay it over anything.')}</p>}
@@ -383,6 +396,16 @@ export default function ShareWorkout({ w, close }) {
       })}
       {isFull && <button type="button" className={'chip' + (pref.warmups ? ' on' : '')} aria-pressed={pref.warmups} onClick={() => set({ warmups: !pref.warmups })}>{t('Warm-ups')}</button>}
     </div>
+    {show.prs && records.length > 1 && <>
+      <div className="small muted sharew-h">{t('Record to show')}</div>
+      <div className="sharew-prs" role="radiogroup" aria-label={t('Record to show')}>
+        {[{ id: '', name: t('All of them ({0})', records.length) }, ...records].map(r => (
+          <button key={r.id || 'all'} type="button" role="radio" aria-checked={prPick === r.id} className={'chip' + (prPick === r.id ? ' on' : '')} onClick={() => setPrPick(r.id)}>
+            {r.id ? <><Icon name="trophy" />{r.name}{r.best ? <span className="muted"> · {r.best}</span> : null}</> : r.name}
+          </button>
+        ))}
+      </div>
+    </>}
     {/* Honest about what fits together (TestFlight 11-08): what is on but left out is named. */}
     {!isFull && <p className={'small sharew-hint sharew-fit' + (cutIds.length ? ' warn' : ' muted')} aria-live="polite">
       {cutIds.length

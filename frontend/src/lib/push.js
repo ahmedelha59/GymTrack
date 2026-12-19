@@ -1,6 +1,7 @@
 // Web Push subscribe/unsubscribe — requires a signed-in profile (subscriptions are stored
 // server-side per user, same as everything else under /api).
 import { api } from './api.js'
+import { t } from './i18n.js'
 
 // main.jsx registers the service worker on https only, so on any other origin there is no
 // worker and `navigator.serviceWorker.ready` never settles — the toggle looked usable and hung.
@@ -76,10 +77,21 @@ async function register(reg, key, sub) {
   }
 }
 
+/**
+ * What to do when the browser said no. 'denied': blocked for this site, or Chrome itself may not
+ * notify (Android settings); the browser no longer asks, so it must be allowed by hand.
+ * 'default': the request was closed, or Chrome showed only its quiet bell in the address bar.
+ */
+export function permissionHelp(perm) {
+  return perm === 'denied'
+    ? t('Notifications are blocked for GymTrack. In Chrome: tap the icon left of the address → Permissions → Notifications → Allow. Installed app: hold its icon → App info → Notifications. Also check that Chrome may send notifications in the Android settings.')
+    : t('The request was closed without an answer. Try again and tap Allow. If nothing appears, tap the bell in the address bar.')
+}
+
 export async function enablePush() {
-  if (!pushSupported()) throw new Error('Push notifications are not supported in this browser')
+  if (!pushSupported()) throw new Error(t('Not supported in this browser.'))
   const perm = await Notification.requestPermission()
-  if (perm !== 'granted') throw new Error('Notifications permission was not granted')
+  if (perm !== 'granted') throw Object.assign(new Error(permissionHelp(perm)), { code: perm })
   const reg = await readyWorker()
   const { key } = await api('/api/push/public-key')
   const subscription = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(key) })

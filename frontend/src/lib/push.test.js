@@ -330,3 +330,23 @@ describe('pushSupported', () => {
     expect(location.protocol).toBe('https:')
   })
 })
+
+describe('a browser that says no (Chrome on Android: blocked, or the request closed)', () => {
+  it('blocked: says how to allow it, with the browser answer as its code, and asks the server nothing', async () => {
+    globalThis.Notification.requestPermission = vi.fn(async () => 'denied')
+    const { enablePush } = await import('./push.js')
+    const e = await enablePush().catch(x => x)
+    expect(e.code).toBe('denied')
+    expect(e.message).toMatch(/blocked/)
+    expect(e.message).toMatch(/Android/)
+    expect(e.message).not.toMatch(/permission was not granted/)
+  })
+  it('closed without an answer: says to try again and tap Allow, or the bell in the address bar', async () => {
+    globalThis.Notification.requestPermission = vi.fn(async () => 'default')
+    const { enablePush, permissionHelp } = await import('./push.js')
+    const e = await enablePush().catch(x => x)
+    expect(e.code).toBe('default')
+    expect(e.message).toBe(permissionHelp('default'))
+    expect(e.message).toMatch(/Allow/)
+  })
+})

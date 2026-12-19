@@ -129,6 +129,7 @@ import DisplayRows from '../components/DisplayRows.jsx'
 import { spotifyOf, openSpotify } from '../lib/spotify.ts'
 import GymbrosPage from '../components/GymbrosPage.jsx'
 import InstallGuide from '../components/InstallGuide.jsx'
+import SupportPage from '../components/SupportPage.jsx'
 import { SPOTIFY_CLIENT_ID, spotifyTokens, spotifyLoginUrl, disconnectSpotify, deviceClient, loadProfileName } from '../lib/spotify-connect.ts'
 
 // GymTrack's own version number, shown in Settings (the build keeps openGym's for its update checks).
@@ -603,6 +604,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
     modules: () => <ModulesPage />,
     gymbros: () => <GymbrosPage />,
     guide: () => <InstallGuide />,
+    support: () => <SupportPage />,
     // GymTrack: the Spotify playlist (lib/spotify.ts): the link, opened now (the warm-up) or when
     // a workout starts, and from the workout's ⋯ menu. The link pasted from Spotify, nothing else.
     music: () => <><SpotifyAccount />
@@ -1819,6 +1821,7 @@ const nudgeNote = S => S.reminder?.nudge
 function PushCard({ S, update, toast }) {
   const [on, setOn] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [help, setHelp] = useState('')
   const supported = pushSupported()
 
   // "On" means the server holds this browser's subscription, not merely that the browser has
@@ -1840,10 +1843,15 @@ function PushCard({ S, update, toast }) {
 
   const toggle = async v => {
     setBusy(true)
+    setHelp('')
     try {
       if (!v) { await disablePush(); setOn(false); toast(t('Notifications off')) }
       else { await enablePush(); setOn(true); toast(t('Notifications on')) }
-    } catch (e) { toast(e.message || t('Could not change notification settings')) }
+    } catch (e) {
+      // The browser said no: the way out is too long for a toast, so it stays under the switch.
+      if (e?.code) setHelp(e.message)
+      else toast(e.message || t('Could not change notification settings'))
+    }
     setBusy(false)
   }
   const test = async () => {
@@ -1860,11 +1868,11 @@ function PushCard({ S, update, toast }) {
   return <>
     <Section
       title={t('Notifications')}
-      footer={on && S.reminder?.on
+      footer={help || (on && S.reminder?.on
         ? t("Only sent on days you have a routine planned and haven't logged a workout yet.") +
           (S.reminder?.tz ? ' ' + t('Timezone: {0} (auto-detected, updates if you travel).', S.reminder.tz) : '') +
           nudgeNote(S)
-        : null}
+        : null)}
     >
       <Row icon="bell" iconTint="var(--red)" title={t('Push notifications')} subtitle={t('Rest-timer alerts, even if openGym is closed.')}>
         <Switch checked={on} disabled={busy} onChange={toggle} />

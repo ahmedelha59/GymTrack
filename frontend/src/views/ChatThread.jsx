@@ -8,6 +8,7 @@ import ChatInput from '../components/ChatInput.jsx'
 import { menuSheet, confirmSheet } from '../sheets.jsx'
 import { PerfCard, ProposalCard, proposeSheet, sharePerfSheet, reactSheet } from '../components/ChatCards.jsx'
 import { LiveInviteMsg } from '../components/DuoStart.jsx'
+import { topicLabel } from '../components/SupportPage.jsx'
 import { useChat, loadConvs, loadMessages, setOpen, sendText, leaveGroup, convTitle } from '../lib/chat.js'
 import { fmtChatTimestamp } from '../lib/format.ts'
 import { t } from '../lib/i18n.js'
@@ -20,6 +21,9 @@ export function reactionCounts(reactions) {
   for (const e of Object.values(reactions || {})) n.set(e, (n.get(e) || 0) + 1)
   return [...n.entries()]
 }
+
+// What the support account sees under a request: the app's version and the phone it came from.
+const supportInfoLine = i => [i.version && 'GymTrack ' + i.version, i.platform, i.installed === true ? t('installed app') : i.installed === false ? t('in the browser') : '', i.screen, i.lang].filter(Boolean).join(' · ')
 
 export default function ChatThread() {
   const { id } = useParams()
@@ -92,10 +96,12 @@ export default function ChatThread() {
           const reacts = reactionCounts(m.reactions)
           return <div key={m.id} className={'msg ' + (mine ? 'user' : 'coach') + (m.kind !== 'text' || m.data?.live ? ' wide' : '')}>
             {who && <div className="msg-who">{who}</div>}
+            {m.data?.support && <div className="msg-who support-topic">{topicLabel(m.data.support.topic)}</div>}
             {m.kind === 'proposal' ? <ProposalCard m={m} members={members} me={me} />
               : m.data?.live ? <LiveInviteMsg m={m} mine={mine} />
               : m.kind === 'perf' ? <button type="button" className="chat-card-b" onClick={() => reactSheet(m)}><PerfCard m={m} /></button>
               : <button type="button" className="bub" onClick={() => reactSheet(m)}>{m.body}</button>}
+            {m.data?.support?.info && conv?.agent && <div className="msg-t support-info">{supportInfoLine(m.data.support.info)}</div>}
             {!!reacts.length && <div className="chat-reacts">{reacts.map(([e, n]) => <span key={e}>{e}{n > 1 ? ' ' + n : ''}</span>)}</div>}
             <div className="msg-t">{fmtChatTimestamp(m.created)}</div>
           </div>

@@ -3,7 +3,7 @@ import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Settings from './Settings.jsx'
-import { syncPushSubscription } from '../lib/push.js'
+import { syncPushSubscription, enablePush } from '../lib/push.js'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
@@ -115,5 +115,20 @@ describe('Settings — what the Notifications switch shows when it opens', () =>
     await mount()
     expect(switchState()).toBe('false')
     expect(mocks.toast).toHaveBeenCalledWith('this subscription belongs to another account')
+  })
+})
+
+// Chrome on Android answering no: how to allow it is too long for a toast, so it stays under the
+// switch until the next try; the switch stays off.
+describe('Settings — a browser that does not allow notifications', () => {
+  it('shows how to allow them under the switch, not a toast', async () => {
+    vi.mocked(syncPushSubscription).mockResolvedValueOnce(false)
+    vi.mocked(enablePush).mockRejectedValueOnce(Object.assign(new Error('Blocked: allow them in Chrome'), { code: 'denied' }))
+    await mount()
+    const sw = switchIn(rowTitled('Push notifications'))
+    await act(async () => { sw.click() })
+    expect(host.textContent).toContain('Blocked: allow them in Chrome')
+    expect(mocks.toast).not.toHaveBeenCalled()
+    expect(sw.getAttribute('aria-checked')).toBe('false')
   })
 })

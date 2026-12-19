@@ -31,7 +31,7 @@ export default function InstallGuide() {
 
   const turnOn = async () => {
     setBusy(true)
-    try { await enablePush(); toast(t('Notifications are on.')) } catch { /* the state below says why */ }
+    try { await enablePush(); toast(t('Notifications are on.')) } catch (e) { if (e?.code === 'default') toast(e.message) /* 'denied': the note below says how */ }
     setPerm(permission()); setBusy(false)
   }
 

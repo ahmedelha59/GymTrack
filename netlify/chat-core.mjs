@@ -14,6 +14,22 @@ export const SEEN_MS = 45 * 1000
 export const REMIND_BEFORE_MS = 60 * 60 * 1000
 
 const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
+
+// GymTrack: "Contact support" (0007_support.sql).
+export const SUPPORT_TOPICS = ['bug', 'question', 'idea', 'proposal', 'thanks']
+export const SUPPORT_MAX_TEXT = 4000
+export const SUPPORT_PER_DAY = 5
+/** The technical details a request may carry, and nothing else: short strings and one flag. */
+export function cleanSupportInfo(v) {
+  if (!v || typeof v !== 'object') return {}
+  const out = {}
+  for (const k of ['version', 'platform', 'browser', 'lang', 'screen', 'mode']) {
+    const s = str(v[k], k === 'browser' ? 200 : 60)
+    if (s) out[k] = s
+  }
+  if (typeof v.installed === 'boolean') out.installed = v.installed
+  return out
+}
 const isDay = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
 const isTime = v => typeof v === 'string' && /^\d{2}:\d{2}$/.test(v)
 
@@ -90,7 +106,13 @@ export const outMsg = m => ({
  * @param {Function} [o.notify]   (uid, payload) => pushes sent
  * @param {Function} [o.langOf]   uid => language
  */
-export function makeChat({ sbJson, friendIds, users, now = () => Date.now(), notify = async () => 0, langOf = async () => '' }) {
+export function makeChat({ sbJson, friendIds, users, now = () => Date.now(), notify = async () => 0, langOf = async () => '', supportEmail = '' }) {
+  // The account that answers support: the one whose e-mail is SUPPORT_EMAIL, when it exists.
+  async function supportUid() {
+    const want = String(supportEmail || '').trim().toLowerCase()
+    if (!want) return ''
+    return (await users()).find(u => String(u.email || '').toLowerCase() === want)?.id || ''
+  }
   const rows = r => (r.ok && Array.isArray(r.body) ? r.body : [])
   const iso = t => new Date(t).toISOString()
 
@@ -131,7 +153,7 @@ export function makeChat({ sbJson, friendIds, users, now = () => Date.now(), not
       if (mem.uid === uid) continue
       if (mem.seen_at && now() - Date.parse(mem.seen_at) < SEEN_MS) continue
       try {
-        const p = chatPush(await langOf(mem.uid), { from, group: conv.kind === 'group' ? conv.name : '', kind: m.kind, body: m.body, data: m.data })
+        const p = chatPush(await langOf(mem.uid), { from, group: conv.kind === 'group' ? conv.name : conv.kind === 'support' ? 'Support' : '', kind: m.kind, body: m.body, data: m.data })
         await notify(mem.uid, { ...p, url: `#/chat/${conv.id}` })
       } catch (e) { console.error('chat push failed', e?.message) }
     }
@@ -162,6 +184,17 @@ export function makeChat({ sbJson, friendIds, users, now = () => Date.now(), not
     const body = fr ? `On s'entraîne ensemble ? Je lance « ${title || 'ma séance'} ».` : `Train with me? I'm starting “${title || 'my workout'}”.`
     await insertMsg(conv, await membersOf(conv.id), from, { kind: 'text', body, data: { live: { title, at } } }, { push: false })
     return conv.id
+  }
+
+  // A user's conversation with support, made the first time they write.
+  async function supportConv(uid, agent) {
+    const key = `support:${uid}`
+    const find = async () => rows(await sbJson(`/rest/v1/chat_conversations?dm_key=eq.${enc(key)}&select=id`))[0]
+    const had = await find()
+    if (had) return { id: had.id, kind: 'support' }
+    const conv = await createConv({ kind: 'support', dm_key: key, created_by: uid }, [uid, agent])
+    const got = conv || await find()
+    return got ? { id: got.id, kind: 'support' } : null
   }
 
   async function msgOf(id) {
@@ -196,6 +229,32 @@ export function makeChat({ sbJson, friendIds, users, now = () => Date.now(), not
 
   const routes = {
     // The conversations I am in, newest first, each with its members, last message and unread count.
+    // "Contact support": the request goes to the support account as a message (the
+    // conversation is made the first time), and is kept in support_requests for the admin space.
+    'POST /api/support': async (req, s, { json, readBody }) => {
+      if (!s.user) return json(401, { error: 'not signed in' })
+      const body = await readBody(req)
+      const topic = SUPPORT_TOPICS.includes(body.topic) ? body.topic : ''
+      const text = str(body.body, SUPPORT_MAX_TEXT)
+      if (!topic || !text) return json(400, { error: 'topic and message required', code: 'missing' })
+      const agent = await supportUid()
+      if (!agent) return json(503, { error: 'no support account', code: 'no-support' })
+      if (agent === s.user.id) return json(400, { error: 'this is the support account', code: 'self' })
+      const since = new Date(now() - 24 * 3600 * 1000).toISOString()
+      const recent = rows(await sbJson(`/rest/v1/support_requests?uid=eq.${enc(s.user.id)}&created_at=gt.${enc(since)}&select=id&limit=${SUPPORT_PER_DAY}`))
+      if (recent.length >= SUPPORT_PER_DAY) return json(429, { error: 'too many requests today', code: 'too-many' })
+      const info = cleanSupportInfo(body.info)
+      const conv = await supportConv(s.user.id, agent)
+      if (!conv) return json(500, { error: 'server error' })
+      const msg = await insertMsg(conv, await membersOf(conv.id), s.user.id, { kind: 'text', body: text, data: { support: { topic, info } } })
+      const r = await sbJson('/rest/v1/support_requests', {
+        method: 'POST',
+        body: JSON.stringify({ uid: s.user.id, conv_id: conv.id, msg_id: msg.id, topic, body: text, info })
+      })
+      if (!r.ok) console.error('support request not kept', r.status)
+      return json(200, { c: conv.id, message: msg })
+    },
+
     'GET /api/chat': async (req, s, { json }) => {
       if (!s.user) return json(401, { error: 'not signed in' })
       const me = s.user.id
@@ -208,12 +267,15 @@ export function makeChat({ sbJson, friendIds, users, now = () => Date.now(), not
       const all = await users()
       const byId = new Map(all.map(u => [u.id, u]))
       const out = []
+      const agent = convs.some(c => c.kind === 'support') ? await supportUid() : ''
       for (const c of convs) {
         const readAt = mine.find(m => m.conv_id === c.id)?.read_at || '1970-01-01T00:00:00Z'
         const last = rows(await sbJson(`/rest/v1/chat_messages?conv_id=eq.${enc(c.id)}&select=*&order=created_at.desc&limit=1`))[0]
         const unread = rows(await sbJson(`/rest/v1/chat_messages?conv_id=eq.${enc(c.id)}&uid=neq.${enc(me)}&created_at=gt.${enc(readAt)}&select=id&limit=99`)).length
         out.push({
           id: c.id, kind: c.kind, name: c.name || '', at: c.last_at, unread,
+          // In a support conversation: whether I am the one answering it.
+          ...(c.kind === 'support' ? { agent: !!agent && agent === me } : {}),
           members: mems.filter(m => m.conv_id === c.id && m.uid !== me).map(m => ({ id: m.uid, name: nameOf(byId.get(m.uid)) })),
           last: last ? outMsg(last) : null
         })
