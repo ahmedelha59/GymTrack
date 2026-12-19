@@ -2327,6 +2327,9 @@ button.whdr-gym{color:var(--acc-ink);cursor:pointer}
 .setextra .chip.add{display:inline-flex;align-items:center;gap:4px;color:var(--acc-ink)}
 .setextra .chip.add svg{width:13px;height:13px}
 .setextra .chip.add:disabled{opacity:.35}
+/* GymTrack: the one Drop set button under the set just ticked, quiet until it is wanted. */
+.setextra.one{margin-top:-2px}
+.setextra.one .chip.add{background:transparent;box-shadow:inset 0 0 0 1px var(--sep-op);min-height:30px;padding:0 10px;font-size:var(--fs-footnote, .8125rem)}
 /* why the next target is what it is (issue #17) */
 .progline{
   width:100%;display:flex;align-items:flex-start;gap:7px;margin:6px 0 2px;padding:0;
