@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { IosSteps } from './InstallOffer.jsx'
 import { useUI } from '../store/useUI.js'
 import { Section, Button } from './ui.jsx'
 import { pushSupported, enablePush } from '../lib/push.js'
@@ -42,12 +43,7 @@ export default function InstallGuide() {
     </Section>
 
     <Section title={t('On iPhone (Safari)')} footer={t('Needs iOS 16.4 or later for notifications.')}>
-      <Steps items={[
-        t('Open {0} in Safari.', site),
-        t('Tap Share: the square with an arrow, at the bottom of the screen.'),
-        t('Scroll down, tap Add to Home Screen, then Add.'),
-        t('Open GymTrack from its icon, not from Safari: notifications only work there.'),
-      ]} />
+      <div className="inst-guide-ios"><p className="muted small" style={{ margin: '4px 0 0' }}>{t('Open {0} in Safari.', site)}</p><IosSteps /></div>
     </Section>
 
     <Section title={t('On Android (Chrome)')}>

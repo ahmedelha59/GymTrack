@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { offerKind, phoneOf, isInstalled, readSeen, markSeen } from './install-offer.js'
+import { offerKind, phoneOf, isInstalled, readSeen, markSeen, shownThisVisit, markShownThisVisit } from './install-offer.js'
 
 const base = { signedIn: true, installed: false, phone: 'ios', now: 1_000_000_000_000 }
 
@@ -17,11 +17,18 @@ describe('install offer', () => {
     expect(offerKind({ ...base, phone: 'android' })).toBe('android-steps')
   })
 
-  it('"Later" waits a week, "Do not show again" for good', () => {
-    const day = 24 * 60 * 60 * 1000
-    expect(offerKind({ ...base, seen: { at: base.now - 2 * day } })).toBe(null)
-    expect(offerKind({ ...base, seen: { at: base.now - 8 * day } })).toBe('ios')
-    expect(offerKind({ ...base, seen: { never: true, at: base.now - 90 * day } })).toBe(null)
+  it('comes back at every visit until "Do not show again"', () => {
+    expect(offerKind({ ...base, seen: { at: base.now - 1000 } })).toBe('ios')   // "Got it" yesterday: shown again
+    expect(offerKind({ ...base, shown: true })).toBe(null)                       // once per visit
+    expect(offerKind({ ...base, seen: { never: true, at: 1 } })).toBe(null)
+  })
+
+  it('remembers a visit per account, in this tab only', () => {
+    const m = new Map(), store = { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }
+    expect(shownThisVisit('u1', store)).toBe(false)
+    markShownThisVisit('u1', store)
+    expect(shownThisVisit('u1', store)).toBe(true)
+    expect(shownThisVisit('u2', store)).toBe(false)
   })
 
   it('reads the phone from the browser, and the installed app from its display mode', () => {

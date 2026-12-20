@@ -4908,6 +4908,17 @@ export const PT_BR_OVERRIDES = {
   "The request was closed without an answer. Try again and tap Allow. If nothing appears, tap the bell in the address bar.": "O pedido foi fechado sem resposta. Tente de novo e toque em Permitir. Se nada aparecer, toque no sino da barra de endereço.",
   "Share a record": "Compartilhar um recorde",
   "No record yet.": "Ainda sem recordes.",
+  'Add to Home Screen': 'Add to Home Screen',
+  'Choose Add to Home Screen.': 'Choose Add to Home Screen.',
+  'GymTrack is a website you use as an app: add it to your home screen to open it full screen and get your reminders and gymbro invitations as notifications.': 'GymTrack is a website you use as an app: add it to your home screen to open it full screen and get your reminders and gymbro invitations as notifications.',
+  'In Safari, tap ••• at the bottom right, then Share.': 'In Safari, tap ••• at the bottom right, then Share.',
+  'Keep Open as Web App on, then tap Add.': 'Keep Open as Web App on, then tap Add.',
+  'On older iPhones, the Share button is right in the bottom bar.': 'On older iPhones, the Share button is right in the bottom bar.',
+  'Open GymTrack from its new icon: that is where notifications work.': 'Open GymTrack from its new icon: that is where notifications work.',
+  'See more in the share sheet': 'See more in the share sheet',
+  'Share in Safari’s menu': 'Share in Safari’s menu',
+  'Tap See more (the arrow).': 'Tap See more (the arrow).',
+  'The Add button': 'The Add button',
 }
 
 export default { ...pt, ...PT_BR_OVERRIDES }
