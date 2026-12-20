@@ -75,9 +75,84 @@ export async function api(path, opts) {
   // is served, so a subpath deployment reaches its own API instead of the proxy's root.
   const url = remoteBase ? remoteBase + path : appBase().replace(/\/$/, '') + path
   const ms = timeout != null ? timeout : (init.method || 'GET').toUpperCase() === 'GET' ? TIMEOUT_GET_MS : TIMEOUT_MS
+  // GymTrack BFF: a plain read on the app's own server goes with the others fired at the same
+  // moment, in one request (see read() below).
+  if (batchable(path, init)) return read(path, headers, ms)
   const answer = await request(url, Object.assign({}, init, { headers }), ms)
-  if (path === '/api/config' && answer && typeof answer === 'object') passkeysOff = answer.passkeys === false
+  if (path === '/api/config' && answer && typeof answer === 'object') {
+    passkeysOff = answer.passkeys === false
+    batchOn = answer.batch === true && !remoteBase
+  }
   return answer
+}
+
+/* ------------------------------------------------ GymTrack BFF: reads in one request ----------
+   A screen opening fires a handful of reads at once (the chat, gymbros, live sessions, the sync's
+   revision...). Those sent in the same moment go to the server as one POST /api/batch, which
+   checks the session once and answers each read as its own route would; the same read already on
+   its way is not sent twice. Only when the server says it can (/api/config `batch`, GymTrack's
+   own server), never on a paired phone, and a read with its own signal or headers goes alone. */
+let batchOn = false
+export const _setBatchForTests = on => { batchOn = !!on }
+const BATCH_MAX = 12
+const BATCH_WAIT_MS = 8
+const ALONE = new Set(['/api/config', '/api/health', '/api/batch'])
+const inflight = new Map()
+let queue = []
+let flushTimer = null
+
+function batchable(path, init) {
+  if (!batchOn || remoteBase || MOBILE) return false
+  if ((init.method || 'GET').toUpperCase() !== 'GET' || init.signal || init.body != null) return false
+  if (!path.startsWith('/api/') || path.startsWith('/api/coach/')) return false
+  return !ALONE.has(path.split('?')[0])
+}
+
+function read(path, headers, ms) {
+  const had = inflight.get(path)
+  if (had) return had
+  const p = new Promise((resolve, reject) => {
+    queue.push({ path, headers, ms, resolve, reject })
+    if (queue.length >= BATCH_MAX) flush()
+    else if (!flushTimer) flushTimer = setTimeout(flush, BATCH_WAIT_MS)
+  })
+  inflight.set(path, p)
+  const done = () => { if (inflight.get(path) === p) inflight.delete(path) }
+  p.then(done, done)
+  return p
+}
+
+// One read's answer, judged as exchange() judges a whole response.
+function itemAnswer(status, body) {
+  const b = body && typeof body === 'object' ? body : null
+  if (!(status >= 200 && status < 300)) { const e = new Error(refusal(status, b)); e.status = status; e.data = b || {}; throw e }
+  if (!b) throw failure(t('The server answered with something other than openGym data.'), 'bad-response', status)
+  return b
+}
+
+async function flush() {
+  clearTimeout(flushTimer)
+  flushTimer = null
+  const items = queue.splice(0, BATCH_MAX)
+  if (queue.length) flushTimer = setTimeout(flush, 0)
+  if (!items.length) return
+  const base = appBase().replace(/\/$/, '')
+  const alone = it => request(base + it.path, { headers: it.headers }, it.ms).then(it.resolve, it.reject)
+  if (items.length === 1) return alone(items[0])
+  let res
+  try {
+    res = await request(base + '/api/batch', { method: 'POST', headers: items[0].headers, body: JSON.stringify({ r: items.map(i => i.path) }) }, Math.max(...items.map(i => i.ms)))
+  } catch (e) {
+    // A server without the route (an older deploy still cached): every read goes alone from now on.
+    if (e?.status === 404 || e?.status === 405 || e?.status === 400) { batchOn = false; items.forEach(alone); return }
+    items.forEach(it => it.reject(e))
+    return
+  }
+  items.forEach((it, i) => {
+    const one = Array.isArray(res?.r) ? res.r[i] : null
+    if (!one) { alone(it); return }
+    try { it.resolve(itemAnswer(one.s, one.b)) } catch (e) { it.reject(e) }
+  })
 }
 
 // One exchange, bounded by `ms`. No status on the timeout, like a fetch that failed outright: to

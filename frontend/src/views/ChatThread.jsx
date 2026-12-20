@@ -4,9 +4,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useUI } from '../store/useUI.js'
 import Icon from '../components/Icon.jsx'
+import PersonFace from '../components/PersonFace.jsx'
 import ChatInput from '../components/ChatInput.jsx'
 import { menuSheet, confirmSheet } from '../sheets.jsx'
-import { PerfCard, ProposalCard, proposeSheet, sharePerfSheet, reactSheet } from '../components/ChatCards.jsx'
+import { PerfCard, ProposalCard, proposeSheet, sharePerfSheet, shareRecordSheet, reactSheet } from '../components/ChatCards.jsx'
 import { LiveInviteMsg } from '../components/DuoStart.jsx'
 import { topicLabel } from '../components/SupportPage.jsx'
 import { useChat, loadConvs, loadMessages, setOpen, sendText, leaveGroup, convTitle } from '../lib/chat.js'
@@ -59,7 +60,8 @@ export default function ChatThread() {
     title: t('Send'),
     items: [
       { icon: 'calendar', accent: true, label: t('Suggest a workout'), onClick: () => proposeSheet(id) },
-      { icon: 'trophy', label: t('Share a workout'), onClick: () => sharePerfSheet(id) }
+      { icon: 'trophy', label: t('Share a record'), onClick: () => shareRecordSheet(id) },
+      { icon: 'chartLine', label: t('Share a workout'), onClick: () => sharePerfSheet(id) }
     ]
   })
   const more_ = () => menuSheet({
@@ -78,7 +80,7 @@ export default function ChatThread() {
   return <div className="narrow chat">
     <div className="chat-hdr">
       <button className="iconbtn" data-back="/chat" onClick={() => nav('/chat')} aria-label={t('Back')}><Icon name="chevronLeft" /></button>
-      <div className="chat-av" style={conv?.kind === 'group' ? { background: 'var(--blue)' } : undefined}><Icon name={conv?.kind === 'group' ? 'people' : 'person'} /></div>
+      <PersonFace group={conv?.kind === 'group'} id={members[0]?.id} name={members[0]?.name} av={members[0]?.av} className="chat-face md" />
       <div className="grow">
         <h1>{convTitle(conv) || t('Messages')}</h1>
         {conv?.kind === 'group' && <div className="chat-st">{members.map(m => m.name).join(', ')}</div>}
@@ -95,7 +97,7 @@ export default function ChatThread() {
           const who = !mine && conv?.kind === 'group' && prev?.uid !== m.uid ? members.find(x => x.id === m.uid)?.name : ''
           const reacts = reactionCounts(m.reactions)
           return <div key={m.id} className={'msg ' + (mine ? 'user' : 'coach') + (m.kind !== 'text' || m.data?.live ? ' wide' : '')}>
-            {who && <div className="msg-who">{who}</div>}
+            {who && <div className="msg-who"><PersonFace id={m.uid} name={who} av={members.find(x => x.id === m.uid)?.av} className="chat-face xs" />{who}</div>}
             {m.data?.support && <div className="msg-who support-topic">{topicLabel(m.data.support.topic)}</div>}
             {m.kind === 'proposal' ? <ProposalCard m={m} members={members} me={me} />
               : m.data?.live ? <LiveInviteMsg m={m} mine={mine} />

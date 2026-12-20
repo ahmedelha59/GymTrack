@@ -6558,4 +6558,6 @@ export default {
   'Your message': 'Your message',
   'in the browser': 'in the browser',
   'installed app': 'installed app',
+  'Share a record': 'Einen Rekord teilen',
+  'No record yet.': 'Noch kein Rekord.',
 }

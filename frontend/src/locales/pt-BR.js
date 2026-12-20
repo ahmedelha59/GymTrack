@@ -4906,6 +4906,8 @@ export const PT_BR_OVERRIDES = {
   "“{0}” has reached its end date": "“{0}” chegou à data de fim",
   "Notifications are blocked for GymTrack. In Chrome: tap the icon left of the address → Permissions → Notifications → Allow. Installed app: hold its icon → App info → Notifications. Also check that Chrome may send notifications in the Android settings.": "As notificações estão bloqueadas para o GymTrack. No Chrome: toque no ícone à esquerda do endereço → Permissões → Notificações → Permitir. App instalado: mantenha o ícone pressionado → Informações do app → Notificações. Confira também se o Chrome pode enviar notificações nas configurações do Android.",
   "The request was closed without an answer. Try again and tap Allow. If nothing appears, tap the bell in the address bar.": "O pedido foi fechado sem resposta. Tente de novo e toque em Permitir. Se nada aparecer, toque no sino da barra de endereço.",
+  "Share a record": "Compartilhar um recorde",
+  "No record yet.": "Ainda sem recordes.",
 }
 
 export default { ...pt, ...PT_BR_OVERRIDES }

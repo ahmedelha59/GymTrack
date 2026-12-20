@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import { useUI } from '../store/useUI.js'
 import { Button, TextField } from '../components/ui.jsx'
 import Icon from '../components/Icon.jsx'
+import PersonFace from '../components/PersonFace.jsx'
 import { useChat, loadConvs, openDm, makeGroup, convTitle } from '../lib/chat.js'
 import { useGymbros, loadGymbros } from '../lib/gymbros-api.js'
 import { fmtChatTimestamp } from '../lib/format.ts'
@@ -39,7 +40,7 @@ export default function Chat() {
         <Button variant="primary" icon="plus" onClick={() => newChatSheet(nav)}>{t('New conversation')}</Button>
       </div>
       : <div className="list">{convs.map(c => <button key={c.id} type="button" className="item chat-row" onClick={() => nav('/chat/' + c.id)}>
-        <span className="lrow-i" style={{ background: c.kind === 'group' ? 'var(--blue)' : 'var(--acc)' }}><Icon name={c.kind === 'group' ? 'people' : 'person'} /></span>
+        <PersonFace group={c.kind === 'group'} id={c.members?.[0]?.id} name={c.members?.[0]?.name} av={c.members?.[0]?.av} className="chat-face lg" />
         <div className="grow" style={{ minWidth: 0 }}>
           <div className="tt">{convTitle(c)}</div>
           <div className={'muted small chat-prev' + (c.unread ? ' unread' : '')}>{preview(c.last, me)}</div>

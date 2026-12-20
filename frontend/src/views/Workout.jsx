@@ -738,8 +738,12 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
   // The same exercise twice in one session (squats, then back-off squats at the end): its place
   // in the session goes with the name, "5. Squat", as the routine editor does it.
   const several = !!(compact || listed)
-  // The work set ticked last (GymTrack): where the light "Drop set" button shows.
-  const lastDoneWork = entry.sets.reduce((at, x, j) => (x?.done && !isWarmupRow(x) ? j : at), -1)
+  // Where the light "Drop set" button shows (GymTrack): under the work set ticked last, or under
+  // the first work set before anything is ticked, so it is there to be found from the start.
+  const lastDoneWork = (() => {
+    const done = entry.sets.reduce((at, x, j) => (x?.done && !isWarmupRow(x) ? j : at), -1)
+    return done >= 0 ? done : entry.sets.findIndex(x => !isWarmupRow(x))
+  })()
   const exSay = S.active.entries.filter(x => x.id === entry.id).length > 1 ? `${entryIdx + 1}. ${exerciseNameText(ex)}` : exerciseNameText(ex)
   const inEx = label => (several ? label + ', ' + said(exSay) : label)
   const inSet = (s, i, label, side) => inEx(nameIn(setSay(s, i, side), label))
@@ -1193,8 +1197,8 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
                 <button className="iconbtn" aria-label={subSay(s, i, isClusterSet(s) ? t('Mini-set {0}', ci + 1) : t('Burst {0}', ci + 1), t('Remove'))} onClick={() => removeCluster(i, ci)}><Icon name="xmark" /></button>
               </div>
             ))}
-            {/* GymTrack: without the shortcuts on, one light "↓ Drop set" under the work set just
-                ticked, the moment a drop set happens; it moves on with the next set. */}
+            {/* GymTrack: without the shortcuts on, one light "↓ Drop set" under the first work set,
+                then under the set just ticked, the moment a drop set happens. */}
             {!wc.setShortcuts && i === lastDoneWork && !isRestPauseSet(s) && <div className="setextra one">
               <button className="chip add" aria-label={inSet(s, i, t('Drop set'))} onClick={() => addDropRow(i)}><Icon name="arrowDown" />{t('Drop set')}</button>
             </div>}

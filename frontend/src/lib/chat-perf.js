@@ -48,3 +48,28 @@ export function perfFromWorkout(w, { unit = 'kg', name = id => id, dateText = d 
   const sub = [dateText(w.d), vol ? t('{0} {1} lifted', vol.toLocaleString(), unit) : ''].filter(Boolean).join(' · ')
   return { title: w.name || t('Workout'), sub, lines: lines.slice(0, 12), ...(prs.size ? { pr: true } : {}) }
 }
+
+/**
+ * Your records, one per exercise: the last workout where the exercise was a record (w.prs), with
+ * its best working set. Newest first.
+ */
+export function recordsFromWorkouts(workouts) {
+  const seen = new Map()
+  const list = [...(workouts || [])].filter(w => w && Array.isArray(w.prs) && w.prs.length)
+    .sort((a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : (b.end || 0) - (a.end || 0)))
+  for (const w of list) {
+    for (const id of w.prs) {
+      if (seen.has(id)) continue
+      const e = (w.entries || []).find(x => x.id === id)
+      const best = bestSet(e)
+      if (best) seen.set(id, { id, d: w.d, best, workout: w.name || '' })
+    }
+  }
+  return [...seen.values()]
+}
+
+/** One record as a chat card: the exercise, its set, the day. */
+export function perfFromRecord(rec, { unit = 'kg', name = id => id, dateText = d => d } = {}) {
+  if (!rec?.best) return null
+  return { title: name(rec.id), sub: dateText(rec.d), lines: [setText(rec.best, unit)], pr: true }
+}

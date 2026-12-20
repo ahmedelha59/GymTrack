@@ -850,7 +850,9 @@ h4.sec{
    the WebView recomposites the blurred region on every scroll frame, and on Android that is
    the single most expensive thing on the screen. See @supports below for the no-blur case. */
 #tabbar{
-  position:fixed;inset-inline-start:0;inset-inline-end:0;bottom:0;z-index:50;
+  /* GymTrack: --vv-drop (lib/viewport-shift.js) keeps it on the visible bottom when iOS leaves
+     the layout short after the keyboard or a return to the app. */
+  position:fixed;inset-inline-start:0;inset-inline-end:0;bottom:calc(0px - var(--vv-drop,0px));z-index:50;
   display:flex;justify-content:space-around;align-items:flex-end;
   padding:7px 6px calc(6px + var(--sab));
   background:var(--bg-el);background:color-mix(in srgb,var(--bg-el) 94%,transparent);
@@ -2411,7 +2413,7 @@ button.whdr-gym{color:var(--acc-ink);cursor:pointer}
    no tab bar (body.no-tabbar, App.jsx), the bar is docked to the bottom edge; anywhere else it
    sits just above the tab bar. */
 #timer{
-  position:fixed;inset-inline-start:12px;inset-inline-end:12px;bottom:calc(88px + var(--sab));z-index:60;
+  position:fixed;inset-inline-start:12px;inset-inline-end:12px;bottom:calc(88px + var(--sab) - var(--vv-drop,0px));z-index:60;
   /* nearly opaque: the set rows underneath were reading through the old 82% and made the
      clock hard to pick out mid-set. The blur stays, so it still sits above the page. */
   background:var(--surface-raised);background:color-mix(in srgb,var(--surface-raised) 97%,transparent);
@@ -3238,7 +3240,7 @@ body.no-tabbar.resting #toast{bottom:calc(100px + var(--sab))}
    without one. Visibility goes last on the way out, so a hidden button takes no taps or focus.
    The Halloween decorations live at the top of the screen and on the cards, never down here. */
 #totop{
-  position:fixed;inset-inline-end:max(16px,calc(50vw - 264px));bottom:calc(80px + var(--sab));z-index:45;
+  position:fixed;inset-inline-end:max(16px,calc(50vw - 264px));bottom:calc(80px + var(--sab) - var(--vv-drop,0px));z-index:45;
   width:44px;height:44px;border-radius:50%;display:grid;place-items:center;
   background:var(--surface-raised);color:var(--acc-ink);border:var(--hair) solid var(--raised-line);
   box-shadow:0 8px 22px -8px rgba(0,0,0,.5);
@@ -5153,3 +5155,19 @@ html:not(:has(script[data-account-tier="free"])) #nl-badge-frame{display:none!im
 .prog-ended-btns{gap:8px;flex-wrap:wrap;margin-top:8px}
 .gtprog-title{text-align:left;min-width:0}
 .gtprog-open{display:flex;align-items:center;gap:12px;flex:1;min-width:0;cursor:pointer}
+
+/* GymTrack: someone's face in the chat (components/PersonFace.jsx): their photo, their built-in
+   icon, else their first letter, on the accent. Groups keep the people icon on blue. */
+.chat-face{
+  width:38px;height:38px;border-radius:99px;flex:none;overflow:hidden;
+  display:inline-flex;align-items:center;justify-content:center;
+  background:var(--acc);color:var(--on-acc);font-weight:700;font-size:1.0625rem;line-height:1
+}
+.chat-face.group{background:var(--blue);color:#fff}
+.chat-face.photo{background:var(--fill)}
+.chat-face img{width:100%;height:100%;object-fit:cover;display:block}
+.chat-face svg{width:58%;height:58%}
+.chat-face.lg{width:42px;height:42px;font-size:1.125rem}
+.chat-face.md{width:38px;height:38px}
+.chat-face.xs{width:18px;height:18px;font-size:.625rem;margin-inline-end:6px;vertical-align:-4px}
+.msg-who:has(.chat-face){display:flex;align-items:center}

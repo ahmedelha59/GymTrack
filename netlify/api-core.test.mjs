@@ -155,3 +155,26 @@ test('the shared code is read loosely: quotes, spaces or a pasted SIGNUP_CODE= i
   const h = makeHandler({ ...ENV, SIGNUP_CODE: '' }, fakeSupabase().fetch)
   assert.equal((await call(h, 'POST', '/api/register/password', { name: 'A', password: 'longenough', email: 'a@x.ch', code: '' })).status, 403)
 })
+
+test('BFF batch: several reads in one request, one session check, each answered as alone', async () => {
+  const sb = fakeSupabase()
+  let checks = 0
+  const counting = async (url, init) => { if (new URL(url).pathname === '/auth/v1/user') checks++; return sb.fetch(url, init) }
+  const h = makeHandler(ENV, counting)
+  const reg = await call(h, 'POST', '/api/register/password', { name: 'Ahmed', password: 'longenough', email: 'a@x.ch', code: 'gym' })
+  const c = reg.cookie
+  checks = 0
+  const b = await call(h, 'POST', '/api/batch', { r: ['/api/me', '/api/data/rev', '/api/nope'] }, c)
+  assert.equal(b.status, 200)
+  assert.equal(checks, 1)
+  assert.deepEqual(b.body.r.map(x => x.s), [200, 200, 404])
+  assert.equal(b.body.r[0].b.user.name, 'Ahmed')
+  assert.equal(b.body.r[1].b.rev, 0)
+  // Signed out: each read says so, as it would alone.
+  assert.deepEqual((await call(h, 'POST', '/api/batch', { r: ['/api/me'] })).body.r[0].s, 401)
+  // Reads only, a few at a time, and nothing outside /api.
+  assert.equal((await call(h, 'POST', '/api/batch', { r: [] }, c)).status, 400)
+  assert.equal((await call(h, 'POST', '/api/batch', { r: Array(13).fill('/api/me') }, c)).status, 400)
+  assert.equal((await call(h, 'POST', '/api/batch', { r: ['https://evil.test/x'] }, c)).status, 400)
+  assert.equal((await call(h, 'POST', '/api/batch', { r: ['/api/batch'] }, c)).body.r[0].s, 404)
+})

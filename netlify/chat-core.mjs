@@ -106,7 +106,7 @@ export const outMsg = m => ({
  * @param {Function} [o.notify]   (uid, payload) => pushes sent
  * @param {Function} [o.langOf]   uid => language
  */
-export function makeChat({ sbJson, friendIds, users, now = () => Date.now(), notify = async () => 0, langOf = async () => '', supportEmail = '' }) {
+export function makeChat({ sbJson, friendIds, users, now = () => Date.now(), notify = async () => 0, langOf = async () => '', supportEmail = '', avatarsOf = null, avOf = null }) {
   // The account that answers support: the one whose e-mail is SUPPORT_EMAIL, when it exists.
   async function supportUid() {
     const want = String(supportEmail || '').trim().toLowerCase()
@@ -268,6 +268,8 @@ export function makeChat({ sbJson, friendIds, users, now = () => Date.now(), not
       const byId = new Map(all.map(u => [u.id, u]))
       const out = []
       const agent = convs.some(c => c.kind === 'support') ? await supportUid() : ''
+      // Each person's picture (profile-core.mjs): a preset's id or the photo's version.
+      const avs = avatarsOf ? await avatarsOf(mems.filter(m => m.uid !== me).map(m => m.uid)).catch(() => new Map()) : new Map()
       for (const c of convs) {
         const readAt = mine.find(m => m.conv_id === c.id)?.read_at || '1970-01-01T00:00:00Z'
         const last = rows(await sbJson(`/rest/v1/chat_messages?conv_id=eq.${enc(c.id)}&select=*&order=created_at.desc&limit=1`))[0]
@@ -276,7 +278,10 @@ export function makeChat({ sbJson, friendIds, users, now = () => Date.now(), not
           id: c.id, kind: c.kind, name: c.name || '', at: c.last_at, unread,
           // In a support conversation: whether I am the one answering it.
           ...(c.kind === 'support' ? { agent: !!agent && agent === me } : {}),
-          members: mems.filter(m => m.conv_id === c.id && m.uid !== me).map(m => ({ id: m.uid, name: nameOf(byId.get(m.uid)) })),
+          members: mems.filter(m => m.conv_id === c.id && m.uid !== me).map(m => {
+            const av = avOf ? avOf(avs.get(m.uid)) : undefined
+            return { id: m.uid, name: nameOf(byId.get(m.uid)), ...(av != null ? { av } : {}) }
+          }),
           last: last ? outMsg(last) : null
         })
       }

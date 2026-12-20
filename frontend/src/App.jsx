@@ -82,6 +82,7 @@ import Plan from './views/Plan.jsx'
 import PlanImportRoute from './views/PlanImportRoute.jsx'
 import Workout from './views/Workout.jsx'
 import { watchViewportDrop } from './lib/viewport-shift.js'
+import { syncAvatar } from './lib/avatar-sync.js'
 import { lazyView as lazyViewOf } from './components/LazyView.jsx'
 
 // Screens most sessions never open (the Coach, the admin dashboard, photos, measurements, the
@@ -162,6 +163,10 @@ function Shell() {
   // so it is applied here on load and on change rather than at each beep.
   // iOS can leave the docked rest timer mid-screen after the keyboard closes (lib/viewport-shift.js).
   useEffect(() => watchViewportDrop(), [])
+  // GymTrack: the profile picture, for the gymbros' chat (lib/avatar-sync.js). Not on a paired
+  // phone or in local mode: only the web app talks to GymTrack's own server.
+  const avatarKey = JSON.stringify(S.avatar || null)
+  useEffect(() => { if (user?.id && ready && !MOBILE) syncAvatar(S, user.id) }, [avatarKey, user?.id, ready])   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setPlayOnSilent(!!S.soundOnSilent) }, [S.soundOnSilent])
   // The band names the set lines read (lib/bands.js), in step before this render's set lines.
   setKnownBands(S.bands)

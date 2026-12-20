@@ -286,9 +286,9 @@ export function makeDuo({ sbJson, now = () => Date.now(), notify = async () => 0
       // notification opens that conversation (Home, where the card is, when there is none).
       let conv = ''
       try { conv = await onInvite(s.user.id, to, title, at, lang) || '' } catch (e) { console.error('duo chat failed', e?.message) }
-      let pushed = 0
-      try { pushed = await notify(to, { ...invitePush(lang, me, title), url: conv ? `#/chat/${conv}` : '#/home' }) } catch (e) { console.error('duo push failed', e?.message) }
-      return json(200, { ok: true, pushed, at, conv })
+      try { await notify(to, { ...invitePush(lang, me, title), url: conv ? `#/chat/${conv}` : '#/home' }) } catch (e) { console.error('duo push failed', e?.message) }
+      // Only what the app uses: when it was sent and the conversation it landed in.
+      return json(200, { ok: true, at, conv })
     },
 
     // The sessions in progress of my gymbros, nobody else's.

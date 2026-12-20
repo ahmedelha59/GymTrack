@@ -11,6 +11,7 @@ import { makePush, langOfState } from './push-core.mjs'
 import { makeCoachProxy } from './coach-proxy.mjs'
 import { makeDuo, cleanInviteCode } from './duo-core.mjs'
 import { makeChat } from './chat-core.mjs'
+import { makeProfile } from './profile-core.mjs'
 
 const COOKIE = 'gt_session'
 const WID_KEEP = 50
@@ -67,7 +68,8 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send } = {}) {
     status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...(cookie ? { 'Set-Cookie': cookie } : {}) }
   })
 
-  const publicUser = u => ({ id: u.id, name: u.user_metadata?.name || u.email || 'me', admin: false })
+  // What the app is told about the signed-in account: its id and name, never the e-mail.
+  const publicUser = u => ({ id: u.id, name: String(u.user_metadata?.name || '').trim() || 'me', admin: false })
 
   // Who is asking: the Supabase user behind the cookie, refreshing the access token when it has
   // run out. `cookie` is set when the tokens changed (refreshed) or must go (refused).
@@ -159,7 +161,9 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send } = {}) {
       // As openGym's server answers a session: a `coach` key (null: no server Coach here).
       ...(s.user ? { coach: null } : {}),
       // GymTrack: the Coach runs in the page through coach-proxy.mjs, when a Claude key is set.
-      gymtrack_coach: coach.enabled
+      gymtrack_coach: coach.enabled,
+      // GymTrack BFF: the app may send its reads together (POST /api/batch).
+      batch: true
     }, s.cookie),
 
     'GET /api/me': async (req, s) => (s.user ? json(200, { user: publicUser(s.user) }, s.cookie) : json(401, { error: 'not signed in' }, s.cookie)),
@@ -250,8 +254,12 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send } = {}) {
   }
 
   // GymTrack: the chat between gymbros (chat-core.mjs); its reminders run on the push tick.
+  // GymTrack: profile pictures in the chat (profile-core.mjs, 0008_profiles.sql).
+  const profile = makeProfile({ sbJson, friendIds: duo.friendIds })
+  for (const [k, fn] of Object.entries(profile.routes)) routes[k] = (req, s) => fn(req, s, { json: (st, b) => json(st, b, s.cookie), readBody })
   const chat = makeChat({
     sbJson, friendIds: duo.friendIds, users: duo.users,
+    avatarsOf: profile.avatarsOf, avOf: profile.avOf,
     // The account that receives "Contact support" (its e-mail; set in Netlify).
     supportEmail: env.SUPPORT_EMAIL || '',
     notify: (uid, payload) => push.sendPush(uid, payload),
@@ -281,9 +289,45 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send } = {}) {
   Object.assign(routes, coach.routes)
   const noSession = new Set(['GET /api/health', ...push.noSession])
 
+  // GymTrack BFF: the reads a screen fires at the same moment, answered in one request. The
+  // session is checked once for all of them (one Supabase call, not one per read), and each read
+  // runs through its own route, so it answers exactly what it would alone. Reads only (GET), a
+  // few at a time; the app (frontend/src/lib/api.js) sends them here on its own.
+  const BATCH_MAX = 12
+  async function batch(req, s) {
+    let body
+    try { body = await readBody(req) } catch { body = null }
+    const list = Array.isArray(body?.r) ? body.r : null
+    if (!list || !list.length || list.length > BATCH_MAX || !list.every(p => typeof p === 'string' && p.startsWith('/api/'))) {
+      return json(400, { error: 'invalid batch' }, s.cookie)
+    }
+    const origin = new URL(req.url).origin
+    const out = await Promise.all(list.map(async p => {
+      const u = new URL(p, origin)
+      const k = 'GET ' + u.pathname.replace(/\/+$/, '')
+      const route = routes[k]
+      if (!route || k === 'GET /api/batch') return { s: 404, b: { error: 'not available in GymTrack', code: 'not-available' } }
+      try {
+        const res = await route(new Request(u, { method: 'GET', headers: req.headers }), s)
+        let b = null
+        try { b = await res.json() } catch {}
+        return { s: res.status, b }
+      } catch (e) {
+        if (e?.status) return { s: e.status, b: { error: e.message } }
+        console.error(k, e)
+        return { s: 500, b: { error: 'server error' } }
+      }
+    }))
+    return json(200, { r: out }, s.cookie)
+  }
+
   return async function handle(req) {
     const url = new URL(req.url)
     const key = req.method + ' ' + url.pathname.replace(/\/+$/, '')
+    if (key === 'POST /api/batch') {
+      if (!base || !pub || !secret) return json(503, { error: 'server not configured' })
+      try { return await batch(req, await session(req)) } catch (e) { console.error(key, e); return json(500, { error: 'server error' }) }
+    }
     const route = routes[key]
     if (!route) return json(404, { error: 'not available in GymTrack', code: 'not-available' })
     if (!base || !pub || !secret) return json(503, { error: 'server not configured' })

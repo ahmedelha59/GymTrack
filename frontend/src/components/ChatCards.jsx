@@ -7,7 +7,7 @@ import { Button, TextField, Switch, Segmented } from './ui.jsx'
 import Icon from './Icon.jsx'
 import Glyph from './Glyph.jsx'
 import { useChat, answer, cancelProposal, sendProposal, sendPerf, react, REACTIONS } from '../lib/chat.js'
-import { perfFromWorkout } from '../lib/chat-perf.js'
+import { perfFromWorkout, recordsFromWorkouts, perfFromRecord } from '../lib/chat-perf.js'
 import { duoPlan } from '../lib/gymbros.ts'
 import { BattleLine, planEditorSheet, editable, peopleOf, ruleLabel } from './DuoDraft.jsx'
 import { exName } from '../lib/wrapped-cards.js'
@@ -166,6 +166,31 @@ function SharePerf({ c, close }) {
     {!recent.length ? <div className="empty">{t('No finished workout yet.')}</div>
       : <div className="list">{recent.map(({ w, perf }) => <button key={w.id} type="button" className="item" disabled={busy} onClick={() => go(perf)}>
         <div className="grow"><div className="tt">{perf.pr ? <><Glyph icon="trophy" emoji="🏆" /> </> : null}{perf.title}</div><div className="muted small">{perf.sub}</div></div>
+        <Icon name="chevronRight" className="chev" />
+      </button>)}</div>}
+  </>
+}
+
+/** Share one record, without the rest of the workout. */
+export function shareRecordSheet(c) {
+  useUI.getState().openSheet(close => <ShareRecord c={c} close={close} />)
+}
+function ShareRecord({ c, close }) {
+  const workouts = useStore(s => s.S.workouts || [])
+  const unit = useStore(s => s.S.unit || 'kg')
+  const [busy, setBusy] = useState(false)
+  const opts = { unit, name: id => exName(id, id), dateText: d => fmtDate(d, true) }
+  const recs = recordsFromWorkouts(workouts).slice(0, 40).map(r => ({ r, perf: perfFromRecord(r, opts) })).filter(x => x.perf)
+  const go = async perf => {
+    setBusy(true)
+    try { await sendPerf(c, perf); close() } catch (e) { fail(e) } finally { setBusy(false) }
+  }
+  return <>
+    <h3>{t('Share a record')}</h3>
+    {!recs.length ? <div className="empty">{t('No record yet.')}</div>
+      : <div className="list">{recs.map(({ r, perf }) => <button key={r.id} type="button" className="item" disabled={busy} onClick={() => go(perf)}>
+        <Glyph icon="trophy" emoji="🏆" />
+        <div className="grow"><div className="tt">{perf.title}</div><div className="muted small">{perf.lines[0]} · {perf.sub}</div></div>
         <Icon name="chevronRight" className="chev" />
       </button>)}</div>}
   </>
