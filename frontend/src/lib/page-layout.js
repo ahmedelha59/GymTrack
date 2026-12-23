@@ -45,21 +45,24 @@ export const PAGES = {
   ],
   stats: [
     { id: 'totals', label: 'Totals', group: 'overview' },
-    { id: 'streak', label: 'Streak', group: 'overview', needs: 'motivation' },
-    { id: 'challenges', label: 'Challenges', group: 'overview', needs: 'motivation' },
+    // GymTrack (design audit 2026-12): Overview keeps the numbers, the activity chart and the
+    // last sessions; the rest moved to the part it belongs to.
     { id: 'dailyform', label: 'Daily form', group: 'overview', needs: 'health' },
-    { id: 'cardio', label: 'Cardio', group: 'overview' },
     { id: 'activity', label: 'Activity', group: 'overview' },
     { id: 'recent', label: 'Recent workouts', group: 'overview' },
     { id: 'bodyweight', label: 'Body weight', group: 'body', needs: 'body' },
+    { id: 'cardio', label: 'Cardio', group: 'lifts' },
     { id: 'progress', label: 'Exercise progress', group: 'lifts' },
     { id: 'muscles', label: 'Sets per muscle', group: 'lifts' },
-    { id: 'strength', label: 'Strength levels', group: 'lifts', needs: 'strength' },
     { id: 'effort', label: 'Effort', group: 'effort', needs: 'effort' },
     { id: 'time', label: 'Time per exercise', group: 'effort' },
     // The list of pages behind Stats (Journal, Tools, …): under Body, or at the end of Lifts when
     // the Body module is off. Its rows can be switched off one by one too (STATS_LINKS).
     { id: 'links', label: 'More', group: S => (isOn(S, 'body') ? 'body' : 'lifts') },
+    { id: 'streak', label: 'Streak', group: 'rewards', needs: 'motivation' },
+    { id: 'challenges', label: 'Challenges', group: 'rewards', needs: 'motivation' },
+    { id: 'strength', label: 'Strength levels', group: 'rewards', needs: 'strength' },
+    { id: 'lifetime', label: 'Lifted in total', group: 'rewards' },
   ],
 }
 
@@ -86,7 +89,7 @@ export function setLinkShown(s, id, on) {
   s.statsLinksOff = on ? off : [...off, id]
 }
 
-export const GROUP_LABELS = { overview: 'Overview', body: 'Body', lifts: 'Lifts', effort: 'Effort' }
+export const GROUP_LABELS = { overview: 'Overview', body: 'Body', lifts: 'Lifts', effort: 'Effort', rewards: 'Rewards' }
 
 const list = v => (Array.isArray(v) ? v.filter(x => typeof x === 'string') : [])
 

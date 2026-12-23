@@ -55,17 +55,20 @@ const mount = () => act(() => root.render(<Home />))
 const chips = () => [...host.querySelectorAll('.queue .chip')]
 const chipTexts = () => chips().map(c => c.textContent)
 const status = () => host.querySelector('.queue .queue-status')?.textContent
-const todayTitle = () => host.querySelector('.today-row .ttl')?.textContent
+const todayTitle = () => host.querySelector('.today-card .ttl, .today-row .ttl')?.textContent
 // The label over it carries "rescheduled", out of the title's two-line clamp (QA 1.4.7 #9).
-const todayLabel = () => host.querySelector('.today-row .lbl2')?.textContent
-const card = () => [...host.querySelectorAll('.card .card-head-sub')].map(e => e.textContent).find(x => x.includes('this week'))
+const todayLabel = () => host.querySelector('.today-card .lbl2, .today-row .lbl2')?.textContent
+// GymTrack: the streak card's count lives in the week block now (design audit 2026-12).
+const card = () => host.querySelector('.wkstat-n')?.textContent
+// GymTrack: your own loop's word between rounds, on the today tile.
+const loopLine = () => host.querySelector('.today-card .queue-status, .today-row .queue-status')?.textContent
 
 describe('Home — coach week progress row', () => {
   it('shows one chip per session above the week (GymTrack keeps the week), in slot order, and lights the first', () => {
     setS()
     mount()
-    expect(host.querySelector('.week')).toBeTruthy()
-    expect(host.querySelectorAll('.wday').length).toBe(7)
+    // GymTrack: Home is tiles now; the week is its own tile beside today's.
+    expect(host.querySelector('.wkstat')).toBeTruthy()
     expect(host.querySelector('.queue .row .small').textContent).toBe('US W1')
     expect(chipTexts()).toEqual(['US W1 D1Up next', 'US W1 D2Later', 'US W1 D3Later'])
     expect(chips()[0].className).toBe('chip on')
@@ -117,7 +120,7 @@ describe('Home — coach week progress row', () => {
     expect(status()).toBe('Next week starts ' + fmtDate(startsOn, true))
     expect(chipTexts()[0]).toBe('US W1 D1Up next')
     expect(todayTitle()).toBe('Rest day')
-    expect(host.querySelector('.today-row .ss').textContent).toMatch(/^Next session: \w+, US W1 D1$/)
+    expect(host.querySelector('.today-card .tc-meta:not(.queue-status)').textContent).toMatch(/^Next session: \w+, US W1 D1$/)
   })
 
   it('a rotation-managed queue never names a weekday on its empty gap — the row above already says what is next', () => {
@@ -126,18 +129,17 @@ describe('Home — coach week progress row', () => {
     mount()
     expect(status()).toBe('Next week starts ' + fmtDate(startsOn, true))
     expect(todayTitle()).toBe('Rest day')
-    expect(host.querySelector('.today-row .ss')).toBeNull()
+    expect(host.querySelector('.today-card .tc-meta:not(.queue-status)')).toBeNull()
   })
 
   it('Rotation chosen with nothing built yet keeps the week and offers an empty state above it', () => {
     setS({ queue: null, rotation: null, scheduleMode: 'rotation', week: {} })
     mount()
-    expect(host.querySelector('.week')).toBeTruthy()
-    expect(host.querySelectorAll('.wday').length).toBe(7)
+    expect(host.querySelector('.wkstat')).toBeTruthy()
     expect(host.querySelector('.queue')).toBeNull()
     expect(host.textContent).toContain('No rotation yet')
     expect(todayTitle()).toBe('Rest day')
-    expect(host.querySelector('.today-row .ss')).toBeNull()
+    expect(host.querySelector('.today-card .tc-meta:not(.queue-status)')).toBeNull()
   })
 
   it('a complete week says so, every chip is inert, and the day goes back to the weekday plan', () => {
@@ -156,9 +158,9 @@ describe('Home — coach week progress row', () => {
       workouts: [logged('d1'), logged('d2'), logged('d3')],
     })
     mount()
-    expect(status()).toBe('Round complete')
-    // your own loop counts in rounds, like Plan; a coach week keeps the bare count (above)
-    expect(host.querySelectorAll('.queue .row .small')[1].textContent).toBe('3 of 3 done this round.')
+    // GymTrack: your own loop lives on the today tile, no chips row; between rounds it says so there.
+    expect(host.querySelector('.queue')).toBeNull()
+    expect(loopLine()).toBe('Round complete')
   })
 
   it('a managed pass waiting on its startsOn says so without naming a coach week', () => {
@@ -168,7 +170,7 @@ describe('Home — coach week progress row', () => {
       rotation: { id: 'r1', sequence: ['d1', 'd2', 'd3'], label: 'US W1' },
     })
     mount()
-    expect(status()).toBe('Next round starts ' + fmtDate(startsOn, true) + '.')
+    expect(loopLine()).toBe('Next round starts ' + fmtDate(startsOn, true) + '.')
   })
 
   it('own routines on the weekday ride along beside the queue session', () => {
@@ -190,7 +192,7 @@ describe('Home — coach week progress row', () => {
     setS({ queue: { ids: 'd1' }, week: { [new Date().getDay()]: ['own'] } })
     mount()
     expect(host.querySelector('.queue')).toBeNull()
-    expect(host.querySelectorAll('.week .wday').length).toBe(7)
+    expect(host.querySelector('.wkstat')).toBeTruthy()
     expect(todayTitle()).toBe('Core')
   })
 
@@ -200,7 +202,7 @@ describe('Home — coach week progress row', () => {
     const since = Date.now() - 10 * 86400000, start = since + 3600000
     setS({ queue: queue({ since, startsOn: daysFromToday(-9) }), workouts: [{ ...logged('d1'), d: isoOf(new Date(start)), start, end: start + 3600000 }] })
     mount()
-    expect(card()).toMatch(/^1 \/ 3 this week · 1 workout total$/)
+    expect(card()).toBe('1/3')
   })
 
   it('the streak card counts your own day beside the coach week, planned and done', () => {
@@ -208,7 +210,7 @@ describe('Home — coach week progress row', () => {
     const core = { id: 'w-own', d: todayISO(), start: now - 3600000, end: now, routineIds: ['own'], routineId: 'own', name: 'Core', entries: [] }
     setS({ week: { [new Date().getDay()]: ['own'] }, workouts: [logged('d1'), core] })
     mount()
-    expect(card()).toMatch(/^2 \/ 4 this week · 2 workouts total$/)
+    expect(card()).toBe('2/4')
     expect(host.querySelectorAll('.queue .row .small')[1].textContent).toBe('1 / 3')
   })
 
@@ -221,15 +223,15 @@ describe('Home — coach week progress row', () => {
       week: { [new Date().getDay()]: ['own'] }, workouts: [logged('d1'), core],
     })
     mount()
-    expect(card()).toMatch(/^2 \/ 4 this week · 2 workouts total$/)
-    expect(host.querySelectorAll('.queue .row .small')[1].textContent).toBe('1 of 3 done this round.')
+    expect(card()).toBe('2/4')
+    expect(host.querySelector('.queue')).toBeNull()
   })
 
   it('without a queue the weekday dots are back', () => {
     setS({ queue: null })
     mount()
     expect(host.querySelector('.queue')).toBeNull()
-    expect(host.querySelectorAll('.wday').length).toBe(7)
+    expect(host.querySelector('.wkstat')).toBeTruthy()
   })
 })
 
@@ -337,7 +339,7 @@ describe('Home — a session pinned to a day', () => {
 describe('Home — the today row follows today\'s plan, not just the last session', () => {
   const today = todayISO()
   const at = (id, start, name) => ({ id: 'w-' + id + start, d: today, start, end: start + 1000, routineIds: id ? [id] : [], routineId: id, name: name || routines.find(r => r.id === id).name, entries: [] })
-  const tag = () => host.querySelector('.today-row .tag')?.textContent
+  const tag = () => host.querySelector('.today-card .tc-go, .today-row .tag')?.textContent
 
   it('a queue session done today: the row offers the next one, like the progress row', () => {
     setS({ workouts: [at('d1', Date.now() - 3600000)] })
@@ -371,8 +373,9 @@ describe('Home — the today row follows today\'s plan, not just the last sessio
       workouts: [at('d1', now - 3600000)],
     })
     mount()
-    expect(chipTexts()).toEqual(['US W1 D1Up next', 'US W1 D2Later', 'US W1 D3Later'])
-    expect(status()).toBe('Next: US W1 D1, today')
+    // GymTrack: your own loop is on the today tile ("Rotation 0/3"), with no chips row of its own.
+    expect(chips()).toEqual([])
+    expect(todayLabel()).toBe('Today · Rotation 0/3')
     expect(todayTitle()).toBe('US W1 D1')
     expect(tag()).toBe('Start')
   })
@@ -387,10 +390,10 @@ describe('Home: your own loop', () => {
       await setLang('ar')
       setS({ rotation: rot, scheduleMode: 'rotation', queue: queue({ ids: ['d1', 'd2'], label: 'Rotation', rotationId: 'rot' }) })
       mount()
-      expect(host.querySelector('.queue .row .small').textContent).toBe('التناوب')
+      expect(todayLabel()).toContain('التناوب')
       setS({ rotation: { ...rot, label: '' }, scheduleMode: 'rotation', queue: queue({ ids: ['d1', 'd2'], label: '', rotationId: 'rot' }) })
       mount()
-      expect(host.querySelector('.queue .row .small').textContent).toBe('التناوب')
+      expect(todayLabel()).toContain('التناوب')
     } finally { await act(() => setLang('en')) }
     // A coach's week keeps the name its planner gave it.
     setS()

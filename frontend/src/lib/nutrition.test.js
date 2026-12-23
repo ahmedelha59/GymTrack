@@ -34,7 +34,7 @@ describe('the meal journal', () => {
     food = withMeal(food, '2026-12-15', meal('c', 700, 50))
     const S = { food }
     expect(mealsOn(S, '2026-12-16').map(m => m.id)).toEqual(['a', 'b'])
-    expect(totalsOf(mealsOn(S, '2026-12-16'))).toEqual({ kcal: 800, p: 65.5 })
+    expect(totalsOf(mealsOn(S, '2026-12-16'))).toEqual({ kcal: 800, p: 65.5, c: 0, f: 0 })
     food = withoutMeal(food, '2026-12-15', 'c')
     expect(food['2026-12-15']).toBeUndefined()
     expect(withoutMeal(food, '2026-12-16', 'a')['2026-12-16'].map(m => m.id)).toEqual(['b'])
@@ -42,6 +42,30 @@ describe('the meal journal', () => {
   it('drops a meal with no name or no id, and bad numbers become 0', () => {
     expect(withMeal({}, 'd', { id: 'x', t: ' ', kcal: 1, p: 1 })).toEqual({})
     expect(mealsOn({ food: { d: [{ id: 'x', t: 'Toast', kcal: 'abc', p: -3 }, 'junk'] } }, 'd')).toEqual([{ id: 'x', t: 'Toast', kcal: 0, p: 0 }])
+  })
+})
+
+describe('carbs and fat (Home: Today\u2019s intake)', () => {
+  it('fat from body weight, carbs from the calories left', () => {
+    const S = { unit: 'kg', bodyweight: [bw('2026-12-10', 82)], nutrition: { phase: 'maintain' } }
+    // 2700 kcal, 150 g protein (600 kcal), fat 0.9 g/kg = 75 g (675 kcal): carbs (2700-600-675)/4 = 356 -> 355
+    expect(targetsFor(S)).toMatchObject({ kcal: 2700, protein: 150, fat: 75, carbs: 355 })
+    expect(targetsFor({ unit: 'kg', bodyweight: [] })).toMatchObject({ fat: null, carbs: null })
+    // your own calories with no weigh-in: fat a quarter of them, protein unknown so no carbs
+    expect(targetsFor({ bodyweight: [], nutrition: { kcal: 1800 } })).toMatchObject({ fat: 50, carbs: null })
+  })
+  it('a meal keeps its carbs and fat, older meals count 0', () => {
+    let food = withMeal(null, 'd', { id: 'a', t: 'Riz poulet', kcal: 600, p: 45, c: 70.04, f: 12 })
+    food = withMeal(food, 'd', { id: 'b', t: 'Old', kcal: 200, p: 10 })
+    const meals = mealsOn({ food }, 'd')
+    expect(meals[0]).toMatchObject({ c: 70, f: 12 })
+    expect(meals[1]).not.toHaveProperty('c')
+    expect(totalsOf(meals)).toEqual({ kcal: 800, p: 55, c: 70, f: 12 })
+  })
+  it('reads carbs and fat from the coach when given, in range only', () => {
+    expect(parseEstimate('{"name":"Bowl","kcal":650,"protein":40,"carbs":80,"fat":15}')).toEqual({ t: 'Bowl', kcal: 650, p: 40, c: 80, f: 15 })
+    expect(parseEstimate('{"name":"Bowl","kcal":650,"protein":40,"carbs":-3}')).toEqual({ t: 'Bowl', kcal: 650, p: 40 })
+    expect(estimatePrompt('x')).toContain('"carbs"')
   })
 })
 

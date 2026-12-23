@@ -48,18 +48,10 @@ describe('Home body measurements card', () => {
     expect(card()).toBeNull()
   })
 
-  it('shows the tracked measurements with their last reading and a line where there are two', () => {
+  // GymTrack (design audit 2026-12): the measurements left Home for Stats → Body.
+  it('stays off Home even with measurements logged', () => {
     mountWith({ measurements: clone(READINGS), measureUnit: 'cm' })
-    expect(card()).toBeTruthy()
-    const waist = card().querySelector('[data-measure="waist"]')
-    expect(waist.textContent).toContain('Waist')
-    expect(waist.textContent).toContain('82.5')
-    expect(waist.textContent).toContain('cm')
-    expect(waist.querySelector('svg')).toBeTruthy()
-    // one reading: the value, no line
-    const chest = card().querySelector('[data-measure="chest"]')
-    expect(chest.textContent).toContain('100')
-    expect(chest.querySelector('svg')).toBeNull()
+    expect(card()).toBeNull()
   })
 
   it('takes only the chosen measurements, at most four, blood pressure as one tile', () => {

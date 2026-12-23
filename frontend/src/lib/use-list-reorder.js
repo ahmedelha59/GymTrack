@@ -36,13 +36,17 @@ const reduced = () => {
 }
 const scrollOf = host => (host === window ? (window.scrollY || document.scrollingElement?.scrollTop || 0) : host.scrollTop)
 
-export function useListReorder(count, onMove) {
+export function useListReorder(count, onMove, onStill = null) {
   const listRef = useRef(null)
   const gesture = useRef(null)
   const hold = useRef(null)
   const swallow = useRef(0)
   const onMoveRef = useRef(onMove)
   onMoveRef.current = onMove
+  // GymTrack: a row held and let go where it was (no drag) asks for its menu instead, when the
+  // list gives one (the routines' "Move to a programme", views/Plan.jsx).
+  const onStillRef = useRef(onStill)
+  onStillRef.current = onStill
   // { from, to, dy, stride } while a row is held; { quiet: true } for the frame a move lands in.
   const [drag, setDrag] = useState(null)
   const tops = useRef(new Map())
@@ -182,6 +186,7 @@ export function useListReorder(count, onMove) {
     tops.current = measure()
     setDrag({ quiet: true })
     if (commit && g.to !== g.from) onMoveRef.current(g.from, g.to)
+    else if (commit && onStillRef.current && Math.abs(g.y - g.y0) <= SLOP * 2) onStillRef.current(g.from)
     const done = () => setDrag(d => (d && d.quiet ? null : d))
     if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(done))
     else setTimeout(done, 32)
@@ -215,7 +220,7 @@ export function useListReorder(count, onMove) {
     onPointerDown: e => {
       if (e.button != null && e.button !== 0) return
       if (gesture.current) { if (e.pointerId !== gesture.current.id) end(false); return }
-      if (count < 2) return
+      if (count < 2 && !onStillRef.current) return
       if (e.target?.closest?.('input, select, textarea, a, [role="radio"], [role="switch"], [data-reorder-handle], [data-nodrag], button:not([data-row-open])')) return
       const el = e.currentTarget
       cancelHold()
@@ -223,6 +228,8 @@ export function useListReorder(count, onMove) {
       h.timer = setTimeout(() => {
         if (hold.current !== h) return
         hold.current = null
+        // One row: nothing to move it past, so the hold is the menu at once.
+        if (count < 2) { swallow.current = Date.now() + 600; vibrate(12); onStillRef.current?.(i); return }
         if (begin(i, h.id, h.y, el)) vibrate(12)
       }, HOLD_MS)
       hold.current = h

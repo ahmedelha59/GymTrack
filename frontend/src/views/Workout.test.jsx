@@ -3945,7 +3945,7 @@ describe('the workout screen chrome (v1.3.11)', () => {
     expect(groupsOf(lastMenu().sections)).toEqual([
       [undefined, ['Add note', 'Swap exercise', 'Add warm-up set', 'Rest timer', 'History']],
       ['More', [
-        ['Exercise', ['Exercise settings', 'Plate loading', 'How to do it']],
+        ['Exercise', ['Exercise settings', 'Plate loading', 'Tempo', 'How to do it']],
         ['Order and supersets', ['Make superset with next', 'Move up', 'Move down']],
         ['This session', ['Film a set', 'Don’t count for progression']],
       ]],

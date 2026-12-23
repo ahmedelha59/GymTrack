@@ -65,14 +65,16 @@ const req = (method, path, body, headers = {}) => new Request('http://localhost'
 const h = { json: (status, body) => ({ status, body }), readBody: async r => { const t = await r.text(); return t ? JSON.parse(t) : {} } }
 const SUB = { endpoint: 'https://push.example.com/abc', keys: { p256dh: 'B'.repeat(40), auth: 'A'.repeat(20) } }
 
-function setup(state = {}) {
+function setup(state = {}, extra = {}) {
   const db = fakeRest()
   const sent = []
   const push = makePush({
     env: { VAPID_PUBLIC_KEY: 'PUBKEY', CRON_SECRET: 'cron' },
     sbJson: db.sbJson,
     readState: async () => state,
-    send: async (sub, body) => { sent.push({ endpoint: sub.endpoint, ...JSON.parse(body) }) }
+    send: async (sub, body) => { sent.push({ endpoint: sub.endpoint, ...JSON.parse(body) }) },
+    announce: null,
+    ...extra
   })
   const call = (key, r, user = { id: 'u1' }) => push.routes[key](r, { user }, h)
   return { db, sent, call }
@@ -132,6 +134,25 @@ test('the day reminder goes out once, in its window, only on a planned day', asy
   await done.call('POST /api/push/subscribe', req('POST', '/api/push/subscribe', { subscription: SUB }))
   await done.call('POST /api/push/tick', req('POST', '/api/push/tick?what=all', null, { 'x-cron-secret': 'cron' }), null)
   assert.equal(done.sent.length, 0)
+})
+
+test('a release announcement goes out in its first minute only', async () => {
+  const { announceDue } = await import('./push-core.mjs')
+  const at = '2026-12-24T09:00:00Z'
+  assert.equal(announceDue(at, new Date('2026-12-24T08:59:59Z')), false)
+  assert.equal(announceDue(at, new Date('2026-12-24T09:00:00Z')), true)
+  assert.equal(announceDue(at, new Date('2026-12-24T09:00:59Z')), true)
+  assert.equal(announceDue(at, new Date('2026-12-24T09:01:00Z')), false)
+  assert.equal(announceDue('nope', new Date()), false)
+
+  let now = new Date('2026-12-24T09:00:20Z')
+  const { sent, call } = setup({}, { announce: { at, payload: { title: 'New', body: 'Try it', tag: 'rel' } }, clock: () => now })
+  await call('POST /api/push/subscribe', req('POST', '/api/push/subscribe', { subscription: SUB }))
+  const tick = () => call('POST /api/push/tick', req('POST', '/api/push/tick?what=all', null, { 'x-cron-secret': 'cron' }), null)
+  await tick()
+  now = new Date('2026-12-24T09:01:20Z')
+  await tick()
+  assert.equal(sent.filter(p => p.tag === 'rel').length, 1)
 })
 
 test('a push service that says the subscription is gone removes it', async () => {

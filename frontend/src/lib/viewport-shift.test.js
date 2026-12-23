@@ -20,4 +20,18 @@ describe('viewportDrop: how far the docked timer must come down', () => {
     expect(viewportDrop({ innerHeight: 800 })).toBe(0)
     expect(viewportDrop(win(800, 800.6))).toBe(0)
   })
+
+  it('the installed iPhone app laid out a status bar short after the keyboard (iOS 26)', () => {
+    const app = (inner, extra = {}) => ({ innerWidth: 440, innerHeight: inner, visualViewport: { height: inner, offsetTop: 0 }, navigator: { standalone: true }, screen: { width: 440, height: 956 }, ...extra })
+    expect(viewportDrop(app(956))).toBe(0)
+    expect(viewportDrop(app(894))).toBe(62)
+    // A Safari tab is shorter than the screen by its toolbars: never moved.
+    expect(viewportDrop({ ...app(800), navigator: {} })).toBe(0)
+    // More than a status bar short is something else (a keyboard, a split screen): left alone.
+    expect(viewportDrop(app(600))).toBe(0)
+    // Held sideways: the screen's short side is the height.
+    expect(viewportDrop({ ...app(400), innerWidth: 956 })).toBe(40)
+    // The keyboard up in the app: nothing to move.
+    expect(viewportDrop({ ...app(894), visualViewport: { height: 500, offsetTop: 0 } })).toBe(0)
+  })
 })

@@ -132,3 +132,61 @@ describe('a workout to share', () => {
     expect(p.sub).toMatch(/^2026-12-18 · /)
   })
 })
+
+// GymTrack: messages shown at once, and the live channel.
+const { onBroadcast } = await import('./chat.js')
+describe('a message on its way', () => {
+  it('the saved one takes the place of the pending one, same author and text', () => {
+    const tmp = { id: 'tmp-1', c: 'c1', uid: 'me', kind: 'text', body: 'Salut', created: '2026-12-22T10:00:00.000Z', pending: true }
+    const saved = { id: 'm1', c: 'c1', uid: 'me', kind: 'text', body: 'Salut', created: '2026-12-22T10:00:00.400Z' }
+    expect(mergeMsg([tmp], saved)).toEqual([saved])
+    expect(mergeMsg([tmp], { ...saved, body: 'Autre' }).map(x => x.id)).toEqual(['tmp-1', 'm1'])
+  })
+  it('a broadcast message shows at once, and not again once the saved one is here', () => {
+    const st = { me: 'me', msgs: { c1: [] }, typing: { c1: { uid: 'bro', until: 1 } } }
+    const b = { event: 'msg', payload: { cid: 'x', uid: 'bro', body: 'On y va ?', created: '2026-12-22T10:00:00.000Z' } }
+    const next = onBroadcast(st, 'c1', b, 0)
+    expect(next.msgs.c1).toHaveLength(1)
+    expect(next.msgs.c1[0]).toMatchObject({ uid: 'bro', body: 'On y va ?', pending: true })
+    expect(next.typing.c1).toBeUndefined()
+    const saved = { id: 'm1', c: 'c1', uid: 'bro', kind: 'text', body: 'On y va ?', created: '2026-12-22T10:00:00.300Z' }
+    expect(onBroadcast({ ...st, msgs: { c1: [saved] } }, 'c1', b, 0)).toBeNull()
+    expect(mergeMsg(next.msgs.c1, saved)).toEqual([saved])
+  })
+  it('typing from someone else is kept a few seconds; my own echo is ignored', () => {
+    const st = { me: 'me', msgs: {}, typing: {} }
+    expect(onBroadcast(st, 'c1', { event: 'typing', payload: { uid: 'bro' } }, 1000).typing.c1).toEqual({ uid: 'bro', until: 5000 })
+    expect(onBroadcast(st, 'c1', { event: 'typing', payload: { uid: 'me' } }, 1000)).toBeNull()
+  })
+})
+
+describe('the live channel of a conversation', () => {
+  it('joins private, sends a broadcast, and gives up after three refused joins', async () => {
+    vi.useFakeTimers()
+    const { openChannel, broadcastJoinMsg, broadcastOf } = await import('./realtime.js')
+    const sockets = []
+    class FakeWS {
+      constructor(url) { this.url = url; this.sent = []; this.readyState = 1; sockets.push(this); setTimeout(() => this.onopen?.(), 0) }
+      send(m) { this.sent.push(JSON.parse(m)) }
+      close() { this.closed = true; setTimeout(() => this.onclose?.(), 0) }
+    }
+    const T = 'chat:c1'
+    const got = []
+    const stop = openChannel({ topic: T, join: broadcastJoinMsg, maxFails: 3, getToken: async () => ({ url: 'https://x.supabase.co', key: 'k', token: 't' }), onFrame: f => { const b = broadcastOf(f, T); if (b) got.push(b) }, WS: FakeWS })
+    await vi.advanceTimersByTimeAsync(5)
+    expect(sockets[0].sent[0].payload.config.private).toBe(true)
+    stop.send('typing', { uid: 'me' })
+    expect(sockets[0].sent[1]).toMatchObject({ topic: T, event: 'broadcast', payload: { type: 'broadcast', event: 'typing', payload: { uid: 'me' } } })
+    sockets[0].onmessage({ data: JSON.stringify({ topic: T, event: 'broadcast', payload: { event: 'msg', payload: { body: 'yo' } } }) })
+    expect(got).toEqual([{ event: 'msg', payload: { body: 'yo' } }])
+    for (let i = 0; i < 3; i++) {
+      sockets[i].onmessage({ data: JSON.stringify({ topic: T, event: 'phx_reply', payload: { status: 'error' } }) })
+      await vi.advanceTimersByTimeAsync(5000)
+    }
+    expect(sockets).toHaveLength(3)
+    await vi.advanceTimersByTimeAsync(60000)
+    expect(sockets).toHaveLength(3)
+    stop()
+    vi.useRealTimers()
+  })
+})

@@ -978,6 +978,8 @@ export default function Stats() {
     </div> },
       { id: 'links', node: statsLinks }]
   const liftsItems = [
+      // Cardio minutes a week, with a goal if you set one (D#84).
+      { id: 'cardio', node: workouts.length > 0 && <CardioWeekCard S={S} /> },
       { id: 'progress', node: <div className="card" data-tour="stats-records">
       <SeasonDeco spot="stats-peek" />
       <h2>{t('Exercise progress')}</h2>
@@ -1052,7 +1054,6 @@ export default function Stats() {
     </div> },
       { id: 'muscles', node: (workouts.length > 0 || Object.keys(loadOfWeeklyPlan(S)).length > 0) && <MusclesCard S={S} planFocus={planFocus} /> },
       // Beginner to Elite for the main lifts (lib/strength-level.js); hidden without a weigh-in.
-      { id: 'strength', node: workouts.length > 0 && on('strength') && strengthLevels(S).length > 0 && <StrengthLevelsCard S={S} /> },
       { id: 'time', node: !effortOn && timeCard && <ExerciseTimeCard S={S} /> },
       { id: 'links', node: !bodyOn && statsLinks },
     ]
@@ -1060,6 +1061,23 @@ export default function Stats() {
   // no data yet) loses its heading and its index tab (#1914, idea and first version by
   // @faizan200991 in #1940). Its cards still tell Customize which ones have nothing today.
   const draws = items => arrange(S, 'stats', items.filter(x => x.node).map(x => x.id)).length > 0
+  // GymTrack: the streak, the month's challenges and the trophy shelf, the strength levels and
+  // everything ever lifted, in a part of their own at the end.
+  const rewardsItems = [
+    { id: 'streak', node: logged.length > 0 && motivationOn && <StreakCard info={streak} onHelp={() => calendarSheet(undefined, { help: true })} /> },
+    { id: 'challenges', node: workouts.length > 0 && motivationOn && <ChallengesStatsCard S={S} /> },
+    { id: 'strength', node: workouts.length > 0 && on('strength') && strengthLevels(S).length > 0 && <StrengthLevelsCard S={S} /> },
+    { id: 'lifetime', node: lifetime > 0 && <div className="kpis">
+      {/* Everything ever lifted (Discord): imports included, warm-ups only when the profile
+          counts them (#719). */}
+      {/* With the rest of the all-time sums under it (Discord, 10-22), and a size to picture. */}
+      {lifetime > 0 && <div className="tile wide" data-lifetime-volume><SeasonDeco spot="stats-tile" /><div className="l">{t('Lifted in total')}</div><div className="v">{fmtVol(Math.round(lifetime), S.unit)}</div>
+        <div className="small muted lifetime-sub" data-lifetime-totals>{[tn('{0} workout', '{0} workouts', totals.workouts), tn('{0} set', '{0} sets', totals.sets), ...(totals.hours >= 1 ? [t('{0} h', fmtNum(Math.round(totals.hours)))] : [])].join(' · ')}</div>
+        {likeness && <div className="small lifetime-like">{likeness}</div>}
+      </div>}
+    </div> },
+  ]
+  const rewardsDraws = draws(rewardsItems)
   const bodyDraws = bodyOn && draws(bodyItems), liftsDraws = draws(liftsItems)
   // In the order Customize gave the parts (#1833, lib/page-layout.js statsSectionOrder).
   const sectionList = [
@@ -1067,6 +1085,7 @@ export default function Stats() {
     ...(bodyDraws ? [{ value: 'body', label: t('Body') }] : []),
     ...(liftsDraws ? [{ value: 'lifts', label: t('Lifts') }] : []),
     ...(hasEffortSect ? [{ value: 'effort', label: t('Effort') }] : []),
+    ...(rewardsDraws ? [{ value: 'rewards', label: t('Rewards') }] : []),
   ]
   const sections = sortSections(S, sectionList.map(x => x.value)).map(v => sectionList.find(x => x.value === v))
 
@@ -1083,21 +1102,11 @@ export default function Stats() {
       <div className="tile"><div className="l">{t('Workouts')}</div><div className="v">{workouts.length}</div></div>
       <div className="tile"><div className="l">{t('This month')}</div><div className="v">{monthW}</div></div>
       {bodyOn && <div className="tile"><div className="l">{t('Weight 30d')}</div><div className="v" style={{ color: bwDelta30 === null ? 'inherit' : bwDeltaColor(bwDelta30, (lastBW(S) || {}).w || 0) }}>{bwDelta30 === null ? '–' : (bwDelta30 > 0 ? '+' : '') + fmtNum(bwDelta30) + ' ' + S.unit}</div></div>}
-      {/* Everything ever lifted (Discord): imports included, warm-ups only when the profile
-          counts them (#719). */}
-      {/* With the rest of the all-time sums under it (Discord, 10-22), and a size to picture. */}
-      {lifetime > 0 && <div className="tile wide" data-lifetime-volume><SeasonDeco spot="stats-tile" /><div className="l">{t('Lifted in total')}</div><div className="v">{fmtVol(Math.round(lifetime), S.unit)}</div>
-        <div className="small muted lifetime-sub" data-lifetime-totals>{[tn('{0} workout', '{0} workouts', totals.workouts), tn('{0} set', '{0} sets', totals.sets), ...(totals.hours >= 1 ? [t('{0} h', fmtNum(Math.round(totals.hours)))] : [])].join(' · ')}</div>
-        {likeness && <div className="small lifetime-like">{likeness}</div>}
-      </div>}
     </div> },
-      { id: 'streak', node: logged.length > 0 && motivationOn && <StreakCard info={streak} onHelp={() => calendarSheet(undefined, { help: true })} /> },
-      // The month's challenges and the trophy shelf (lib/challenges.js), folded to one line.
-      { id: 'challenges', node: workouts.length > 0 && motivationOn && <ChallengesStatsCard S={S} /> },
-      // Daily form (v1.4.5): vitals from the phone's health store and what the check-ins say.
+      // GymTrack (design audit 2026-12): Overview keeps three numbers, one chart and the last
+      // sessions (daily form too, which shows only with a health store). Medals, streak, levels and
+      // the lifetime total are in Rewards, cardio under Lifts.
       { id: 'dailyform', node: on('health') && <DailyFormCard S={S} /> },
-      // Cardio minutes a week, with a goal if you set one (D#84).
-      { id: 'cardio', node: workouts.length > 0 && <CardioWeekCard S={S} /> },
       { id: 'activity', node: <div className="card">
       <SeasonDeco spot="stats-heatmap" />
       <h2>{t('Activity (last 12 months)')}</h2>
@@ -1126,6 +1135,10 @@ export default function Stats() {
       <h2 className="stats-sect-h" id="stats-h-lifts">{t('Lifts')}</h2>
     <Arranged page="stats" S={S} items={liftsItems} />
     </section>,
+    rewards: <section key="rewards" className="stats-sect" id="stats-rewards" data-stats-sect="rewards" aria-labelledby="stats-h-rewards">
+      <h2 className="stats-sect-h" id="stats-h-rewards">{t('Rewards')}</h2>
+    <Arranged page="stats" S={S} items={rewardsItems} />
+    </section>,
     effort: <section key="effort" className="stats-sect" id="stats-effort" data-stats-sect="effort" aria-labelledby="stats-h-effort">
       <h2 className="stats-sect-h" id="stats-h-effort">{t('Effort')}</h2>
     <Arranged page="stats" S={S} items={[
@@ -1152,6 +1165,7 @@ export default function Stats() {
         Every card of it is hidden or empty, so this draws nothing itself. */}
     {bodyOn && !bodyDraws && <Arranged page="stats" S={S} items={bodyItems} />}
     {!liftsDraws && <Arranged page="stats" S={S} items={liftsItems} />}
+    {!rewardsDraws && <Arranged page="stats" S={S} items={rewardsItems} />}
     <CustomizeLink page="stats" />
   </>
 }

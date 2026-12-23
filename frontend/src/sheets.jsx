@@ -2,6 +2,7 @@ import { tempoSheet } from './components/Tempo.jsx'
 import { useCircuit } from './store/useCircuit.js'
 import { CircuitResults } from './components/CircuitCard.jsx'
 import { normalizeTempo, repSec } from './lib/tempo.js'
+import { entryTut, lastTut, fmtTut } from './lib/tut.js'
 import { cleanRepHold, REP_HOLD_MAX } from './lib/rep-hold.ts'
 import { Fragment, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from './store/useStore.js'
@@ -1773,8 +1774,11 @@ function ExerciseHistory({ exId }) {
     const wk = st.workouts.find(x => x.id != null && x.id === s.id)
     return wk && s.mode === 'reps' ? savedEntryRecords(st, wk, { id: exId, sets: s.sets }, { as: currentDbLoad(st, exId), formula }) : []
   }
+  // GymTrack: time under tension of that session, when the exercise had a tempo (lib/tut.js).
+  const tutOfSession = s => (st.workouts.find(x => x.id != null && x.id === s.id)?.entries || []).filter(e => e.id === exId).reduce((a, e) => a + entryTut(e), 0)
   const tail = s => [
     s.volume > 0 && t('Volume') + ' ' + fmtVol(s.volume, st.unit),
+    tutOfSession(s) > 0 && t('{0} under tension', fmtTut(tutOfSession(s))),
     s.e1rm != null && t('Est. 1RM') + ' ' + fmtNum(s.e1rm) + ' ' + st.unit,
   ].filter(Boolean).join(' · ')
   return <>
@@ -5176,6 +5180,27 @@ function UpdateRoutine({ offers }) {
   </div>
 }
 
+// GymTrack: time under tension of the session, per exercise with a tempo, against its last session.
+function TutSummary({ w }) {
+  const st = useStore(s => s.S)
+  const byId = new Map()
+  for (const e of w.entries || []) { const sec = entryTut(e); if (sec > 0) byId.set(e.id, (byId.get(e.id) || 0) + sec) }
+  if (!byId.size) return null
+  const total = [...byId.values()].reduce((a, b) => a + b, 0)
+  return <div className="fin-tut">
+    <div className="fin-tut-h"><Icon name="timer" /><span>{t('Time under tension')}</span><b>{fmtTut(total)}</b></div>
+    {[...byId].map(([id, sec]) => {
+      const prev = lastTut(st.workouts.filter(x => x.id !== w.id), id, w.start || Infinity)
+      const diff = prev ? sec - prev.sec : 0
+      return <div key={id} className="fin-tut-r">
+        <span className={'grow ' + exerciseNameClass(EXIDX[id])}>{EXIDX[id] ? exerciseNameFor(EXIDX[id]) : id}</span>
+        <span className="num">{fmtTut(sec)}</span>
+        {prev && diff !== 0 && <b className={diff > 0 ? 'up' : 'down'}>{(diff > 0 ? '+' : '−') + fmtTut(Math.abs(diff))}</b>}
+      </div>
+    })}
+  </div>
+}
+
 function FinishSummary({ w, prs, e1prs = [], additions = [], offers = [], close }) {
   const st = useStore(s => s.S)
   const trained = loadOfWorkouts([w])
@@ -5195,6 +5220,7 @@ function FinishSummary({ w, prs, e1prs = [], additions = [], offers = [], close 
       {prs.map(id => <div key={id} className="small accent row" style={{ gap: 6, alignItems: 'flex-start' }}><Icon name="trophy" style={{ fontSize: 'var(--fs-footnote)', marginTop: 2, flex: 'none' }} /><span>{t('New PR:')} <span className={exerciseNameClass(EXIDX[id])}>{EXIDX[id] ? exerciseNameFor(EXIDX[id]) : id}</span></span></div>)}
       {e1prs.map(p => <div key={p.id} className="small accent row" style={{ gap: 6, alignItems: 'flex-start' }}><Icon name="chartLine" style={{ fontSize: 'var(--fs-footnote)', marginTop: 2, flex: 'none' }} /><span>{t('Best estimated 1RM:')} <span className={exerciseNameClass(EXIDX[p.id])}>{EXIDX[p.id] ? exerciseNameFor(EXIDX[p.id]) : p.id}</span> · {fmtNum(p.est)} {st.unit}</span></div>)}
     </div>}
+    <TutSummary w={w} />
     <CircuitResults w={w} />
     {/* GymTrack: how the session left you, and a note about it (components/SessionFeel.jsx). */}
     <SessionFeel w={w} />

@@ -118,6 +118,9 @@ export default defineConfig({
     // and is imported by the phone build. vite build and vitest already reach it; the dev
     // server needs to be told the workspace is wider than frontend/.
     fs: { allow: ['..'] },
+    // GymTrack: testing on a phone through Tailscale Serve (https://<pc>.<tailnet>.ts.net), which the
+    // camera needs: Vite otherwise refuses a host name it does not know. Tailnet names only.
+    allowedHosts: ['.ts.net'],
     proxy: {
       '/api': { target: backend, changeOrigin: true, headers: { Origin: apiOrigin } },
       ...(media ? {

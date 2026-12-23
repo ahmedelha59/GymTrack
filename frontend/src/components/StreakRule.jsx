@@ -77,11 +77,11 @@ export function StreakRuleRow () {
  * A new profile's first pick (S.streakRuleAsk, set by freshState): on Home until answered, Gentle
  * ready to go. A first pick judges every week, so sessions imported later count by it too.
  */
-export function StreakRuleWelcome () {
+export function StreakRuleWelcome ({ close = null }) {
   const update = useStore(s => s.update)
   const [pick, setPick] = useState(NEW_PROFILE_RULE)
-  const save = () => update(s => { setStreakRule(s, pick, undefined, { always: true }); delete s.streakRuleAsk })
-  return <div className="card rule-welcome" data-rule-welcome>
+  const save = () => { update(s => { setStreakRule(s, pick, undefined, { always: true }); delete s.streakRuleAsk }); close?.() }
+  return <div className={close ? 'rule-welcome' : 'card rule-welcome'} data-rule-welcome>
     <div className="rule-welcome-t">{t('How strict should your streak be?')}</div>
     <div className="muted small" style={{ margin: '2px 0 12px' }}>{t('Your streak counts weeks with at least one workout. Freezes can cover the odd missed week.')}</div>
     <RuleOptions value={pick} onChange={setPick} name="streak-rule-welcome" />
@@ -89,3 +89,6 @@ export function StreakRuleWelcome () {
     <Button variant="tinted" onClick={save}>{t('Save')}</Button>
   </div>
 }
+
+/** GymTrack: the same question in a sheet, from Home (views/Home.jsx StreakAsk). */
+export const streakWelcomeSheet = () => useUI.getState().openSheet(close => <StreakRuleWelcome close={close} />)

@@ -18,10 +18,12 @@ export const isPhase = (p: unknown): p is Phase => PHASES.includes(p as Phase)
 /** A starting maintenance for a lifter who trains several times a week: kcal per kg of body weight. */
 export const MAINT_PER_KG = 33
 export const PHASE_KCAL: Record<Phase, number> = { bulk: 250, cut: -300, maintain: 0 }
+export const FAT_PER_KG = 0.9
 export const PROTEIN_PER_KG: Record<Phase, number> = { bulk: 2.0, cut: 2.2, maintain: 1.8 }
 const LB = 0.45359237
 
-export interface Meal { id: string; t: string; kcal: number; p: number; at?: number }
+/** A meal: kcal, protein `p`, and (since 2026-12, optional) carbs `c` and fat `f`, all in grams. */
+export interface Meal { id: string; t: string; kcal: number; p: number; c?: number; f?: number; at?: number }
 export interface NutritionCfg { phase?: unknown; maint?: unknown; kcal?: unknown; protein?: unknown }
 interface WeighIn { d?: string; t?: number; w?: number | string }
 interface NState {
@@ -55,6 +57,10 @@ export interface Targets {
   phase: Phase
   kcal: number | null
   protein: number | null
+  /** Fat: about 0.9 g per kg of body weight, else a quarter of the calories. To the nearest 5 g. */
+  fat: number | null
+  /** Carbs: the calories left once protein (4 kcal/g) and fat (9 kcal/g) are counted. */
+  carbs: number | null
   maint: number | null
   /** Where the maintenance came from: your own number, or the estimate from body weight. */
   from: 'own' | 'estimate' | null
@@ -74,7 +80,9 @@ export function targetsFor(S: NState | null | undefined): Targets {
   const maint = ownMaint ?? (kg ? round(kg * MAINT_PER_KG, 50) : null)
   const kcal = pos(cfg.kcal) ?? (maint ? round(maint + PHASE_KCAL[phase], 50) : null)
   const protein = pos(cfg.protein) ?? (kg ? round(kg * PROTEIN_PER_KG[phase], 5) : null)
-  return { phase, kcal, protein, maint, from: ownMaint ? 'own' : maint ? 'estimate' : null, kg }
+  const fat = kg ? round(kg * FAT_PER_KG, 5) : kcal ? round((kcal * 0.25) / 9, 5) : null
+  const carbs = kcal && protein && fat ? Math.max(0, round((kcal - protein * 4 - fat * 9) / 4, 5)) : null
+  return { phase, kcal, protein, fat, carbs, maint, from: ownMaint ? 'own' : maint ? 'estimate' : null, kg }
 }
 
 const cleanMeal = (m: unknown): Meal | null => {
@@ -83,8 +91,9 @@ const cleanMeal = (m: unknown): Meal | null => {
   const t = String(x.t ?? '').trim().slice(0, 120)
   const kcal = Math.max(0, Math.round(Number(x.kcal) || 0))
   const p = Math.max(0, Math.round((Number(x.p) || 0) * 10) / 10)
+  const g = (v: unknown) => Math.max(0, Math.round((Number(v) || 0) * 10) / 10)
   if (!t || typeof x.id !== 'string') return null
-  return { id: x.id, t, kcal, p, ...(Number.isFinite(Number(x.at)) ? { at: Number(x.at) } : {}) }
+  return { id: x.id, t, kcal, p, ...(g(x.c) ? { c: g(x.c) } : {}), ...(g(x.f) ? { f: g(x.f) } : {}), ...(Number.isFinite(Number(x.at)) ? { at: Number(x.at) } : {}) }
 }
 
 /** The meals logged on `iso`, in the order they were logged. */
@@ -93,8 +102,9 @@ export function mealsOn(S: NState | null | undefined, iso: string): Meal[] {
   return (Array.isArray(day) ? day : []).map(cleanMeal).filter((m): m is Meal => !!m)
 }
 
-export function totalsOf(meals: Meal[]): { kcal: number; p: number } {
-  return meals.reduce((a, m) => ({ kcal: a.kcal + m.kcal, p: Math.round((a.p + m.p) * 10) / 10 }), { kcal: 0, p: 0 })
+export function totalsOf(meals: Meal[]): { kcal: number; p: number; c: number; f: number } {
+  const r1 = (v: number) => Math.round(v * 10) / 10
+  return meals.reduce((a, m) => ({ kcal: a.kcal + m.kcal, p: r1(a.p + m.p), c: r1(a.c + (m.c || 0)), f: r1(a.f + (m.f || 0)) }), { kcal: 0, p: 0, c: 0, f: 0 })
 }
 
 /** The food map with a meal added to `iso` (a fresh object). */
@@ -114,7 +124,7 @@ export function withoutMeal(food: unknown, iso: string, id: string): Record<stri
   return base
 }
 
-export interface Estimate { t: string; kcal: number; p: number }
+export interface Estimate { t: string; kcal: number; p: number; c?: number; f?: number }
 
 /**
  * The coach's estimate of a meal, read from its answer: the first JSON object in the text with a
@@ -129,16 +139,19 @@ export function parseEstimate(text: unknown, fallbackName = ''): Estimate | null
   const kcal = Number(o.kcal), p = Number(o.protein ?? o.p)
   if (!Number.isFinite(kcal) || kcal < 0 || kcal > 6000 || !Number.isFinite(p) || p < 0 || p > 400) return null
   const t = String(o.name ?? o.t ?? fallbackName).trim().slice(0, 120) || fallbackName.slice(0, 120)
-  return t ? { t, kcal: Math.round(kcal), p: Math.round(p) } : null
+  // carbs and fat are extras: kept when in range, left out otherwise
+  const extra = (v: unknown) => { const n = Number(v); return Number.isFinite(n) && n >= 0 && n <= 800 ? Math.round(n) : undefined }
+  const c = extra(o.carbs ?? o.c), f = extra(o.fat ?? o.f)
+  return t ? { t, kcal: Math.round(kcal), p: Math.round(p), ...(c !== undefined ? { c } : {}), ...(f !== undefined ? { f } : {}) } : null
 }
 
 /** The prompt for one estimate: short, numbers only, in the language the app shows. */
 export function estimatePrompt(meal: string, lang = 'fr'): string {
   return [
-    `Estimate the calories and protein of this meal, as eaten: "${String(meal).slice(0, 400)}".`,
+    `Estimate the calories, protein, carbs and fat of this meal, as eaten: "${String(meal).slice(0, 400)}".`,
     'Assume usual portions when a quantity is missing. Weights are as eaten (cooked) unless the text says raw: 100 g of raw rice or pasta is about 360 kcal, cooked about 130.',
     'Work it out item by item from usual values per 100 g, cooking fat included, then add them up.',
-    `Answer with one JSON object and nothing else: {"name": "<the meal, short, in language ${lang}>", "kcal": <integer>, "protein": <grams, integer>}.`,
+    `Answer with one JSON object and nothing else: {"name": "<the meal, short, in language ${lang}>", "kcal": <integer>, "protein": <grams, integer>, "carbs": <grams, integer>, "fat": <grams, integer>}.`,
   ].join('\n')
 }
 
@@ -156,7 +169,7 @@ export function nutritionSummary(S: NState | null | undefined, today: string, da
   for (let i = days - 1; i >= 0; i--) {
     const d = isoDay(today, i)
     const meals = mealsOn(S, d)
-    if (meals.length) out.push({ d, ...totalsOf(meals), meals: meals.length })
+    if (meals.length) { const tot = totalsOf(meals); out.push({ d, kcal: tot.kcal, p: tot.p, meals: meals.length }) }
   }
   const set = !!(S?.nutrition && typeof S.nutrition === 'object' && isPhase((S.nutrition as NutritionCfg).phase))
   if (!set && !out.length) return null

@@ -5178,3 +5178,218 @@ html:not(:has(script[data-account-tier="free"])) #nl-badge-frame{display:none!im
 .inst-guide-ios .inst-steps{margin-top:8px}
 .inst-guide-ios .inst-step{align-items:flex-start}
 .inst-offer .inst-step{align-items:flex-start}
+
+/* GymTrack: Home after the design audit (2026-12). One week block: its name opens My week, small
+   arrows, then the strip, the count, the last 8 weeks and the streak in one row. Body weight and
+   nutrition are one compact card each. */
+.wk-head{margin-bottom:6px;min-height:32px}
+.wk-title{display:inline-flex;align-items:center;gap:2px;font-size:var(--fs-subhead);font-weight:600;color:var(--label-2);padding:6px 4px 6px 0;min-height:44px}
+.wk-title .icn{font-size:var(--fs-footnote);color:var(--label-3)}
+.wk-nav{gap:2px}
+.wk-nav .iconbtn{width:32px;height:32px;font-size:var(--fs-subhead);background:transparent}
+.wk-stat{display:flex;align-items:flex-end;gap:14px;margin:12px 2px 6px}
+.wk-count{flex:none}
+.wk-big{font-size:2.125rem;line-height:1;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.wk-big span{color:var(--label-3);font-weight:600}
+.wk-bars{flex:1;min-width:0;height:46px;display:grid;grid-template-columns:repeat(8,1fr);gap:4px;align-items:end;position:relative;padding-bottom:16px;box-sizing:content-box}
+.wk-bars>span{display:block;justify-self:center;width:100%;max-width:12px;border-radius:3px;background:var(--label-3)}
+.tag.start-tag{background:var(--acc);color:#fff;font-weight:600}
+.wk-bars>span.now{background:var(--acc)}
+.wk-bars-l{position:absolute;inset-inline:0;bottom:0;text-align:center;font-size:var(--fs-caption)}
+.wk-streak{flex:none;display:inline-flex;align-items:center;gap:3px;padding:6px 10px;min-height:36px;border-radius:999px;background:rgba(255,159,10,0.16);background:color-mix(in srgb,var(--orange) 16%,transparent);color:var(--orange-ink,var(--orange));font-size:var(--fs-subhead);align-self:center}
+.wk-streak .icn{font-size:1rem}
+.bw-mini .card-head-title{font-size:var(--fs-title3)}
+.bw-mini-v{display:inline-flex;align-items:baseline;gap:4px;font-variant-numeric:tabular-nums;font-weight:700}
+.bw-mini-v small{font-size:var(--fs-subhead);color:var(--label-2);font-weight:500}
+.bw-mini-d{display:inline-flex;align-items:center;gap:1px;font-size:var(--fs-footnote);font-weight:600;margin-inline-start:4px}
+.bw-mini-d .icn{font-size:var(--fs-caption)}
+.bw-mini-add,.nutri-mini-add{flex:none;width:40px;height:40px;background:var(--surface-2,#2c2c2e);color:var(--label)}
+.nutri-mini{display:flex;align-items:center;gap:10px}
+.nutri-mini-main{flex:1;min-width:0;display:flex;align-items:center;gap:12px;text-align:start;padding:0;color:inherit}
+.nutri-mini-t{display:flex;flex-direction:column;min-width:0;gap:1px}
+.nutri-mini-k{font-size:var(--fs-title3);font-variant-numeric:tabular-nums}
+.nutri-mini-k b{font-weight:700}
+.nutri-ring{flex:none;width:48px;height:48px}
+.nutri-ring circle{fill:none;stroke-width:5}
+.nutri-ring-bg{stroke:var(--surface-3,#3a3a3c)}
+.nutri-ring-fg{stroke-linecap:round;transition:stroke-dasharray var(--slow,.4s) var(--ease,ease)}
+.nutri-ring-i{width:24px;height:24px;display:grid;place-items:center;color:var(--label-2);font-size:14px}
+.wk-count{max-width:104px}
+.wk-count .small{line-height:1.25}
+.wk-bars-l{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* GymTrack: the tempo chip before a tempo is set, and time under tension on the exercise. */
+.tag.tempo-add{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 10px 0 12px;border-radius:999px;
+  background:var(--surface-3,#3a3a3c);box-shadow:0 1px 0 rgba(255,255,255,.06) inset;color:var(--label);font-weight:600}
+.tag.tempo-add .icn{color:var(--accent)}
+.tag.tempo-add .tempo-add-plus{color:var(--label-2);font-size:.85em}
+.tag.tempo-add:active{filter:brightness(1.2)}
+.tut-tag{font-variant-numeric:tabular-nums}
+.tut-tag b{margin-inline-start:4px;font-weight:600}
+.tut-tag b.up{color:var(--green)}
+.tut-tag b.down{color:var(--label-3)}
+.fin-tut{text-align:start;margin:0 0 12px;padding:10px 12px;border-radius:12px;background:var(--surface-2,#2c2c2e)}
+.fin-tut-h{display:flex;align-items:center;gap:6px;font-size:var(--fs-subhead);font-weight:600;margin-bottom:4px}
+.fin-tut-h span{flex:1}
+.fin-tut-h b,.fin-tut-r .num{font-variant-numeric:tabular-nums}
+.fin-tut-r{display:flex;align-items:baseline;gap:8px;font-size:var(--fs-footnote);color:var(--label-2);padding:3px 0}
+.fin-tut-r .grow{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fin-tut-r b{font-weight:600}
+.fin-tut-r b.up{color:var(--green)}
+.fin-tut-r b.down{color:var(--label-3)}
+/* GymTrack: progression and an advised max test on one line. */
+.progrow{display:flex;align-items:center;gap:8px}
+.progrow>.progline{flex:1;min-width:0}
+.progrow>.test-chip{flex:none;display:inline-flex;align-items:center;gap:4px;color:var(--acc-ink);min-height:32px}
+/* GymTrack: a message on its way (shown at once), one that did not go, and "… is typing". */
+.msg .bub.sending{opacity:.6}
+.msg .bub.failed{opacity:.8;box-shadow:inset 0 0 0 1.5px var(--red)}
+.msg .msg-t.failed{color:var(--red)}
+.typing-bub{display:inline-flex;gap:4px;align-items:center;min-height:36px;padding:10px 14px}
+.typing-bub span{width:7px;height:7px;border-radius:50%;background:var(--label-2);animation:gt-typing 1.2s infinite ease-in-out}
+.typing-bub span:nth-child(2){animation-delay:.15s}
+.typing-bub span:nth-child(3){animation-delay:.3s}
+@keyframes gt-typing{0%,60%,100%{opacity:.35;transform:translateY(0)}30%{opacity:1;transform:translateY(-3px)}}
+@media (prefers-reduced-motion:reduce){.typing-bub span{animation:none;opacity:.7}}
+
+/* GymTrack: Home laid out like the reference app (2026-12-22): the seven days flat on the page,
+   this week in one figure with 8 weeks of dashes, today's session card with Start and Rest, the
+   day's intake with its three macros. */
+.week-flat{margin:4px -2px 14px}
+.week-flat .wday{display:flex;flex-direction:column;align-items:center;gap:6px;padding:4px 0 2px;color:inherit;font:inherit;cursor:pointer}
+.week-flat .wday .lbl{font-size:var(--fs-subhead);color:var(--label);font-weight:500}
+.week-flat .wday .num{width:38px;height:38px;margin:0;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  font-size:var(--fs-body);color:var(--label-2);font-variant-numeric:tabular-nums}
+.week-flat .wday.is-done .num{background:var(--label);color:var(--bg,#000);font-weight:600}
+.week-flat .wday.today .num{background:none;color:var(--label);box-shadow:inset 0 0 0 2px var(--acc);font-weight:600}
+.week-flat .wday.today.is-done .num{background:var(--label);color:var(--bg,#000);box-shadow:0 0 0 2px var(--acc)}
+.week-flat .wday .dot{width:5px;height:5px}
+.week-flat .wday .dot.done{background:transparent}
+.week-flat .wday:active{background:none}
+.week-flat .wday:active .num{background:var(--press-fill)}
+
+.wkstat{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin:0 2px 16px}
+.wkstat-l{flex:1;min-width:0}
+.wkstat-t{display:inline-flex;align-items:center;gap:2px;padding:0;background:none;border:0;font:inherit;
+  font-size:var(--fs-body);color:var(--label-2);cursor:pointer;white-space:nowrap}
+.wkstat-t .icn{font-size:var(--fs-footnote)}
+.wkstat .wk-streak{min-height:28px;padding:3px 9px;font-size:var(--fs-footnote)}
+.wkstat-n{display:block;padding:0;margin:6px 0 2px;background:none;border:0;font:inherit;color:var(--label);cursor:pointer;
+  font-size:2.75rem;line-height:1;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums;text-align:start}
+.wkstat-n span{color:var(--label-2);font-weight:600}
+.wkstat-s{font-size:var(--fs-subhead);color:var(--label-2)}
+.wkstat-r{flex:none;display:flex;flex-direction:column;align-items:center;gap:8px}
+.wk-dash{display:flex;gap:4px}
+.wk-dash .col{display:flex;flex-direction:column;gap:4px}
+.wk-dash i{display:block;width:14px;height:4px;border-radius:2px;background:var(--surface-3,#3a3a3c)}
+.wk-dash i.on{background:var(--label-2)}
+.wk-dash .now i.on{background:var(--acc)}
+.wkstat-cap{font-size:var(--fs-footnote);color:var(--label-2);white-space:nowrap}
+
+.today-card{padding:16px}
+.tc-head{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:36px}
+.tc-other{flex:none;padding:8px 14px;border-radius:999px;border:0;background:var(--surface-2,#2c2c2e);color:var(--label);
+  font:inherit;font-size:var(--fs-subhead);font-weight:600;cursor:pointer}
+.tc-other:active{background:var(--surface-3,#3a3a3c)}
+.tc-main{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:2px}
+.tc-txt{min-width:0}
+.tc-title{font-size:var(--fs-title2,1.375rem);font-weight:700;line-height:1.15;letter-spacing:-.015em}
+.tc-meta{font-size:var(--fs-subhead);color:var(--label-2);margin-top:4px}
+.tc-actions{display:flex;gap:10px;margin-top:14px}
+.tc-go.tag{flex:1.6;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:0 16px;
+  border-radius:999px;border:0;background:var(--acc);color:#fff;font:inherit;font-size:var(--fs-body);font-weight:700;cursor:pointer}
+.tc-go.tag .icn{font-size:1.125rem}
+.tc-go.is-live{background:rgba(255,159,10,0.16);background:color-mix(in srgb,var(--orange) 16%,transparent);color:var(--orange-ink)}
+.tc-go.is-done{background:rgba(48,209,88,0.18);background:color-mix(in srgb,var(--green) 18%,transparent);color:var(--label)}
+.tc-go.is-quiet{background:var(--surface-2,#2c2c2e);color:var(--label)}
+.tc-go:active{filter:brightness(.9)}
+.tc-rest{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:0 14px;
+  border-radius:999px;border:1px solid var(--separator-opaque,#38383a);background:none;color:var(--label);
+  font:inherit;font-size:var(--fs-body);font-weight:600;cursor:pointer}
+.tc-rest:active{background:var(--press-fill)}
+/* GymTrack: invite a gymbro, a full-width button under Start / Rest. */
+.tc-duo{width:100%;display:flex;align-items:center;justify-content:center;gap:8px;min-height:46px;margin-top:10px;padding:0 14px;
+  border-radius:999px;border:0;background:var(--surface-2,#2c2c2e);color:var(--label);
+  font:inherit;font-size:var(--fs-body);font-weight:600;cursor:pointer}
+.tc-duo .icn{font-size:1.125rem;color:var(--accent)}
+.tc-duo:active{background:var(--press-fill)}
+.today-more{display:flex;justify-content:center;flex-wrap:wrap;gap:4px;margin:-4px 0 8px}
+.today-list .today-row{margin-top:0}
+.today-list .today-row+.today-row{margin-top:8px}
+
+.intake{padding:16px}
+.intake-top{display:flex;align-items:center;gap:14px}
+.intake-ring{width:58px;height:58px}
+.intake-main{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:0;
+  background:none;border:0;font:inherit;color:inherit;text-align:start}
+.intake-t{display:inline-flex;align-items:center;gap:4px;font-size:var(--fs-headline,1.0625rem);font-weight:600}
+.intake-t .icn{font-size:var(--fs-footnote);color:var(--label-2)}
+.intake-k{font-variant-numeric:tabular-nums;color:var(--label-2);font-size:var(--fs-subhead)}
+.intake-k b{font-size:1.75rem;font-weight:700;color:var(--label);letter-spacing:-.02em}
+.intake-add{position:relative;z-index:2;flex:none;width:48px;height:48px;background:var(--surface-2,#2c2c2e);color:var(--label)}
+.intake-macros{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:16px}
+.intake-m{min-width:0;display:flex;flex-direction:column;gap:4px}
+.intake-ml{font-size:var(--fs-subhead);color:var(--label-2)}
+.intake-mv{font-variant-numeric:tabular-nums;font-size:var(--fs-footnote);color:var(--label-2);white-space:nowrap}
+.intake-mv b{font-size:var(--fs-title3);font-weight:700;color:var(--label)}
+.intake .nutri-bar{height:5px;margin-top:2px}
+
+.bw-row{display:flex;align-items:center;gap:12px;padding:12px 14px}
+.bw-row-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;padding:0;background:none;border:0;font:inherit;color:inherit;text-align:start}
+.bw-row-v{display:flex;align-items:baseline;gap:6px;font-size:var(--fs-title3);font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden}
+.bw-row-v small{font-size:var(--fs-footnote);font-weight:500;color:var(--label-2)}
+.bw-row-sub{font-weight:400;overflow:hidden;text-overflow:ellipsis}
+.bw-row .bw-mini-add{position:relative;z-index:2}
+
+/* GymTrack: Other routines, a row is its open area plus the ⋯ menu beside it. */
+.plan-open{display:flex;align-items:center;gap:12px;flex:1;min-width:0;cursor:pointer}
+.plan-routine .plan-more{flex:none;margin-right:-6px}
+
+/* ---------------------------------------------------- GymTrack: food scanner -- */
+/* components/FoodScan.jsx: a scanned pack, its scores, how much you ate and its label per 100. */
+.nutri-scan{width:100%;margin-bottom:10px}
+.nutri-recent-t{margin:4px 2px 6px}
+.fs-type{display:flex;gap:8px;margin:0 0 10px}
+.fs-type .field{flex:1;min-width:0;background:var(--surface-2)}
+.fs-type .btn{flex:none;width:auto;padding:0 16px}
+.fs-wait{text-align:center;padding:24px 0}
+.fs-head{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.fs-head h3{margin:0;line-height:1.2}
+.fs-name{min-width:0}
+.fs-img{width:56px;height:56px;flex:none;border-radius:14px;object-fit:contain;background:#fff}
+.fs-img-none{display:grid;place-items:center;background:var(--surface-2);color:var(--label-2);font-size:1.5rem}
+.fs-scores{display:flex;gap:10px;margin-bottom:14px}
+.fs-nutri,.fs-nova{flex:1;display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:14px;background:var(--surface-2)}
+.fs-nutri-t,.fs-nova-n{font-size:var(--fs-caption);font-weight:700;color:var(--label-2);letter-spacing:.02em}
+.fs-nutri-row{display:flex;align-items:center;gap:2px}
+.fs-ns{flex:1;display:grid;place-items:center;height:22px;border-radius:5px;font-size:.75rem;font-weight:800;color:#fff;opacity:.35}
+.fs-ns.on{opacity:1;height:30px;font-size:1rem;box-shadow:0 0 0 2px var(--surface-2),0 0 0 3.5px currentColor}
+.fs-ns-a{background:#038141;color:#fff}.fs-ns-b{background:#85bb2f}.fs-ns-c{background:#fecb02;color:#1c1c1e}
+.fs-ns-d{background:#ee8100}.fs-ns-e{background:#e63e11}
+.fs-ns.on.fs-ns-c{color:#1c1c1e}
+.fs-nova-l{font-weight:700;font-size:var(--fs-subhead);line-height:1.2}
+.fs-nova-1 .fs-nova-l{color:#4cc76a}.fs-nova-2 .fs-nova-l{color:#f5c518}.fs-nova-3 .fs-nova-l{color:#ff8a3d}.fs-nova-4 .fs-nova-l{color:#ff5a4f}
+.fs-amount{margin-bottom:12px}
+.fs-amount .lbl2{margin-bottom:6px}
+.fs-quick{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.fs-quick button{min-height:34px;padding:0 12px;border-radius:999px;border:1px solid var(--separator-opaque,#38383a);background:none;
+  color:var(--label);font:inherit;font-size:var(--fs-subhead);font-weight:600;cursor:pointer}
+.fs-quick button.on{background:var(--surface-3,#3a3a3c);border-color:transparent}
+.fs-total{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px;margin-bottom:12px;border-radius:16px;background:var(--surface-2)}
+.fs-kcal{font-size:2rem;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.fs-kcal small{font-size:var(--fs-subhead);font-weight:600;color:var(--label-2)}
+.fs-macros{display:flex;gap:14px;text-align:center;font-variant-numeric:tabular-nums}
+.fs-macros span{display:flex;flex-direction:column;font-size:var(--fs-caption);color:var(--label-2)}
+.fs-macros b{font-size:var(--fs-body);color:var(--label)}
+.fs-macros small{font-size:var(--fs-caption2,.6875rem)}
+.fs-table{padding:4px 14px}
+.fs-line{display:flex;justify-content:space-between;padding:9px 0;border-bottom:.5px solid var(--separator);font-variant-numeric:tabular-nums}
+.fs-line:last-child{border-bottom:0}
+.fs-line.sub{padding-left:14px;color:var(--label-2);font-size:var(--fs-subhead)}
+.fs-ing{margin-top:12px;padding:10px 14px;border-radius:14px;background:var(--surface-2)}
+.fs-ing summary{cursor:pointer;font-weight:600}
+.fs-ing p{margin:8px 0 0;line-height:1.5}
+.fs-foot{margin-top:12px;align-items:center}
+
+/* GymTrack: What's new, its sections and the dot on its Home shortcut until it is seen. */
+.news-sec{margin:14px 2px 6px}
+.shortcut-dot{position:absolute;top:0;right:0;width:10px;height:10px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 2px var(--bg,#000)}

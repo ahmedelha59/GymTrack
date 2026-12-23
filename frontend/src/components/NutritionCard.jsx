@@ -10,6 +10,8 @@ import { targetsFor, mealsOn, totalsOf, withMeal, withoutMeal, PHASES } from '..
 import { ideasFor, ideaName } from '../lib/meal-ideas.ts'
 import { estimateMeal } from '../lib/nutrition-estimate.ts'
 import { gymtrackCoachOn } from '../lib/coach-gymtrack.js'
+import { foodScanSheet } from './FoodScan.jsx'
+import { readRecent, portionOf } from '../lib/food-facts.ts'
 
 // GymTrack: calories and protein for today against the targets of your phase (lib/nutrition.ts,
 // from the knowledge base), the meals you logged, and ideas from your ebooks (lib/meal-ideas.ts).
@@ -37,19 +39,90 @@ function Line({ label, value, target, unit }) {
   </div>
 }
 
+/** The day's calories as a ring (design audit 2026-12: the number and its target in little room). */
+function Ring({ value, target, icon = 'apple', className = '' }) {
+  const r = 20, c = 2 * Math.PI * r
+  const p = target ? Math.min(1, value / target) : 0
+  const over = target && value > target * 1.05
+  return <svg className={'nutri-ring ' + className} viewBox="0 0 48 48" aria-hidden="true">
+    <circle cx="24" cy="24" r={r} className="nutri-ring-bg" />
+    <circle cx="24" cy="24" r={r} className="nutri-ring-fg" style={{ stroke: over ? 'var(--orange)' : 'var(--acc)' }}
+      strokeDasharray={`${p * c} ${c}`} transform="rotate(-90 24 24)" />
+    <foreignObject x="12" y="12" width="24" height="24"><div className="nutri-ring-i"><Icon name={icon} /></div></foreignObject>
+  </svg>
+}
+
 export function NutritionCard({ S }) {
   const day = todayISO()
   const tg = targetsFor(S)
   const tot = totalsOf(mealsOn(S, day))
   const set = !!S?.nutrition?.phase
-  return <div className="card tap-host nutrition-card" data-tour="home-nutrition">
-    <CardHead icon="apple" tint="var(--red)" eyebrow={set ? phaseLabel(tg.phase) : null} title={t('Nutrition')}
-      sub={set ? null : t('Pick your phase to get your calories and protein')}
+  if (!set) return <div className="card tap-host nutrition-card" data-tour="home-nutrition">
+    <CardHead icon="apple" tint="var(--red)" title={t('Nutrition')} sub={t('Pick your phase to get your calories and protein')}
       open={{ onClick: nutritionSheet, haspopup: 'dialog' }} action={<Icon name="chevronRight" className="chev" />} />
-    {set && <div className="card-head-indent">
-      <Line label={t('Calories')} value={tot.kcal} target={tg.kcal} unit="kcal" />
-      <Line label={t('Protein')} value={tot.p} target={tg.protein} unit="g" />
-    </div>}
+  </div>
+  // GymTrack: one compact card, the ring and the two numbers that matter, + to log a meal.
+  return <div className="card tap-host nutrition-card nutri-mini" data-tour="home-nutrition">
+    <button type="button" className="tap-main nutri-mini-main" onClick={nutritionSheet} aria-haspopup="dialog"
+      aria-label={t('Nutrition') + ', ' + fmtNum(Math.round(tot.kcal)) + (tg.kcal ? ' / ' + fmtNum(tg.kcal) : '') + ' kcal'}>
+      <Ring value={tot.kcal} target={tg.kcal} />
+      <span className="nutri-mini-t">
+        <span className="lbl2">{t('Today')} · {phaseLabel(tg.phase)}</span>
+        <span className="nutri-mini-k"><b>{fmtNum(Math.round(tot.kcal))}</b>{tg.kcal ? <span className="muted"> / {fmtNum(tg.kcal)} kcal</span> : ' kcal'}</span>
+        <span className="small muted">{t('Protein')} {fmtNum(Math.round(tot.p))}{tg.protein ? ' / ' + fmtNum(tg.protein) : ''} g</span>
+      </span>
+    </button>
+    <button type="button" className="iconbtn nutri-mini-add" onClick={nutritionSheet} aria-label={t('Log a meal')}><Icon name="plus" /></button>
+  </div>
+}
+
+/** GymTrack: Home's "Today's intake" card: the calories in a ring and in figures, then protein,
+    carbs and fat each against its target. The card opens Nutrition; + is one tap to log a meal. */
+export function TodayIntake({ S }) {
+  const tg = targetsFor(S)
+  const tot = totalsOf(mealsOn(S, todayISO()))
+  const macro = (label, v, target) => <div className="intake-m">
+    <span className="intake-ml">{label}</span>
+    <span className="intake-mv"><b>{fmtNum(Math.round(v))}</b><span>{target ? ' / ' + fmtNum(target) : ''} g</span></span>
+    <Bar value={v} target={target} />
+  </div>
+  return <div className="card tap-host intake nutrition-card" data-tour="home-nutrition">
+    <div className="intake-top">
+      <Ring value={tot.kcal} target={tg.kcal} icon="utensils" className="intake-ring" />
+      <button type="button" className="tap-main intake-main" onClick={nutritionSheet} aria-haspopup="dialog"
+        aria-label={t('Today’s intake') + ', ' + fmtNum(Math.round(tot.kcal)) + (tg.kcal ? ' / ' + fmtNum(tg.kcal) : '') + ' kcal'}>
+        <span className="intake-t">{t('Today’s intake')}<Icon name="chevronRight" /></span>
+        <span className="intake-k"><b>{fmtNum(Math.round(tot.kcal))}</b><span>{tg.kcal ? ' / ' + fmtNum(tg.kcal) : ''} kcal</span></span>
+      </button>
+      <button type="button" className="iconbtn intake-add" onClick={nutritionSheet} aria-label={t('Log a meal')}><Icon name="plus" /></button>
+    </div>
+    <div className="intake-macros">
+      {macro(t('Protein'), tot.p, tg.protein)}
+      {macro(t('Carbs'), tot.c, tg.carbs)}
+      {macro(t('Fat'), tot.f, tg.fat)}
+    </div>
+  </div>
+}
+
+/** GymTrack: Home's food tile: the calories eaten today against the day's target in a ring, the
+    protein under it. A tap opens Nutrition; with no phase chosen yet the target is the estimate. */
+export function NutritionTile({ S }) {
+  const tg = targetsFor(S)
+  const tot = totalsOf(mealsOn(S, todayISO()))
+  const set = !!S?.nutrition?.phase
+  const pct = tg.kcal ? Math.round((tot.kcal / tg.kcal) * 100) : 0
+  return <div className="tile tile-food nutrition-card" data-tour="home-nutrition" role="button" tabIndex={0}
+    onClick={nutritionSheet} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); nutritionSheet() } }} aria-haspopup="dialog"
+    aria-label={t('Nutrition') + ', ' + fmtNum(Math.round(tot.kcal)) + (tg.kcal ? ' / ' + fmtNum(tg.kcal) : '') + ' kcal'}>
+    <div className="tile-top">
+      <Ring value={tot.kcal} target={tg.kcal} />
+      {tg.kcal ? <span className="tile-pct">{pct}%</span> : null}
+    </div>
+    <div className="tile-txt">
+      <div className="lbl2">{set ? t('Nutrition') + ' · ' + phaseLabel(tg.phase) : t('Nutrition')}</div>
+      <div className="tile-v">{fmtNum(Math.round(tot.kcal))}<small>{tg.kcal ? ' / ' + fmtNum(tg.kcal) : ''} kcal</small></div>
+      <div className="small muted tile-sub">{t('Protein')} {fmtNum(Math.round(tot.p))}{tg.protein ? ' / ' + fmtNum(tg.protein) : ''} g</div>
+    </div>
   </div>
 }
 
@@ -57,6 +130,8 @@ function MealForm({ day }) {
   const [text, setText] = useState('')
   const [kcal, setKcal] = useState('')
   const [p, setP] = useState('')
+  const [c, setC] = useState('')
+  const [f, setF] = useState('')
   const [busy, setBusy] = useState(false)
   const coach = gymtrackCoachOn()
   const estimate = async () => {
@@ -68,14 +143,16 @@ function MealForm({ day }) {
       toast(r.error === 'signed-out' ? t('Sign in to use the coach') : r.error === 'offline' ? t('No connection. Type the numbers yourself.') : t('The coach could not estimate it. Type the numbers yourself.'))
       return
     }
-    setText(r.t); setKcal(String(r.kcal)); setP(String(r.p))
+    setText(r.t); setKcal(String(r.kcal)); setP(String(r.p)); setC(r.c != null ? String(r.c) : ''); setF(r.f != null ? String(r.f) : '')
   }
   const add = () => {
     const k = Math.round(Number(kcal)), g = Math.round(Number(p) * 10) / 10
     if (!text.trim()) { toast(t('Name the meal first')); return }
     if (!(k >= 0) || !(g >= 0) || kcal === '' || p === '') { toast(t('Enter the calories and protein')); return }
-    update(s => { s.food = withMeal(s.food, day, { id: newId(), t: text.trim(), kcal: k, p: g, at: Date.now() }) })
-    setText(''); setKcal(''); setP('')
+    // carbs and fat are optional: an empty field adds nothing
+    const gr = v => Math.round(Number(v) * 10) / 10 || 0
+    update(s => { s.food = withMeal(s.food, day, { id: newId(), t: text.trim(), kcal: k, p: g, c: gr(c), f: gr(f), at: Date.now() }) })
+    setText(''); setKcal(''); setP(''); setC(''); setF('')
     toast(t('Meal added'))
   }
   return <div className="sect-b nutri-form">
@@ -88,6 +165,12 @@ function MealForm({ day }) {
         <TextField inputMode="numeric" value={kcal} onChange={e => setKcal(e.target.value.replace(/[^\d]/g, ''))} aria-label={t('Calories')} /></label>
       <label className="nutri-num">{t('Protein')} (g)
         <TextField inputMode="decimal" value={p} onChange={e => setP(e.target.value.replace(/[^\d.,]/g, '').replace(',', '.'))} aria-label={t('Protein')} /></label>
+    </div>
+    <div className="row" style={{ gap: 8, marginTop: 8 }}>
+      <label className="nutri-num">{t('Carbs')} (g)
+        <TextField inputMode="decimal" value={c} onChange={e => setC(e.target.value.replace(/[^\d.,]/g, '').replace(',', '.'))} aria-label={t('Carbs')} /></label>
+      <label className="nutri-num">{t('Fat')} (g)
+        <TextField inputMode="decimal" value={f} onChange={e => setF(e.target.value.replace(/[^\d.,]/g, '').replace(',', '.'))} aria-label={t('Fat')} /></label>
     </div>
     <Button variant="primary" onClick={add} style={{ marginTop: 10 }}>{t('Add the meal')}</Button>
   </div>
@@ -126,6 +209,7 @@ function NutritionSheet() {
   const tg = targetsFor(st)
   const left = tg.protein ? tg.protein - tot.p : null
   const ideas = ideasFor(tg.phase, left).slice(0, 8)
+  const recent = readRecent()
   const lang = getLang()
   const addIdea = m => {
     update(s => { s.food = withMeal(s.food, day, { id: newId(), t: ideaName(m, lang), kcal: m.kcal, p: m.p, at: Date.now() }) })
@@ -135,11 +219,25 @@ function NutritionSheet() {
     <h3>{t('Nutrition')}</h3>
     <Line label={t('Calories')} value={tot.kcal} target={tg.kcal} unit="kcal" />
     <Line label={t('Protein')} value={tot.p} target={tg.protein} unit="g" />
+    <Line label={t('Carbs')} value={tot.c} target={tg.carbs} unit="g" />
+    <Line label={t('Fat')} value={tot.f} target={tg.fat} unit="g" />
     {tg.kcal && <div className="small dim" style={{ marginTop: 4 }}>
       {tot.kcal <= tg.kcal ? t('{0} kcal left today', fmtNum(tg.kcal - tot.kcal)) : t('{0} kcal over today', fmtNum(tot.kcal - tg.kcal))}
       {left != null && left > 0 ? ' · ' + t('{0} g protein to go', fmtNum(Math.round(left))) : ''}
     </div>}
     <h4 className="sec">{t('Add a meal')}</h4>
+    {/* GymTrack: a pack's barcode gives its macros (components/FoodScan.jsx, Open Food Facts). */}
+    <Button variant="primary" icon="barcode" className="nutri-scan" onClick={() => foodScanSheet(null, day)}>{t('Scan a product')}</Button>
+    {recent.length > 0 && <>
+      <div className="lbl2 nutri-recent-t">{t('Recent products')}</div>
+      <div className="sect-b">
+        {recent.slice(0, 6).map(r => { const m = portionOf(r.product.per100, r.amount)
+          return <Row key={r.product.code} title={r.product.name}
+            subtitle={fmtNum(r.amount) + ' ' + r.product.unit + ' · ' + fmtNum(m.kcal) + ' kcal · ' + fmtNum(m.p) + ' g ' + t('protein')}>
+            <Button size="sm" variant="ghost" icon="plusCircle" aria-label={t('Add {0}', r.product.name)} onClick={() => foodScanSheet(r, day)} />
+          </Row> })}
+      </div>
+    </>}
     <MealForm day={day} />
     <h4 className="sec">{t('Today')}</h4>
     <div className="sect-b">

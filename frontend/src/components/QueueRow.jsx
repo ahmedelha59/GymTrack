@@ -47,9 +47,9 @@ export default function QueueRow({ S, today, onStart, managed }) {
   const dayNames = day && day.ids.map(id => S.routines.find(r => r.id === id)?.name ?? id).join(' + ')
   // A pass this app manages refills itself (lib/rotation.js) — "ask the coach" and naming a
   // whole week are a planner's copy, wrong for a pass with no coach and no week shape at all.
-  const status = v.complete ? (managed ? t('Round complete') : t('Week complete, ask the coach'))
+  const status = v.complete ? (managed ? loopNote(S, v) : t('Week complete, ask the coach'))
     // A loop with rest days (#536) waits out a rest the same way a new round waits for its day.
-    : v.waiting ? (managed ? (isSimpleSequence(sequenceOf(S)) ? t('Next round starts {0}.', fmtDate(v.startsOn, true)) : t('Rest day. The loop goes on {0}.', fmtDate(v.startsOn, true))) : t('Next week starts {0}', fmtDate(v.startsOn, true)))
+    : v.waiting ? (managed ? loopNote(S, v) : t('Next week starts {0}', fmtDate(v.startsOn, true)))
     : day ? (day.iso === today ? t('Next: {0}, today', dayNames) : t('Next: {0}', dayNames + ' · ' + fmtDate(day.iso, true)))
     : shownToday ? t('Next: {0}, today', next.name)
     : next ? t('Next: {0}', next.name)
@@ -73,6 +73,18 @@ export default function QueueRow({ S, today, onStart, managed }) {
         {i.state === 'done' && <Icon name="check" />}{i.name}<span className={'dim' + (i.state === 'pinned' ? '' : ' qstate')}>{i.state === 'pinned' ? capFirst(fmtDate(i.on, true)) : word[i.state]}</span>
       </button>)}
     </div>
-    <div className="small muted queue-status" style={{ marginTop: 8 }}>{status}</div>
+    {/* GymTrack: "Next: Upper 3, today" repeats the today row right under it, so your own loop
+        drops the line on that day; a coach's week keeps it. */}
+    {!(managed && !v.complete && !v.waiting && (day ? day.iso === today : shownToday)) &&
+      <div className="small muted queue-status" style={{ marginTop: 8 }}>{status}</div>}
   </div>
+}
+
+/** GymTrack: your own loop's word between rounds (done, or resting until its next day), shared
+    with Home's today tile, where the loop now lives. '' while a round runs. */
+export function loopNote(S, v) {
+  if (!v) return ''
+  if (v.complete) return t('Round complete')
+  if (v.waiting) return isSimpleSequence(sequenceOf(S)) ? t('Next round starts {0}.', fmtDate(v.startsOn, true)) : t('Rest day. The loop goes on {0}.', fmtDate(v.startsOn, true))
+  return ''
 }

@@ -65,3 +65,20 @@
 /* A short screen (320 x 568): the closing card's tutorials go to one line each, so its buttons
    stay in sight without scrolling the card. */
 @media (max-height:680px){.tour-tut-s{display:none}.tour-tut{padding:9px 12px}.tour-list{gap:5px}}
+
+/* GymTrack: the three-screen first launch (components/Welcome.jsx). */
+.welcome-card{max-height:calc(100dvh - 48px);overflow:auto;text-align:start}
+.welcome-dots{display:flex;gap:6px;justify-content:center;margin-bottom:12px}
+.welcome-dots span{width:6px;height:6px;border-radius:50%;background:var(--label-3)}
+.welcome-dots span.on{width:18px;border-radius:3px;background:var(--acc)}
+.welcome-sub{color:var(--label-2);font-size:var(--fs-subhead);margin:4px 0 12px}
+.welcome-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.welcome-goal{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:14px 12px;min-height:84px;border-radius:14px;background:var(--surface-2,#2c2c2e);color:var(--label);font-size:var(--fs-subhead);font-weight:600;text-align:start;box-shadow:inset 0 0 0 1.5px transparent}
+.welcome-goal .icn{font-size:1.25rem;color:var(--label-2)}
+.welcome-goal.on{box-shadow:inset 0 0 0 1.5px var(--acc)}
+.welcome-goal.on .icn{color:var(--acc)}
+.welcome-types{margin-bottom:12px}
+.welcome-types .menu-item{width:100%;text-align:start}
+.welcome-push{margin-top:12px}
+.welcome-ok{display:flex;align-items:center;gap:6px;color:var(--green);font-weight:600}
+.welcome-err{color:var(--red);font-size:var(--fs-footnote);margin-top:6px}

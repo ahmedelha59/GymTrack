@@ -87,27 +87,25 @@ describe('the recap card on Home', () => {
   })
 })
 
-describe('Home: the streak card and check-in', () => {
+// GymTrack (design audit 2026-12): the streak is a badge in the week block, the weekly-sets line a
+// card of its own, and the check-in card left Home.
+describe('Home: the streak badge and the weekly-sets line', () => {
   const mount = patch => {
     useStore.setState(s => ({ S: { ...s.S, routines: [], workouts: [bench(todayISO())], homeMuscleSets: true, ...patch } }))
     return render(<Home />)
   }
-  it('the weekly-sets line opens Stats → Lifts and not the calendar; the card opens the calendar', () => {
+  it('the weekly-sets line opens Stats → Lifts and not the calendar; the streak badge opens the calendar', () => {
     const host = mount()
-    const card = host.querySelector('.streak-card')
-    expect(card.getAttribute('role')).toBeNull()
-    act(() => card.querySelector('.wsets-home').click())
+    act(() => host.querySelector('.wsets-home').click())
     expect(navSpy).toHaveBeenCalledWith('/stats?section=lifts')
     expect(calendarSheet).not.toHaveBeenCalled()
-    act(() => card.querySelector('.tap-main').click())
+    const badge = host.querySelector('.wk-streak')
+    expect(badge.tagName).toBe('BUTTON')
+    act(() => badge.click())
     expect(calendarSheet).toHaveBeenCalledTimes(1)
   })
-  it('check-in opens from its text, a real button', () => {
-    const host = mount()
-    const main = host.querySelector('.checkin-card .tap-main')
-    expect(nameOf(main)).toBe('Check in')
-    act(() => main.click())
-    expect(navSpy).toHaveBeenCalledWith('/checkin')
+  it('no check-in card on Home', () => {
+    expect(mount().querySelector('.checkin-card')).toBeNull()
   })
   it('nothing on Home is a control inside a control', () => {
     expect(nestedInteractive(mount())).toEqual([])

@@ -10,6 +10,20 @@ import { excusedOn, nudgeFor, nudgeWindowOpen, toneOf } from '../api/nudge.js'
 import { effectiveRoutineId } from '../api/queue.js'
 
 const REMINDER_WINDOW_MIN = 15
+
+// GymTrack: a release announcement, sent to every subscribed account by the minute tick whose
+// time falls in its first minute. Supabase's cron ticks once a minute, so that is once; a past
+// announcement simply never matches again. Replace it (or set it to null) with the next release.
+export const ANNOUNCE = {
+  at: '2026-12-24T09:00:00Z', // 10:00 in Paris
+  payload: { title: 'Nouvelle version de GymTrack', body: 'Venez tester les nouvelles fonctionnalités.', tag: 'gt-release-2', url: '#/home' },
+}
+/** True in the first minute after `at`. */
+export function announceDue(at, now = new Date()) {
+  const t = Date.parse(at)
+  const n = now.getTime()
+  return Number.isFinite(t) && n >= t && n < t + 60_000
+}
 const MAX_SUBS_PER_USER = 10
 const MAX_ENDPOINT = 1024
 
@@ -57,7 +71,7 @@ const keyError = k => (typeof k === 'string' && /^[A-Za-z0-9_=-]{16,200}$/.test(
  * @param {Function} o.readState  uid => the profile document or null
  * @param {Function} o.send  ({endpoint, keys}, body) => Promise; throws {statusCode} on failure (web-push)
  */
-export function makePush({ env, sbJson, readState, send, onTick = async () => 0 }) {
+export function makePush({ env, sbJson, readState, send, onTick = async () => 0, announce = ANNOUNCE, clock = () => new Date() }) {
   const publicKey = env.VAPID_PUBLIC_KEY || ''
   const cronSecret = env.CRON_SECRET || ''
 
@@ -220,6 +234,11 @@ export function makePush({ env, sbJson, readState, send, onTick = async () => 0 
         const uids = [...new Set((r.ok && Array.isArray(r.body) ? r.body : []).map(x => x.uid))]
         for (const uid of uids) {
           try { await remindersFor(uid); reminders++ } catch (e) { console.error('reminder tick', uid, e) }
+        }
+        if (announce && announceDue(announce.at, clock())) {
+          for (const uid of uids) {
+            try { await sendPush(uid, announce.payload) } catch (e) { console.error('announce', uid, e) }
+          }
         }
       }
       let chat = 0

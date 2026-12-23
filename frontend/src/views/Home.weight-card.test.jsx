@@ -27,7 +27,8 @@ const mountWith = showWeightCard => {
   }))
   act(() => root.render(<Home />))
 }
-const weightHeading = () => [...host.querySelectorAll('.card-head-title')].find(el => el.textContent === 'Body weight')
+// GymTrack: the weight is a tile now (Home as tiles, design review 2026-12).
+const weightHeading = () => [...host.querySelectorAll('.bw-row .lbl2')].find(el => el.textContent === 'Body weight')
 
 describe('Home body-weight card preference', () => {
   it('shows the card for legacy profiles without the preference', () => {

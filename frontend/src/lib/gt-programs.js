@@ -128,6 +128,16 @@ export function moveAt(s, pid, i, by, today = todayISO()) {
   save(s, { ...p, seq }, today)
 }
 
+/** A day dragged from one place of the cycle to another (`to` is its index after the move). */
+export function moveTo(s, pid, from, to, today = todayISO()) {
+  const p = progOf(s, pid); if (!p) return
+  const seq = cycleOf(s, p)
+  if (seq[from] == null || to < 0 || to >= seq.length || to === from) return
+  const [d] = seq.splice(from, 1)
+  seq.splice(to, 0, d)
+  save(s, { ...p, seq }, today)
+}
+
 /** A copy of a routine, exercises and all, added at the end of another programme's cycle. */
 export function copyRoutineTo(s, rid, pid, today = todayISO(), id = uid) {
   const src = (s.routines || []).find(r => r.id === rid)
@@ -138,6 +148,22 @@ export function copyRoutineTo(s, rid, pid, today = todayISO(), id = uid) {
   s.routines = [...(s.routines || []), copy]
   save(s, { ...p, seq: [...cycleOf(s, p), copy.id] }, today)
   return copy
+}
+
+/**
+ * The routine itself moves to another programme, at the end of its cycle: out of the programme it
+ * was in (every day it had there), or out of "Other routines". Its history and id stay, so a loop
+ * that names it still finds it. Returns false when there is nothing to move.
+ */
+export function moveRoutineTo(s, rid, pid, today = todayISO()) {
+  const src = (s.routines || []).find(r => r.id === rid)
+  const p = progOf(s, pid)
+  if (!src || !p || src.prog === pid) return false
+  const was = src.prog ? progOf(s, src.prog) : null
+  s.routines = (s.routines || []).map(r => (r.id === rid ? { ...r, prog: pid } : r))
+  if (was) save(s, { ...was, seq: cycleOf(s, was).filter(x => x !== rid) }, today)
+  save(s, { ...p, seq: [...cycleOf(s, p).filter(x => x !== rid), rid] }, today)
+  return true
 }
 
 /** Follow this programme: its cycle becomes the rotation. The loop that ran before is kept aside. */

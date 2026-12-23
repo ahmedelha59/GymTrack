@@ -119,6 +119,17 @@ describe('decodeBarcodeImage', () => {
     expect(decodeBarcodeImage(image('GYM4471', 'code39'))).toEqual({ value: 'GYM4471', fmt: 'code39' })
   })
 
+  // GymTrack: a can held upright puts its code on end; columns read it.
+  it('reads a code standing on end', () => {
+    const h = image('5449000214911', 'ean13')
+    const t = new Uint8ClampedArray(h.data.length)
+    for (let y = 0; y < h.height; y++) for (let x = 0; x < h.width; x++) {
+      const a = (y * h.width + x) * 4, b = (x * h.height + (h.height - 1 - y)) * 4
+      for (let c = 0; c < 4; c++) t[b + c] = h.data[a + c]
+    }
+    expect(decodeBarcodeImage({ data: t, width: h.height, height: h.width })).toEqual({ value: '5449000214911', fmt: 'ean13' })
+  })
+
   it('returns null for a blank image and junk input', () => {
     expect(decodeBarcodeImage({ data: new Uint8ClampedArray(64 * 64 * 4).fill(255), width: 64, height: 64 })).toBeNull()
     expect(decodeBarcodeImage(null)).toBeNull()

@@ -18,6 +18,19 @@ export const joinMsg = (topic, table, token, ref) => ({
     access_token: token
   }
 })
+// GymTrack: a private broadcast channel (one conversation's "typing" and its messages on their way).
+// Who may join and send is the realtime.messages RLS policies' call (0009_chat_live.sql).
+export const broadcastJoinMsg = (topic, token, ref) => ({
+  topic, event: 'phx_join', ref, join_ref: ref,
+  payload: { config: { broadcast: { self: false, ack: false }, presence: { key: '' }, postgres_changes: [], private: true }, access_token: token }
+})
+export const broadcastMsg = (topic, event, payload, ref) => ({ topic, event: 'broadcast', ref, payload: { type: 'broadcast', event, payload } })
+/** A broadcast out of one server frame, or null: { event, payload }. */
+export function broadcastOf(frame, topic) {
+  if (!frame || frame.event !== 'broadcast' || frame.topic !== topic) return null
+  const p = frame.payload
+  return p && typeof p.event === 'string' ? { event: p.event, payload: p.payload || {} } : null
+}
 export const heartbeatMsg = ref => ({ topic: 'phoenix', event: 'heartbeat', payload: {}, ref })
 export const tokenMsg = (topic, token, ref) => ({ topic, event: 'access_token', payload: { access_token: token }, ref })
 
@@ -48,7 +61,20 @@ export function channelLost(frame, topic) {
  * reconnects at once (the app coming back to the front).
  */
 export function listen({ table, topic = 'realtime:' + table, getToken, onChange, onOpen, WS = globalThis.WebSocket }) {
+  return openChannel({ topic, join: (tp, token, ref) => joinMsg(tp, table, token, ref), getToken, onOpen, WS,
+    onFrame: f => { const c = changeOf(f); if (c) onChange(c) } })
+}
+
+/**
+ * One channel on its own socket: `join` builds its join frame, `onFrame` gets every server frame.
+ * The same reconnecting, heartbeat and token renewal as listen(). Returns stop(), with
+ * stop.kick() and stop.send(event, payload) for a broadcast (dropped while not connected).
+ */
+export function openChannel({ topic, join, getToken, onFrame, onOpen, WS = globalThis.WebSocket, maxFails = Infinity }) {
   let ws = null, ref = 0, stopped = false, retry = 0, beat = null, renew = null, wait = null, heard = 0
+  // `maxFails`: give up after that many tries in a row that never got the join accepted (a channel
+  // the server refuses, before its policies exist), instead of knocking forever.
+  let fails = 0, joined = false
   const send = m => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)) }
   const clear = () => { clearInterval(beat); clearInterval(renew); beat = renew = null }
 
@@ -62,7 +88,7 @@ export function listen({ table, topic = 'realtime:' + table, getToken, onChange,
     ws.onopen = () => {
       retry = 0
       heard = Date.now()
-      send(joinMsg(topic, table, cfg.token, String(++ref)))
+      send(join(topic, cfg.token, String(++ref)))
       beat = setInterval(() => {
         if (Date.now() - heard > HEARTBEAT_MS * 2 + 5000) { try { ws?.close() } catch {} return }
         send(heartbeatMsg(String(++ref)))
@@ -76,11 +102,16 @@ export function listen({ table, topic = 'realtime:' + table, getToken, onChange,
       let f = null
       try { f = JSON.parse(e.data) } catch { return }
       heard = Date.now()
+      if (f.topic === topic && f.event === 'phx_reply' && f.payload?.status === 'ok') { joined = true; fails = 0 }
       if (channelLost(f, topic)) { try { ws?.close() } catch {} return }
-      const c = changeOf(f)
-      if (c) onChange(c)
+      onFrame(f)
     }
-    ws.onclose = () => { clear(); ws = null; later() }
+    ws.onclose = () => {
+      clear(); ws = null
+      if (!joined && ++fails >= maxFails) { stopped = true; return }
+      joined = false
+      later()
+    }
     ws.onerror = () => { try { ws?.close() } catch {} }
   }
   function later() {
@@ -95,6 +126,7 @@ export function listen({ table, topic = 'realtime:' + table, getToken, onChange,
     try { ws?.close() } catch {}
     ws = null
   }
+  stop.send = (event, payload) => send(broadcastMsg(topic, event, payload, String(++ref)))
   stop.kick = () => {
     if (stopped) return
     retry = 0

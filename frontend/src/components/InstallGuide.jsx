@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { IosSteps } from './InstallOffer.jsx'
+import { openNews } from './GymTrackNews.jsx'
 import { useUI } from '../store/useUI.js'
 import { Section, Button } from './ui.jsx'
 import { pushSupported, enablePush } from '../lib/push.js'
@@ -67,6 +68,11 @@ export default function InstallGuide() {
 
     <Section title={t('New logo or name?')}>
       <Note sub={t('To get the new one, delete the icon (your data stays in your account), then add it again from Safari or Chrome.')}>{t('The home screen keeps the icon from the day you added it.')}</Note>
+    </Section>
+
+    {/* GymTrack: What's new left the Home shortcuts (design audit 2026-12); it stays one tap away here. */}
+    <Section>
+      <div style={{ padding: '4px 16px 12px' }}><Button variant="tinted" icon="sparkles" onClick={openNews}>{t('What’s new')}</Button></div>
     </Section>
   </>
 }

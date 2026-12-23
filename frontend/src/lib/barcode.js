@@ -285,22 +285,27 @@ export function decodeBarcodeImage(img) {
   if (!img || !img.data || !img.width || !img.height) return null
   const { data, width, height } = img
   const ROWS = 15
-  const seen = {}
-  for (let r = 0; r < ROWS; r++) {
-    // middle row first, then fanning out: the code is usually near the centre of the frame
-    const off = Math.ceil(r / 2) * (r % 2 ? 1 : -1)
-    const y = Math.min(height - 1, Math.max(0, Math.round(height / 2 + off * height / (ROWS + 1))))
-    const lum = new Uint8Array(width)
-    for (let x = 0; x < width; x++) {
-      const i = (y * width + x) * 4
-      lum[x] = (data[i] * 299 + data[i + 1] * 587 + data[i + 2] * 114) / 1000
+  // GymTrack: rows, then columns. A can or a bottle is held upright with its code standing on end
+  // (the food scanner), where no row crosses the bars.
+  for (const vertical of [false, true]) {
+    const len = vertical ? height : width, across = vertical ? width : height
+    const seen = {}
+    for (let r = 0; r < ROWS; r++) {
+      // middle line first, then fanning out: the code is usually near the centre of the frame
+      const off = Math.ceil(r / 2) * (r % 2 ? 1 : -1)
+      const k = Math.min(across - 1, Math.max(0, Math.round(across / 2 + off * across / (ROWS + 1))))
+      const lum = new Uint8Array(len)
+      for (let n = 0; n < len; n++) {
+        const i = (vertical ? n * width + k : k * width + n) * 4
+        lum[n] = (data[i] * 299 + data[i + 1] * 587 + data[i + 2] * 114) / 1000
+      }
+      const hit = decodeBarsRow(lum)
+      if (!hit) continue
+      if (hit.fmt !== 'code39') return hit
+      const key = hit.value
+      if (seen[key]) return hit
+      seen[key] = true
     }
-    const hit = decodeBarsRow(lum)
-    if (!hit) continue
-    if (hit.fmt !== 'code39') return hit
-    const key = hit.value
-    if (seen[key]) return hit
-    seen[key] = true
   }
   return null
 }

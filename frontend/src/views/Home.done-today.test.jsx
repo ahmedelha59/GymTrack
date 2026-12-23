@@ -35,7 +35,7 @@ const setS = (over = {}) => useStore.setState(s => ({
   S: { ...s.S, routines, dayPlan: {}, workouts: [], active: null, weighIn: false, week, ...over },
   user: null,
 }))
-const tapToday = () => act(() => { host.querySelector('.today-row').dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+const tapToday = () => act(() => { host.querySelector('.today-card .tc-go, .today-row').dispatchEvent(new MouseEvent('click', { bubbles: true })) })
 
 describe('Home: the today row once today is done', () => {
   it('opens the finished workout, with Start another session for a second one', () => {

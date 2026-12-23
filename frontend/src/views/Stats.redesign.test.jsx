@@ -71,7 +71,9 @@ describe('Stats redesign: Overview', () => {
     mount(Object.assign(clone(DEF), buildDemoState()))
     const overview = card('#stats-overview')
     const kpis = overview.querySelector('[data-tour="stats-tiles"]')
-    expect([...kpis.querySelectorAll('.tile .l')].map(l => l.textContent)).toEqual(['Workouts', 'This month', 'Weight 30d', 'Lifted in total'])
+    // GymTrack (design audit 2026-12): three numbers on Overview, the lifetime total under Rewards.
+    expect([...kpis.querySelectorAll('.tile .l')].map(l => l.textContent)).toEqual(['Workouts', 'This month', 'Weight 30d'])
+    expect(card('#stats-rewards').querySelector('[data-lifetime-volume]')).toBeTruthy()
     expect(host.textContent.match(/Week streak/g)).toHaveLength(1)
     expect(host.querySelectorAll('[data-streak-card]')).toHaveLength(1)
     const fold = overview.querySelector('[data-challenge-shelf] .card-fold')

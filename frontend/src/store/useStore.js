@@ -3,6 +3,7 @@ import { unlink as unlinkNutrition } from '../lib/sister-nutrition.js'
 import { api, setRemoteAuth } from '../lib/api.js'
 import { localTZ } from '../lib/format.ts'
 import { t } from '../lib/i18n.js'
+import { NEWS } from '../lib/gt-news.js'
 import { registerCustom, healCustomEx } from '../lib/exercises.ts'
 import { syncGymInventory } from '../lib/gym-inventory.ts'
 import { DEMO, DEMO_SEEDED } from '../lib/demo.js'
@@ -359,7 +360,7 @@ export function freshState() {
   // (components/LayoutPick.jsx). DEF has no mark: a profile from before never gets asked.
   s.layoutAsk = true
   // GymTrack: a new profile gets the tour, not the What's new sheet (components/GymTrackNews.jsx).
-  s.newsSeen = 1
+  s.newsSeen = NEWS
   // The brand's green (1.4.5). DEF stays on the old green, so only a copy made here gets this.
   s.accent = NEW_ACCENT
   return s

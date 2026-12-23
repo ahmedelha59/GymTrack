@@ -100,6 +100,7 @@ import CardioEffortChip from '../components/CardioEffortChip.jsx'
 import { tempoSheet, tempoGuideSheet, repHoldGuideSheet, TempoTag, RepHoldTag } from '../components/Tempo.jsx'
 import { repHoldOf } from '../lib/rep-hold.ts'
 import { tempoOf, normalizeTempo, guideReps } from '../lib/tempo.js'
+import { entryTut, lastTut, fmtTut } from '../lib/tut.js'
 import { usesBands, setBandsOf, toggleSetBand, bandsOf } from '../lib/bands.js'
 import { BandChips } from '../components/Bands.jsx'
 import { isoDir } from '../lib/bidi.js'
@@ -478,6 +479,7 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
   const testKind = isTestKind(entry.test) ? entry.test : null
   const untouched = !(entry.sets || []).some(x => x?.done)
   const testDue = !testKind && untouched && !entry.noProg && !!plan ? maxTestDue(live, entry.id, live.active?.d || todayISO()) : null
+  const testWhy = testDue ? t(testDue === 'stall' ? 'No better best set in three sessions.' : testDue === 'stale' ? 'Not tested for eight weeks.' : 'Eight weeks of training, never tested.') : ''
   const startTest = () => update(s => {
     const e = s.active?.entries?.[entryIdx]
     if (!e || (e.sets || []).some(x => x?.done)) return
@@ -508,6 +510,33 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
     repHoldGuideSheet({ hold: holdNow, reps: guideReps(row, entry.target), name: exerciseNameText(ex),
       onTick: !editing && row && !row.done && !isSideSet(row) ? () => onToggle(tempoIdx) : null })
   }
+  // GymTrack: the exercise's tempo, set from the workout itself: for this session and for the
+  // routine slot it came from, so the next session keeps it. Same guard as the rows: the sheet can
+  // outlive the workout or the exercise at this index.
+  const setExerciseTempo = v => {
+    const at0 = useStore.getState().S.active
+    const ref = { id: at0?.id, entryId: at0?.entries?.[entryIdx]?.id }
+    update(s => {
+      const e = s.active?.entries?.[entryIdx]
+      if (!e || s.active.id !== ref.id || e.id !== ref.entryId) return
+      const tempo = normalizeTempo(v)
+      e.target = { ...(e.target || {}) }
+      if (tempo) e.target.tempo = tempo
+      else delete e.target.tempo
+      const routine = !editing && e.rid ? s.routines.find(r => r.id === e.rid) : null
+      const at = routine ? routineSlotIndex(routine, s.active.entries, entryIdx) : -1
+      const slot = at >= 0 ? routine.ex[at] : null
+      if (slot) { if (tempo) slot.tempo = tempo; else delete slot.tempo }
+    }, true)
+  }
+  const exTempo = normalizeTempo(entry.target?.tempo)
+  const openExerciseTempo = () => tempoSheet({
+    title: t('Tempo for this exercise'), value: exTempo, clearLabel: t('No tempo'), onDone: setExerciseTempo,
+    footer: entry.rid && !editing ? t('Kept in the routine for your next sessions.') : null,
+  })
+  // Time under tension so far today, and in the last session of this exercise that had one.
+  const tutNow = mode === 'reps' ? entryTut(entry) : 0
+  const tutPrev = tutNow > 0 ? lastTut(live.workouts, entry.id, live.active.start || Date.now()) : null
   const bw = !cardio && isBw(cfg)
   // A unilateral exercise logs each side on its own (issue #60): work rows render as an L and an
   // R sub-row, each with its own weight/reps/effort and done tick. Warm-ups stay single.
@@ -695,6 +724,7 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
         { title: t('Exercise'), items: [
           onProgressionSettings && { icon: 'slider', label: t('Exercise settings'), sub: guidance ? t(guidance.policyLabel) : t('Sets, reps, rest, progression'), onClick: onProgressionSettings },
           plateLoading && { icon: 'plate', label: t('Plate loading'), sub: loadSummary, onClick: () => barWeightSheet(entry.id, cfg) },
+          mode === 'reps' && !cardio && { icon: 'stopwatch', label: t('Tempo'), sub: exTempo || t('None'), onClick: openExerciseTempo },
           { icon: 'info', label: t('How to do it'), onClick: () => exerciseDetailSheet(ex) },
           youtubeSearchUrl(ex) && { icon: 'play', label: t('Watch on YouTube'), sub: t('Opens a search for good form'), onClick: () => openExternal(youtubeSearchUrl(ex)) },
           routineUpdate && { icon: 'clipboard', label: t('Update routine'), sub: routineUpdate.sub, onClick: routineUpdate.run },
@@ -1071,6 +1101,11 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
       {!cardio && isPerSide(cfg) && <span className="tag acc nocap"><Icon name="sides" />{t('Per side')}</span>}
       {/* Tempo (#572): the next set's, which is the exercise's unless that set has its own. */}
       {tempoNow && <TempoTag tempo={tempoNow} onClick={openTempoGuide} />}
+      {/* GymTrack: no tempo yet, one quiet tap sets it; time under tension once a set is ticked. */}
+      {!tempoNow && !holdNow && mode === 'reps' && !cardio && <button type="button" className="tag nocap tempo-add" onClick={openExerciseTempo}
+        aria-label={inEx(t('Set a tempo'))}><Icon name="stopwatch" />{t('Tempo')}<Icon name="plus" className="tempo-add-plus" /></button>}
+      {tutNow > 0 && <span className="tag nocap tut-tag" title={t('Time under tension')}><Icon name="timer" />{t('{0} under tension', fmtTut(tutNow))}
+        {tutPrev && <b className={tutNow >= tutPrev.sec ? 'up' : 'down'}>{(tutNow >= tutPrev.sec ? '+' : '−') + fmtTut(Math.abs(tutNow - tutPrev.sec))}</b>}</span>}
       {holdNow > 0 && <RepHoldTag hold={holdNow} onClick={openHoldGuide} />}
       {(ex.tg || ex.bp) && <span className="tag">{capFirst(t(MUSCLE_NAME[ex.tg] || ex.tg || ex.bp))}</span>}
       {ex.eq && <span className="tag">{capFirst(t(ex.eq))}</span>}
@@ -1094,14 +1129,19 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
       <span>{entry.sessionTarget.by ? t('Today’s rows come from {0}. Your routine stays as it is.', entry.sessionTarget.by) : t('Today’s rows were planned for this day. Your routine stays as it is.')}</span></div>}
     {refLine}
     <BuddyLine exId={entry.id} unit={live.unit || 'kg'} />
-    {guidance && onProgressionSettings && <button type="button" className={'progline' + (plan.kind === 'deload' ? ' warn' : '')}
-      aria-label={inEx(t('Open exercise settings'))} onClick={onProgressionSettings}>
-      <Icon name={plan.kind === 'test' ? 'trophy' : plan.kind === 'up' ? 'arrowUp' : plan.kind === 'deload' || plan.prog?.deload ? 'arrowDown' : plan.kind === 'programme' ? 'calendar' : 'lightbulb'} />
-      <span>{!guidance.named && <><strong>{t(guidance.policyLabel)}</strong> · </>}{t(...guidance.why)}{guidance.prog?.rpe != null && <> · {t('aim for {0}', (r => `${r.k} ${fmtNum(r.v)}`)(rpeAs(guidance.prog.rpe, effortOf(S))))}</>}</span>
-    </button>}
-    {testDue && <div className="progline" style={{ alignItems: 'center' }}>
+    {/* GymTrack: progression and an advised max test share one line, the test as a chip at its end. */}
+    {guidance && onProgressionSettings && <div className="progrow">
+      <button type="button" className={'progline' + (plan.kind === 'deload' ? ' warn' : '')}
+        aria-label={inEx(t('Open exercise settings'))} onClick={onProgressionSettings}>
+        <Icon name={plan.kind === 'test' ? 'trophy' : plan.kind === 'up' ? 'arrowUp' : plan.kind === 'deload' || plan.prog?.deload ? 'arrowDown' : plan.kind === 'programme' ? 'calendar' : 'lightbulb'} />
+        <span>{!guidance.named && <><strong>{t(guidance.policyLabel)}</strong> · </>}{t(...guidance.why)}{guidance.prog?.rpe != null && <> · {t('aim for {0}', (r => `${r.k} ${fmtNum(r.v)}`)(rpeAs(guidance.prog.rpe, effortOf(S))))}</>}</span>
+      </button>
+      {testDue && <button type="button" className="chip test-chip" onClick={startTest} title={testWhy}
+        aria-label={inEx(t('Max test advised') + '. ' + testWhy)}><Icon name="trophy" />{t('Max test')}</button>}
+    </div>}
+    {testDue && !(guidance && onProgressionSettings) && <div className="progline" style={{ alignItems: 'center' }}>
       <Icon name="trophy" />
-      <span style={{ flex: 1 }}><strong>{t('Max test advised')}</strong> · {t(testDue === 'stall' ? 'No better best set in three sessions.' : testDue === 'stale' ? 'Not tested for eight weeks.' : 'Eight weeks of training, never tested.')}</span>
+      <span style={{ flex: 1 }}><strong>{t('Max test advised')}</strong> · {testWhy}</span>
       <button type="button" className="chip" onClick={startTest}>{t('Test now')}</button>
     </div>}
     {/* The skill ladder (lib/ladders.js): the next rung, and one tap to put it in the routine. */}

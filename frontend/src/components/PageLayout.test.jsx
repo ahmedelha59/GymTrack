@@ -119,7 +119,7 @@ describe('the order of Stats\' parts', () => {
   it('drags a part by its grip; the cards keep their own order and the card groups follow', () => {
     act(() => useStore.getState().update(s => { s.layout = { stats: { hidden: ['strength'] } } }))
     const sh = openStats()
-    expect(parts(sh)).toEqual(['overview', 'body', 'lifts', 'effort'])
+    expect(parts(sh)).toEqual(['overview', 'body', 'lifts', 'effort', 'rewards'])
     const list = sh.querySelector('[data-lay-sections] .lay-list')
     const all = [...list.querySelectorAll('.lay-row')]
     all.forEach((r, k) => { r.getBoundingClientRect = () => ({ top: k * 60, height: 56, bottom: k * 60 + 56, left: 0, right: 300, width: 300 }) })
@@ -128,18 +128,18 @@ describe('the order of Stats\' parts', () => {
     act(() => grip.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 1, clientY: 10 })))
     act(() => grip.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1, clientY: 10 })))
     const S = useStore.getState().S
-    expect(S.statsSectionOrder).toEqual(['lifts', 'overview', 'body', 'effort'])
+    expect(S.statsSectionOrder).toEqual(['lifts', 'overview', 'body', 'effort', 'rewards'])
     expect(S.layout.stats.hidden).toEqual(['strength'])
-    expect(parts(sh)).toEqual(['lifts', 'overview', 'body', 'effort'])
-    expect(groupHeads(sh)).toEqual(['Lifts', 'Overview', 'Body', 'Effort'])
+    expect(parts(sh)).toEqual(['lifts', 'overview', 'body', 'effort', 'rewards'])
+    expect(groupHeads(sh)).toEqual(['Lifts', 'Overview', 'Body', 'Effort', 'Rewards'])
   })
 
   it('moves by the arrows too, and Reset puts the built-in order back', () => {
     const sh = openStats()
     act(() => sh.querySelector('[aria-label="Move Overview down"]').click())
-    expect(parts(sh)).toEqual(['body', 'overview', 'lifts', 'effort'])
+    expect(parts(sh)).toEqual(['body', 'overview', 'lifts', 'effort', 'rewards'])
     act(() => [...sh.querySelectorAll('button')].find(b => b.textContent === 'Reset').click())
-    expect(parts(sh)).toEqual(['overview', 'body', 'lifts', 'effort'])
+    expect(parts(sh)).toEqual(['overview', 'body', 'lifts', 'effort', 'rewards'])
     expect('statsSectionOrder' in useStore.getState().S).toBe(false)
   })
 

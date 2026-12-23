@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   makeProgram, createProgram, cycleOf, routinesOf, follow, unfollow, addRoutine, addRest, removeAt,
-  repeatAt, moveAt, copyRoutineTo, deleteProgram, endedProgram, monthsAfter, setEnd, progsOf,
+  repeatAt, moveAt, moveTo, copyRoutineTo, moveRoutineTo, deleteProgram, endedProgram, monthsAfter, setEnd, progsOf,
 } from './gt-programs.js'
 
 const T = '2026-12-18'
@@ -77,6 +77,27 @@ describe('GymTrack programmes', () => {
     expect(cycleOf(s, s.progs[b.prog.id])).toEqual([copy.id])
   })
 
+  it('a routine moves to another programme, out of the one it was in (or out of Other routines)', () => {
+    const s = base()
+    const a = makeProgram('ul', { id }); createProgram(s, a)
+    const b = makeProgram('custom', { name: 'UL avancé', id }); createProgram(s, b)
+    follow(s, a.prog.id, T)
+    const upper = a.routines[0]
+    repeatAt(s, a.prog.id, 0, T)   // Upper twice in the cycle
+    expect(moveRoutineTo(s, upper.id, b.prog.id, T)).toBe(true)
+    expect(s.routines.find(r => r.id === upper.id).prog).toBe(b.prog.id)
+    expect(cycleOf(s, s.progs[a.prog.id])).not.toContain(upper.id)
+    expect(cycleOf(s, s.progs[b.prog.id])).toEqual([upper.id])
+    expect(s.routines.filter(r => r.id === upper.id)).toHaveLength(1)   // moved, not copied
+    // Already there: nothing to do.
+    expect(moveRoutineTo(s, upper.id, b.prog.id, T)).toBe(false)
+    // A routine in no programme (Olympia's) moves in the same way.
+    s.routines.push({ id: 'olymp', name: 'Upper 1', ex: [{ id: '0025' }] })
+    expect(moveRoutineTo(s, 'olymp', a.prog.id, T)).toBe(true)
+    expect(cycleOf(s, s.progs[a.prog.id]).at(-1)).toBe('olymp')
+    expect(s.routines.find(r => r.id === 'olymp').ex).toEqual([{ id: '0025' }])
+  })
+
   it('a new routine goes at the end of the cycle; deleting the programme takes its routines', () => {
     const s = base()
     const m = makeProgram('hyrox', { id }); createProgram(s, m); follow(s, m.prog.id, T)
@@ -98,5 +119,24 @@ describe('GymTrack programmes', () => {
     setEnd(s, m.prog.id, '2027-06-30', T)
     expect(endedProgram(s, '2027-02-01')).toBe(null)
     expect(progsOf(s)).toHaveLength(1)
+  })
+})
+
+describe('moveTo (drag a day of the cycle)', () => {
+  it('lifts the rest day from the end to the top, everything else keeps its order', () => {
+    const s = base()
+    const m = makeProgram('ul', { id }); createProgram(s, m)
+    const [u, l] = m.routines.map(r => r.id)
+    moveTo(s, m.prog.id, 2, 0, T)
+    expect(cycleOf(s, s.progs[m.prog.id])).toEqual(['rest', u, l])
+    moveTo(s, m.prog.id, 0, 1, T)
+    expect(cycleOf(s, s.progs[m.prog.id])).toEqual([u, 'rest', l])
+  })
+  it('ignores a move onto itself or outside the cycle', () => {
+    const s = base()
+    const m = makeProgram('ppl', { id }); createProgram(s, m)
+    const before = cycleOf(s, s.progs[m.prog.id])
+    moveTo(s, m.prog.id, 0, 0, T); moveTo(s, m.prog.id, 0, 99, T); moveTo(s, m.prog.id, 99, 0, T)
+    expect(cycleOf(s, s.progs[m.prog.id])).toEqual(before)
   })
 })

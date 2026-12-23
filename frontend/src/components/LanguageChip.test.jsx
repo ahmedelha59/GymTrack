@@ -49,7 +49,7 @@ describe('Language on the first screen', () => {
     expect(de).toBeTruthy()
     await act(async () => { de.click() })
     expect(localStorage.getItem('gym_lang_pick')).toBe('de')
-    expect(m.setLang).toHaveBeenCalledWith('de', true, false)
+    expect(m.setLang).toHaveBeenCalledWith('de', false, false)
     act(() => r2.unmount())
   })
   it('offers the same list as Settings', () => {

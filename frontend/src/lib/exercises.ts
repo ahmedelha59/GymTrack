@@ -3,6 +3,7 @@ import MUSCLE_MAP from './exercise-muscle-map.json' with { type: 'json' }
 import V13_IDS from './catalogue-v13-ids.json' with { type: 'json' }
 import { t, getVersion, exerciseNameSearchText, bindOwnExercise } from './i18n-core.ts'
 import { exerciseAliases, aliasSnapshot } from './exercise-aliases.js'
+import { muscleQuery, trainsMuscle, dropStopWords } from './muscle-query.ts'
 import type { State, WeightUnit } from '../types/model.ts'
 import type { CatalogueExercise, ExOrId, Exercise } from '../types/library.ts'
 
@@ -526,7 +527,9 @@ function formsOfUncached(tok: string): string[] {
   return [...new Set(out)]
 }
 
-const queryTokens = (query: string | null | undefined) => normalizeStr(query || '').split(/\s+/).filter(Boolean)
+// GymTrack: an apostrophe splits a word ("d'épaule" is "épaule"), and the little French words
+// ("de", "la", "des") are not asked of every exercise (lib/muscle-query.ts).
+const queryTokens = (query: string | null | undefined) => dropStopWords(normalizeStr(query || '').replace(/['’`]/g, ' ').split(/\s+/).filter(Boolean))
   .flatMap(tok => { const m = SPLIT_HYPHEN.exec(tok); return m ? [m[1]!, ...m[2]!.split(/[-‐-―]+/).filter(Boolean)] : [tok] })
 const SEPARATOR = /[\s\-‐-―]/
 const WORD_CHAR = /[\p{L}\p{N}]/u
@@ -610,6 +613,27 @@ export function warmSearch(list: unknown, { chunk = 300 }: { chunk?: number } = 
 export function searchExercises<E extends Exercise>(list: E[], query: string | null | undefined): E[] {
   const tokens = queryTokens(query)
   if (!tokens.length) return list
+  // GymTrack: a query that names a muscle in everyday words ("arrière d'épaule", "haut des pecs",
+  // "fessiers") lists what trains that muscle, the gym staples first and the stretches last; the
+  // words around it ("haltères") narrow that list. Nothing found that way: the plain search below.
+  const mq = muscleQuery(query)
+  if (mq) {
+    const pool = list.filter(e => trainsMuscle(e, mq.spec))
+    if (pool.length) {
+      if (!mq.rest) return rankForMuscle(pool)
+      // With other words, what trains the muscle comes first and the plain search follows, so
+      // "tirage poitrine" still finds the chest-supported row ("poitrine" is in its name).
+      const found = searchExercises(pool, mq.rest)
+      if (found.length) {
+        const seen = new Set(found)
+        return [...found, ...plainSearch(list, tokens).filter(e => !seen.has(e))]
+      }
+    }
+  }
+  return plainSearch(list, tokens)
+}
+
+function plainSearch<E extends Exercise>(list: E[], tokens: string[]): E[] {
   resetNearCache()
   const fuzzy = new Set(tokens.filter(tok => !list.some(e => hits(corpusOf(e), tok))))
   return rankByRelevance(list.filter(e => matchTokens(e, tokens, fuzzy)), tokens)
@@ -694,6 +718,15 @@ const STAPLES = new Set([
   '0274', '0463', '0472', '0175',                                                         // core
 ])
 const STRETCHY: Set<string | undefined> = new Set(['stretching', 'mobility', 'rehab', 'yoga', 'pilates'])
+// GymTrack: the order of a muscle search (searchExercises): the staples, then the familiar lifts and
+// kit, then the rest; stretches, mobility, cardio and combat moves after every lift.
+// The everyday moves for the smaller muscles, which the staples above do not cover: the rear-delt
+// fly (dumbbell, machine, cable), the face pull and the band reverse fly; the front raise.
+const MUSCLE_STAPLES = new Set(['0378', '0383', '0602', '5656', '0380', '0993', '0310'])
+function rankForMuscle<E extends Exercise>(pool: E[]): E[] {
+  const score = (e: E) => (STAPLES.has(e.id) || MUSCLE_STAPLES.has(e.id) ? 30 : 0) + priorOf(e) + (STRETCHY.has(e.cat) || e.cat === 'cardio' || e.cat === 'combat' ? -40 : 0)
+  return pool.map((e, i) => ({ e, i, v: score(e) })).sort((a, b) => b.v - a.v || a.i - b.i).map(x => x.e)
+}
 /**
  * How everyday an exercise is: a gym staple, the classic core of the catalogue, the common kit
  * and a lift before a stretch, the same signals the search breaks ties with. Higher is more

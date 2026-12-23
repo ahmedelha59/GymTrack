@@ -41,10 +41,10 @@ describe('page layout (Home and Stats, #1119)', () => {
     expect(moveCard(s, 'stats', 'bodyweight', -1)).toBe(false) // alone in Body
     expect(moveCard(s, 'stats', 'muscles', -1)).toBe(true)
     const lifts = orderedCards(s, 'stats').filter(c => c.group === 'lifts').map(c => c.id)
-    expect(lifts).toEqual(['muscles', 'progress', 'strength'])
+    expect(lifts).toEqual(['cardio', 'muscles', 'progress'])
     // The More list sits last on purpose: it is the end of Body, or of Lifts with Body off.
     const groups = orderedCards(s, 'stats').filter(c => c.id !== 'links').map(c => c.group)
-    expect(groups).toEqual([...groups].sort((a, b) => ['overview', 'body', 'lifts', 'effort'].indexOf(a) - ['overview', 'body', 'lifts', 'effort'].indexOf(b)))
+    expect(groups).toEqual([...groups].sort((a, b) => ['overview', 'body', 'lifts', 'effort', 'rewards'].indexOf(a) - ['overview', 'body', 'lifts', 'effort', 'rewards'].indexOf(b)))
   })
 
   it('a card that is new in a later version keeps its built-in place in a stored order', () => {
@@ -130,8 +130,8 @@ describe('cards put away with their own × (Discord 2026-11-20)', () => {
 // #1833: the order of Stats' parts, a profile setting of its own.
 describe('Stats section order', () => {
   it('is the built-in order for an old profile; unknown and repeated ids are dropped, a missing part sits after its built-in neighbour', () => {
-    expect(statsSectionOrder({})).toEqual(['overview', 'body', 'lifts', 'effort'])
-    expect(statsSectionOrder({ statsSectionOrder: ['lifts', 'nope', 'lifts', 7, 'overview'] })).toEqual(['lifts', 'effort', 'overview', 'body'])
+    expect(statsSectionOrder({})).toEqual(['overview', 'body', 'lifts', 'effort', 'rewards'])
+    expect(statsSectionOrder({ statsSectionOrder: ['lifts', 'nope', 'lifts', 7, 'overview'] })).toEqual(['lifts', 'effort', 'rewards', 'overview', 'body'])
     expect(sortSections({ statsSectionOrder: ['effort', 'lifts', 'overview', 'body'] }, ['overview', 'lifts'])).toEqual(['lifts', 'overview'])
   })
 
@@ -140,7 +140,7 @@ describe('Stats section order', () => {
     const offered = ['overview', 'lifts', 'effort']
     expect(placeSection(s, offered, 'body', 'overview')).toBe(false)
     expect(placeSection(s, offered, 'effort', 'overview')).toBe(true)
-    expect(statsSectionOrder(s)).toEqual(['effort', 'body', 'overview', 'lifts'])
+    expect(statsSectionOrder(s)).toEqual(['effort', 'body', 'overview', 'lifts', 'rewards'])
     expect(isCustom(s, 'stats')).toBe(true)
     expect(moveSection(s, offered, 'effort', -1)).toBe(false)
     expect(moveSection(s, offered, 'effort', 1)).toBe(true)
@@ -155,7 +155,7 @@ describe('Stats section order', () => {
     placeSection(s, ['overview', 'body', 'lifts'], 'lifts', 'overview')
     setCardState(s, 'stats', 'recent', 'hidden')
     moveCard(s, 'stats', 'muscles', -1)
-    expect(statsSectionOrder(s)).toEqual(['lifts', 'overview', 'body', 'effort'])
+    expect(statsSectionOrder(s)).toEqual(['lifts', 'overview', 'body', 'effort', 'rewards'])
     resetLayout(s, 'stats')
     expect('statsSectionOrder' in s).toBe(false)
     expect(cardState(s, 'stats', 'recent')).toBe('shown')
@@ -171,12 +171,12 @@ describe('Stats section order', () => {
     const old = structuredClone(base); old._ts = 3; old.layout = { stats: { order: [], hidden: ['recent'], folded: [] } }
     stampEdits(base, old, 3)
     for (const m of [mergeStates(phone, old), mergeStates(old, phone)]) {
-      expect(statsSectionOrder(m)).toEqual(['lifts', 'overview', 'body', 'effort'])
+      expect(statsSectionOrder(m)).toEqual(['lifts', 'overview', 'body', 'effort', 'rewards'])
       expect(cardState(m, 'stats', 'recent')).toBe('hidden')
     }
     // a later Reset wins over the earlier reorder
     const reset = structuredClone(phone); reset._ts = 4; resetLayout(reset, 'stats'); stampEdits(phone, reset, 4)
-    expect(statsSectionOrder(mergeStates(reset, phone))).toEqual(['overview', 'body', 'lifts', 'effort'])
-    expect(statsSectionOrder(mergeStates(phone, reset))).toEqual(['overview', 'body', 'lifts', 'effort'])
+    expect(statsSectionOrder(mergeStates(reset, phone))).toEqual(['overview', 'body', 'lifts', 'effort', 'rewards'])
+    expect(statsSectionOrder(mergeStates(phone, reset))).toEqual(['overview', 'body', 'lifts', 'effort', 'rewards'])
   })
 })

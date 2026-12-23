@@ -105,7 +105,7 @@ export default function GymbrosPage() {
     <Section title={t('Train together')}>
       <ol className="guide-steps">
         <li>{t('Become gymbros: invite a friend below, or add them by name.')}</li>
-        <li>{t('Start: on Home tap With a gymbro, or during a workout ⋯ → Invite a gymbro, or tap their name below.')}</li>
+        <li>{t('Start: on Home tap Invite a gymbro to the session, or during a workout ⋯ → Invite a gymbro, or tap their name below.')}</li>
         <li>{t('They get a notification and tap Join. Under each exercise you see what the other just did.')}</li>
       </ol>
     </Section>

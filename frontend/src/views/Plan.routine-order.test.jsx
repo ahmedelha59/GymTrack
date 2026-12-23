@@ -203,7 +203,7 @@ describe('hold to move, outside Edit', () => {
       expect(host.querySelector('[data-held]')).toBe(null)
       at(row, 'pointerup', 125)
       vi.advanceTimersByTime(500)
-      click(row)
+      click(row.querySelector('.plan-open'))
       expect(nav).toHaveBeenCalledWith('/plan/r/b')
       expect(stored()).toEqual(['Push A', 'Pull A', 'Legs A'])
     } finally { vi.useRealTimers() }

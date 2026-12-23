@@ -134,6 +134,8 @@ const P = {
   // The advent door that introduces openNutrition (1.4.6).
   apple: <><path d="M12 7.6c-1.4-1-3.2-1.3-4.7-.6-2.4 1.1-3.3 4.3-2.2 7.6 1 3.2 3.1 5.6 5 5.6.7 0 1.2-.3 1.9-.3s1.2.3 1.9.3c1.9 0 4-2.4 5-5.6 1.1-3.3.2-6.5-2.2-7.6-1.5-.7-3.3-.4-4.7.6Z" /><path d="M12 7.6c0-1.8.6-3.2 1.8-4.1" /><path d="M12.8 5.2c1.3-.9 2.9-1 4-.3-.8 1.2-2.4 1.7-4 .3Z" /></>,
   moon: <path d="M19.4 14.2A7.8 7.8 0 0 1 9.8 4.6a8.2 8.2 0 1 0 9.6 9.6Z" />,
+  // GymTrack: fork and knife, for the day's intake
+  utensils: <><path d="M7 3.5v17" /><path d="M4.5 3.5v4.5a2.5 2.5 0 0 0 5 0V3.5" /><path d="M17 20.5V3.5c-2.2.9-3.5 3.3-3.5 6.5v3.5H17" /></>,
   sun: <><circle cx="12" cy="12" r="4.4" /><path d="M12 3.6v2M12 18.4v2M20.4 12h-2M5.6 12h-2M17.94 6.06l-1.42 1.42M7.48 16.52l-1.42 1.42M17.94 17.94l-1.42-1.42M7.48 7.48 6.06 6.06" /></>,
   key: <><circle cx="8.2" cy="15.8" r="3.8" /><path d="m10.9 13.1 8-8M16.6 7.4l2 2M14.6 9.4l2 2" /></>,
   lock: <><rect x="5" y="10.4" width="14" height="10" rx="2.8" /><path d="M8.4 10.4V7.8a3.6 3.6 0 0 1 7.2 0v2.6" /></>,
@@ -164,6 +166,8 @@ const P = {
   info: <><circle cx="12" cy="12" r="8.2" /><path d="M12 11v5.4" /><circle cx="12" cy="7.9" r=".9" fill="currentColor" stroke="none" /></>,
   // Three position-detection squares plus a scatter of modules — reads as "QR / scan this"
   // at tab-bar size without trying to draw a real (unscannable) code.
+  // GymTrack: a product barcode (the food scanner)
+  barcode: <path d="M4 6v12M6.6 6v12M9.4 6v12M11.6 6v12M14.6 6v12M17 6v12M20 6v12" />,
   qr: <><rect x="3.6" y="3.6" width="6" height="6" rx="1.2" /><rect x="14.4" y="3.6" width="6" height="6" rx="1.2" /><rect x="3.6" y="14.4" width="6" height="6" rx="1.2" /><path d="M14.4 14.4h2.4v2.4M20.4 14.4v.01M14.4 20.4h.01M17.4 17.4h3M17.4 20.4h3" /></>,
   // NFC sticker: a rounded tag with the contactless waves
   nfc: <><rect x="3.6" y="3.6" width="16.8" height="16.8" rx="3.4" /><path d="M9 9.2a4 4 0 0 1 0 5.6M11.8 7.4a6.6 6.6 0 0 1 0 9.2M14.6 5.8a9 9 0 0 1 0 12.4" /></>,

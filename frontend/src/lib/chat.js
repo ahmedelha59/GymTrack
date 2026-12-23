@@ -3,23 +3,29 @@
 // (lib/realtime.js) while the app is open; everything else is asked when a screen needs it.
 import { create } from 'zustand'
 import { api } from './api.js'
-import { listen } from './realtime.js'
+import { listen, openChannel, broadcastJoinMsg, broadcastOf } from './realtime.js'
 import { t } from './i18n.js'
 
 const post = (path, body) => api(path, { method: 'POST', body: JSON.stringify(body || {}) })
 
 // convs: null until loaded. msgs[c]: that conversation's messages, oldest first. more[c]: older
 // ones exist. open: the conversation on screen. sessions: accepted proposals I am in.
-export const useChat = create(() => ({ me: '', convs: null, msgs: {}, more: {}, open: '', sessions: [], live: false }))
+// typing[c]: { uid, until } while someone else is writing in that conversation.
+export const useChat = create(() => ({ me: '', convs: null, msgs: {}, more: {}, open: '', sessions: [], live: false, typing: {} }))
 
 // The reactions a message can get: message content the other side sees, like a keyboard's emoji.
 export const REACTIONS = ['💪', '🔥', '👍', '😂', '❤️']
 
 export const unreadTotal = convs => (convs || []).reduce((n, c) => n + (c.unread || 0), 0)
 
-/** Merges one message into a list kept oldest first, replacing the same id. */
+/** Merges one message into a list kept oldest first, replacing the same id. A saved message also
+ *  takes the place of the one shown while it was on its way (same author, kind and text). */
 export function mergeMsg(list, m) {
-  const out = (list || []).filter(x => x.id !== m.id)
+  let out = (list || []).filter(x => x.id !== m.id)
+  if (!m.pending) {
+    const i = out.findIndex(x => x.pending && x.uid === m.uid && x.kind === m.kind && x.body === m.body)
+    if (i >= 0) out = out.filter((_, j) => j !== i)
+  }
   out.push(m)
   out.sort((a, b) => (a.created < b.created ? -1 : a.created > b.created ? 1 : 0))
   return out
@@ -67,7 +73,34 @@ function keep(m) {
 export const openDm = async to => (await post('/api/chat/dm', { to }))?.id || ''
 export const makeGroup = async (name, members) => (await post('/api/chat/group', { name, members }))?.id || ''
 export const leaveGroup = c => post('/api/chat/leave', { c })
-export const sendText = async (c, body) => keep((await post('/api/chat/send', { c, kind: 'text', body }))?.message)
+/**
+ * A text message: on screen at once (pending), to the others in the conversation at once over the
+ * live channel, then saved by the server, which puts the saved one in its place. A failed one
+ * stays, marked, with a tap to send it again (resend).
+ */
+export async function sendText(c, body) {
+  const cid = Math.random().toString(36).slice(2, 10)
+  const me = useChat.getState().me
+  const tmp = { id: 'tmp-' + cid, cid, c, uid: me, kind: 'text', body, data: {}, reactions: {}, created: new Date().toISOString(), pending: true }
+  keep(tmp)
+  if (live?.c === c) live.stop.send('msg', { cid, uid: me, body, created: tmp.created })
+  try {
+    const m = (await post('/api/chat/send', { c, kind: 'text', body }))?.message
+    dropMsg(c, tmp.id)
+    return keep(m)
+  } catch (e) {
+    useChat.setState(s => ({ msgs: { ...s.msgs, [c]: (s.msgs[c] || []).map(x => (x.id === tmp.id ? { ...x, failed: true } : x)) } }))
+    throw e
+  }
+}
+/** Sends a failed message again. */
+export function resend(m) {
+  dropMsg(m.c, m.id)
+  return sendText(m.c, m.body)
+}
+function dropMsg(c, id) {
+  useChat.setState(s => ({ msgs: { ...s.msgs, [c]: (s.msgs[c] || []).filter(x => x.id !== id) } }))
+}
 export const sendPerf = async (c, data, body = '') => keep((await post('/api/chat/send', { c, kind: 'perf', data, body }))?.message)
 /** p: { date: 'YYYY-MM-DD', time: 'HH:MM', title, plan } in this device's clock. */
 export const sendProposal = async (c, p) => keep((await post('/api/chat/send', { c, kind: 'proposal', at: proposalInstant(p.date, p.time), data: p }))?.message)
@@ -125,6 +158,7 @@ export function onRow(row) {
   const known = st.convs && st.convs.some(c => c.id === m.c)
   const fresh = !(st.msgs[m.c] || []).some(x => x.id === m.id)
   useChat.setState(s => ({
+    typing: s.typing?.[m.c]?.uid === m.uid ? (({ [m.c]: _, ...rest }) => rest)(s.typing) : s.typing,
     msgs: s.msgs[m.c] ? { ...s.msgs, [m.c]: mergeMsg(s.msgs[m.c], m) } : s.msgs,
     convs: s.convs && s.convs.map(c => c.id !== m.c ? c : {
       ...c, at: m.created > (c.at || '') ? m.created : c.at,
@@ -135,6 +169,46 @@ export function onRow(row) {
   if (!known) loadConvs().catch(() => {})
   if (m.c === st.open && m.uid !== st.me) post('/api/chat/seen', { c: m.c, on: true }).catch(() => {})
   if (m.kind === 'proposal') loadSessions().catch(() => {})
+}
+
+// GymTrack: the open conversation's live channel ("chat:<id>", private: 0009_chat_live.sql), for
+// "… is typing" and the messages on their way. One at a time, the conversation on screen.
+let live = null
+export const TYPING_MS = 4000
+export const TYPING_EVERY_MS = 2500
+/** What a broadcast does to the conversation's state; pure, for the tests. */
+export function onBroadcast(st, c, b, now = Date.now()) {
+  if (!b || !b.payload?.uid || b.payload.uid === st.me) return null
+  const p = b.payload
+  if (b.event === 'typing') return { typing: { ...st.typing, [c]: { uid: p.uid, until: now + TYPING_MS } } }
+  if (b.event === 'msg' && typeof p.body === 'string' && p.body) {
+    const list = st.msgs[c] || []
+    // Already saved and here (the saved row came first): nothing to add.
+    if (list.some(x => !x.pending && x.uid === p.uid && x.body === p.body && Math.abs(Date.parse(x.created) - Date.parse(p.created)) < 60 * 1000)) return null
+    const m = { id: 'b-' + String(p.cid || now), c, uid: p.uid, kind: 'text', body: p.body.slice(0, 2000), data: {}, reactions: {}, created: p.created || new Date(now).toISOString(), pending: true }
+    const typing = { ...st.typing }; delete typing[c]
+    return { msgs: { ...st.msgs, [c]: mergeMsg(list, m) }, typing }
+  }
+  return null
+}
+export function startLive(c) {
+  stopLive()
+  const topic = 'chat:' + c
+  const stop = openChannel({
+    topic, join: broadcastJoinMsg,
+    getToken: async () => api('/api/realtime/token'),
+    maxFails: 3,
+    onFrame: f => { const next = onBroadcast(useChat.getState(), c, broadcastOf(f, topic)); if (next) useChat.setState(next) },
+  })
+  live = { c, stop, typedAt: 0 }
+  return stopLive
+}
+export function stopLive() { live?.stop(); live = null }
+/** Called as the text box changes: "typing" to the others, at most every 2.5 s. */
+export function typed(c) {
+  if (!live || live.c !== c || Date.now() - live.typedAt < TYPING_EVERY_MS) return
+  live.typedAt = Date.now()
+  live.stop.send('typing', { uid: useChat.getState().me })
 }
 
 let stopRt = null
@@ -179,4 +253,4 @@ export function catchUp() {
   const open = useChat.getState().open
   if (open) loadMessages(open).catch(() => {})
 }
-export function stopChat() { stopRt?.(); useChat.setState({ me: '', convs: null, msgs: {}, more: {}, open: '', sessions: [] }) }
+export function stopChat() { stopRt?.(); stopLive(); useChat.setState({ me: '', convs: null, msgs: {}, more: {}, open: '', sessions: [], typing: {} }) }

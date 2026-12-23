@@ -20,7 +20,7 @@ export default function LanguageChip() {
   const cur = getLang()
   const pick = v => {
     rememberLangPick(v)
-    setLang(v, S?.enParens?.[baseLang(v)] ?? true, S?.enOnly?.[baseLang(v)] === true)
+    setLang(v, S?.enParens?.[baseLang(v)] ?? false, S?.enOnly?.[baseLang(v)] === true)
   }
   return <Button size="sm" icon="globe" trailingIcon="chevronDown" className="lang-chip"
     aria-haspopup="dialog" aria-label={t('Language') + ': ' + (LANGS[cur] || cur)}

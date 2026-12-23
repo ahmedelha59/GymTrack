@@ -28,7 +28,7 @@ export function typeCopy(type) {
 // A split's routines are named in the reader's language (Pectoraux, Dos…). Upper, Lower, Push,
 // Pull and Legs stay as they are said in the gym, in every language.
 const ROUTINE_NAME = { Legs: () => t('Legs'), Chest: () => t('Chest'), Back: () => { const v = t('Back muscles'); return v === 'Back muscles' ? 'Back' : v }, Arms: () => t('Arms') }
-const trName = x => (ROUTINE_NAME[x] ? ROUTINE_NAME[x]() : x)
+export const trName = x => (ROUTINE_NAME[x] ? ROUTINE_NAME[x]() : x)
 
 function NewProgram({ close }) {
   const nav = useNavigate()

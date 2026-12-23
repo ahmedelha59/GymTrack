@@ -10,8 +10,10 @@ import { Button, TextField } from '../components/ui.jsx'
 import { menuSheet, confirmSheet } from '../sheets.jsx'
 import { tappable, useSheetKeyboard } from '../lib/use-sheet-keyboard.js'
 import { typeCopy } from '../components/ProgramList.jsx'
+import { pickProgram } from '../components/RoutineTransfer.jsx'
+import { useListReorder } from '../lib/use-list-reorder.js'
 import {
-  progOf, progsOf, cycleOf, isFollowed, follow, unfollow, addRoutine, addRest, removeAt, repeatAt, moveAt,
+  progOf, progsOf, cycleOf, isFollowed, follow, unfollow, addRoutine, addRest, removeAt, repeatAt, moveAt, moveTo,
   copyRoutineTo, deleteProgram, renameProgram, setEnd,
 } from '../lib/gt-programs.js'
 import { REST } from '../lib/rotation.js'
@@ -34,6 +36,29 @@ function NameSheet({ title, initial = '', placeholder, onSave, close }) {
   </>
 }
 const nameSheet = opts => useUI.getState().openSheet(close => <NameSheet {...opts} close={close} />)
+
+/* The cycle, in the order it runs. Hold a day (a routine or a rest) and drag it to its new place,
+   the same gesture as everywhere else (lib/use-list-reorder.js); held and let go without moving,
+   it opens the day's menu. A tap still opens the routine, ⋯ the menu. */
+function CycleList({ cyc, byId, onOpen, onMenu, onMove }) {
+  const r = useListReorder(cyc.length, onMove, i => onMenu(cyc[i], i))
+  const seen = {}
+  return <div className="list routine-list gtprog-cycle" ref={r.listRef}>{cyc.map((x, i) => {
+    const rt = x === REST ? null : byId[x]
+    seen[x] = (seen[x] || 0) + 1
+    const key = x + '#' + seen[x]
+    return <div key={key} data-reorder-row data-reorder-key={key} style={r.rowStyle(i)} {...r.press(i)}
+      className={'item plan-routine gtprog-day' + (rt ? '' : ' gtprog-rest')}>
+      <div className="gtprog-open" {...tappable(() => (rt ? onOpen(rt) : onMenu(x, i)))}>
+        <span className="lrow-i"><Icon name={rt ? 'dumbbell' : 'moon'} /></span>
+        <div className="grow"><div className="tt">{rt ? rt.name : t('Rest')}</div>
+          <div className="ss">{t('Day {0}', String(i + 1))}{rt ? ' · ' + exCount(rt.ex.length) : ''}</div></div>
+      </div>
+      <button type="button" className="iconbtn" aria-label={t('Options for {0}', rt ? rt.name : t('Rest'))}
+        onClick={() => onMenu(x, i)}><Icon name="more" /></button>
+    </div>
+  })}</div>
+}
 
 export default function GtProgram() {
   const nav = useNavigate()
@@ -77,6 +102,7 @@ export default function GtProgram() {
         i > 0 && { icon: 'chevronUp', label: t('Move up'), onClick: () => update(s => { moveAt(s, p.id, i, -1) }) },
         i < cyc.length - 1 && { icon: 'chevronDown', label: t('Move down'), onClick: () => update(s => { moveAt(s, p.id, i, 1) }) },
         { icon: 'plus', label: t('Repeat at the end of the cycle'), onClick: () => update(s => { repeatAt(s, p.id, i) }) },
+        r && others.length > 0 && { icon: 'swap', label: t('Move to a programme'), sub: t('It leaves “{0}”.', p.name), onClick: () => pickProgram(r.id, 'move') },
         r && { icon: 'copy', label: t('Copy to…'), sub: t('Another programme, with its exercises'), onClick: () => copyTo(r.id) },
         { icon: 'trash', danger: true, label: r && cyc.filter(y => y === x).length === 1 ? t('Delete this routine') : t('Take out of the cycle'),
           onClick: () => update(s => { removeAt(s, p.id, i) }) },
@@ -91,7 +117,7 @@ export default function GtProgram() {
     onConfirm: () => { update(s => { deleteProgram(s, p.id) }); nav('/plan') },
   })
 
-  let n = 0
+  const n = cyc.filter(x => x !== REST).length
   return <div className="narrow gtprog">
     <div className="hdr">
       <button className="iconbtn" data-back="/plan" onClick={() => nav('/plan')} aria-label={t('Back')}><Icon name="chevronLeft" /></button>
@@ -111,19 +137,8 @@ export default function GtProgram() {
     </div>
 
     <h4 className="sec">{t('The cycle')}</h4>
-    {cyc.length ? <div className="list routine-list gtprog-cycle">{cyc.map((x, i) => {
-      const r = x === REST ? null : byId[x]
-      if (r) n++
-      return <div key={i + ':' + x} className={'item plan-routine gtprog-day' + (r ? '' : ' gtprog-rest')}>
-        <div className="gtprog-open" {...tappable(() => (r ? nav('/plan/r/' + r.id) : dayMenu(x, i)))}>
-          <span className="lrow-i"><Icon name={r ? 'dumbbell' : 'moon'} /></span>
-          <div className="grow"><div className="tt">{r ? r.name : t('Rest')}</div>
-            <div className="ss">{t('Day {0}', String(i + 1))}{r ? ' · ' + exCount(r.ex.length) : ''}</div></div>
-        </div>
-        <button type="button" className="iconbtn" aria-label={t('Options for {0}', r ? r.name : t('Rest'))}
-          onClick={e => { e.stopPropagation(); dayMenu(x, i) }}><Icon name="more" /></button>
-      </div>
-    })}</div>
+    {cyc.length ? <CycleList cyc={cyc} byId={byId} onOpen={rt => nav('/plan/r/' + rt.id)} onMenu={dayMenu}
+        onMove={(from, to) => update(s => { moveTo(s, p.id, from, to) })} />
       : <div className="card newprog-empty"><p className="muted small">{t('Empty for now. Add your routines and your rest days in the order you train them.')}</p></div>}
     <div className="row gtprog-add">
       <Button size="sm" variant="tinted" icon="plus" onClick={newRoutine}>{t('New routine')}</Button>

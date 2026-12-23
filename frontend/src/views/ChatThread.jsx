@@ -10,7 +10,7 @@ import { menuSheet, confirmSheet } from '../sheets.jsx'
 import { PerfCard, ProposalCard, proposeSheet, sharePerfSheet, shareRecordSheet, reactSheet } from '../components/ChatCards.jsx'
 import { LiveInviteMsg } from '../components/DuoStart.jsx'
 import { topicLabel } from '../components/SupportPage.jsx'
-import { useChat, loadConvs, loadMessages, setOpen, sendText, leaveGroup, convTitle } from '../lib/chat.js'
+import { useChat, loadConvs, loadMessages, setOpen, sendText, resend, leaveGroup, convTitle, startLive, typed } from '../lib/chat.js'
 import { fmtChatTimestamp } from '../lib/format.ts'
 import { t } from '../lib/i18n.js'
 
@@ -34,8 +34,9 @@ export default function ChatThread() {
   const msgs = useChat(s => s.msgs[id])
   const more = useChat(s => s.more[id])
   const me = useChat(s => s.me)
+  const typing = useChat(s => s.typing?.[id])
+  const [, tick] = useState(0)
   const [text, setText] = useState('')
-  const [busy, setBusy] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const end = useRef(null)
   const count = msgs?.length || 0
@@ -44,18 +45,28 @@ export default function ChatThread() {
     if (!convs) loadConvs().catch(() => {})
     loadMessages(id).catch(fail)
     setOpen(id)
-    return () => setOpen('')
+    const stopLive = startLive(id)
+    return () => { setOpen(''); stopLive() }
   }, [id])   // eslint-disable-line react-hooks/exhaustive-deps
-  // A message in (mine or theirs): down to it.
-  useLayoutEffect(() => { end.current?.scrollIntoView({ block: 'end' }) }, [count])
+  // "… is typing" goes away by itself a few seconds after the last keystroke over there.
+  const typingOn = !!typing && typing.until > Date.now()
+  useEffect(() => {
+    if (!typing) return
+    const id2 = setTimeout(() => tick(n => n + 1), Math.max(0, typing.until - Date.now()) + 50)
+    return () => clearTimeout(id2)
+  }, [typing])
+  // A message in (mine or theirs), or "… is typing": down to it.
+  useLayoutEffect(() => { end.current?.scrollIntoView({ block: 'end' }) }, [count, typingOn])
 
   const members = conv?.members || []
-  const send = async () => {
+  // On screen at once and the box emptied; a failure leaves the message marked, to send again.
+  const send = () => {
     const v = text.trim()
-    if (!v || busy) return
-    setBusy(true)
-    try { await sendText(id, v); setText('') } catch (e) { fail(e) } finally { setBusy(false) }
+    if (!v) return
+    setText('')
+    sendText(id, v).catch(fail)
   }
+  const onType = v => { setText(v); if (v.trim()) typed(id) }
   const plus = () => menuSheet({
     title: t('Send'),
     items: [
@@ -102,19 +113,24 @@ export default function ChatThread() {
             {m.kind === 'proposal' ? <ProposalCard m={m} members={members} me={me} />
               : m.data?.live ? <LiveInviteMsg m={m} mine={mine} />
               : m.kind === 'perf' ? <button type="button" className="chat-card-b" onClick={() => reactSheet(m)}><PerfCard m={m} /></button>
+              : m.pending ? <button type="button" className={'bub' + (m.failed ? ' failed' : ' sending')} onClick={() => { if (m.failed && mine) resend(m).catch(fail) }}>{m.body}</button>
               : <button type="button" className="bub" onClick={() => reactSheet(m)}>{m.body}</button>}
             {m.data?.support?.info && conv?.agent && <div className="msg-t support-info">{supportInfoLine(m.data.support.info)}</div>}
             {!!reacts.length && <div className="chat-reacts">{reacts.map(([e, n]) => <span key={e}>{e}{n > 1 ? ' ' + n : ''}</span>)}</div>}
-            <div className="msg-t">{fmtChatTimestamp(m.created)}</div>
+            <div className={'msg-t' + (m.failed ? ' failed' : '')}>{m.failed ? t('Not sent. Tap to try again.') : m.pending && mine ? t('Sending…') : fmtChatTimestamp(m.created)}</div>
           </div>
         })}
+      {typingOn && <div className="msg coach typing" aria-live="polite">
+        <div className="bub typing-bub" aria-label={t('{0} is typing', members.find(x => x.id === typing.uid)?.name || '')}><span /><span /><span /></div>
+        <div className="msg-t">{t('{0} is typing', members.find(x => x.id === typing.uid)?.name || '')}</div>
+      </div>}
       <div ref={end} />
     </div>
     <div className="composer">
       <div className={'composer-in' + (expanded ? ' tall' : '')}>
         <button className="send chat-plus" onClick={plus} aria-label={t('Suggest a workout or share one')}><Icon name="plus" /></button>
-        <ChatInput value={text} onChange={setText} onSend={send} placeholder={t('Message')} maxLength={2000} expanded={expanded} setExpanded={setExpanded} />
-        <button className="send" onClick={send} disabled={!text.trim() || busy} aria-label={t('Send')}><Icon name="arrowUp" /></button>
+        <ChatInput value={text} onChange={onType} onSend={send} placeholder={t('Message')} maxLength={2000} expanded={expanded} setExpanded={setExpanded} />
+        <button className="send" onClick={send} disabled={!text.trim()} aria-label={t('Send')}><Icon name="arrowUp" /></button>
       </div>
     </div>
   </div>

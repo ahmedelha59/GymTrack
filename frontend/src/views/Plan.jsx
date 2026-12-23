@@ -38,6 +38,7 @@ import { isFavRoutine } from '../lib/routine-favs.js'
 import { routineFromWorkoutSheet } from '../components/RoutineFromWorkout.jsx'
 import { routineSources } from '../lib/session-routines.js'
 import ProgramList from '../components/ProgramList.jsx'
+import { routineHoldMenu } from '../components/RoutineTransfer.jsx'
 
 // Plan has two views (v1.3.11): Schedule (how you train, and when) and Routines (what you
 // train). The last one you looked at comes back: a per-device convenience, never synced, so it
@@ -449,14 +450,14 @@ function Schedule({ S, update, nav, mode }) {
  * (lib/use-list-reorder.js), the way every list in the app moves. A move puts the routine where
  * the one it was dropped on sits in S.routines, so the routines of other folders keep their place.
  */
-function HeldRoutines({ list, className, data, update, children }) {
+function HeldRoutines({ list, className, data, update, children, onHold = null }) {
   const ids = list.map(r => r.id)
   const r = useListReorder(list.length, (from, to) => update(s => {
     const a = s.routines.findIndex(x => x.id === ids[from]), b = s.routines.findIndex(x => x.id === ids[to])
     if (a < 0 || b < 0 || a === b) return
     const [m] = s.routines.splice(a, 1)
     s.routines.splice(b, 0, m)
-  }))
+  }), onHold && (i => onHold(ids[i])))
   return <div className={className} ref={r.listRef} {...data}>{list.map((x, i) =>
     <div key={x.id} data-reorder-row data-reorder-key={x.id} style={r.rowStyle(i)} {...r.press(i)}>{children(x, () => !r.lifted())}</div>)}</div>
 }
@@ -548,13 +549,18 @@ function Routines({ S, update, nav, loose }) {
           ...groupRoutines(routines.filter(r => !isFavRoutine(r)))].map(g => {
           if (!g.routines.length) return null
           const open = !g.folder || (openFolders[g.folder.toLowerCase()] ?? folderOpen(g.folder))
-          const list = open && <HeldRoutines key={'l' + (g.fav ? '*' : g.folder)} list={g.routines} update={update} className="list routine-list plan-routines"
+          const list = open && <HeldRoutines key={'l' + (g.fav ? '*' : g.folder)} list={g.routines} update={update} onHold={loose ? rid => routineHoldMenu(rid, nav) : null} className="list routine-list plan-routines"
             data={{ 'data-folder': g.folder || undefined, 'data-favs': g.fav || undefined }}>{(r, canSwipe) => {
-          const row = <div className="item plan-routine" {...tappable(() => nav('/plan/r/' + r.id))}>
-            <span className="lrow-i"><Icon name={glyphOf(r.emoji)} /></span>
-            <div className="grow"><div className="tt">{isFavRoutine(r) && <Icon name="starFill" className="fav-star" />}{r.name}</div><div className="ss">{sub(r)}</div></div>
-            <MiniBodyMap routines={[r]} body={S.body} />
-            <Icon name="chevronRight" className="chev" /></div>
+          // GymTrack: in Other routines the menu behind the long press sits in plain sight as a ⋯
+          // beside the row (move or copy to a programme, edit), the way a programme's cycle has it.
+          const row = <div className="item plan-routine">
+            <div className="plan-open" {...tappable(() => nav('/plan/r/' + r.id))}>
+              <span className="lrow-i"><Icon name={glyphOf(r.emoji)} /></span>
+              <div className="grow"><div className="tt">{isFavRoutine(r) && <Icon name="starFill" className="fav-star" />}{r.name}</div><div className="ss">{sub(r)}</div></div>
+              <MiniBodyMap routines={[r]} body={S.body} />
+              {!loose && <Icon name="chevronRight" className="chev" />}</div>
+            {loose && <button type="button" className="iconbtn plan-more" aria-label={t('Options for {0}', r.name)}
+              onClick={() => routineHoldMenu(r.id, nav)}><Icon name="more" /></button>}</div>
           // Swipe (v1.3.11, Settings → Swipe actions): toward the start deletes with an Undo,
           // toward the end duplicates. Edit's minus and the routine's own page stay the way in
           // for a keyboard and a screen reader.
@@ -578,7 +584,7 @@ function Routines({ S, update, nav, loose }) {
             {list}
           </div>
         })}
-      <p className="sect-f">{edit ? t('Drag to reorder. Tap the minus to delete.') : t('Tap a routine to edit it, or hold it to move it. Delete is behind Edit.')}</p>
+      <p className="sect-f">{edit ? t('Drag to reorder. Tap the minus to delete.') : loose ? t('Hold a routine to put it in a programme, or drag it to reorder.') : t('Tap a routine to edit it, or hold it to move it. Delete is behind Edit.')}</p>
     </> : <>
       <EmptyState icon="clipboard" title={t('No routines yet.')} text={t('Make one, or grab the starter plan to get going.')}>
         <Button variant="tinted" icon="clipboard" onClick={starterPlanSheet}>{t('Load starter plan')}</Button>
