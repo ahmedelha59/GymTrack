@@ -83,6 +83,7 @@ import PlanImportRoute from './views/PlanImportRoute.jsx'
 import Workout from './views/Workout.jsx'
 import { watchViewportDrop } from './lib/viewport-shift.js'
 import { syncAvatar } from './lib/avatar-sync.js'
+import { syncStats } from './lib/social.js'
 import { lazyView as lazyViewOf } from './components/LazyView.jsx'
 
 // Screens most sessions never open (the Coach, the admin dashboard, photos, measurements, the
@@ -98,6 +99,9 @@ const CoachChat = lazyView(() => import('./views/CoachChat.jsx'))
 const Chat = lazyView(() => import('./views/Chat.jsx'))
 const ChatThread = lazyView(() => import('./views/ChatThread.jsx'))
 const DuoHistory = lazyView(() => import('./views/DuoHistory.jsx'))
+const Profile = lazyView(() => import('./views/Profile.jsx'))
+const Person = lazyView(() => import('./views/Person.jsx'))
+const People = lazyView(() => import('./views/People.jsx'))
 const GtProgram = lazyView(() => import('./views/GtProgram.jsx'))
 const Connect = lazyView(() => import('./views/Connect.jsx'))
 const Measurements = lazyView(() => import('./views/Measurements.jsx'))
@@ -167,6 +171,13 @@ function Shell() {
   // phone or in local mode: only the web app talks to GymTrack's own server.
   const avatarKey = JSON.stringify(S.avatar || null)
   useEffect(() => { if (user?.id && ready && !MOBILE) syncAvatar(S, user.id) }, [avatarKey, user?.id, ready])   // eslint-disable-line react-hooks/exhaustive-deps
+  // The numbers on my profile, a moment after a workout is saved or changed (lib/social.js: only
+  // for an account that made one, and only when they changed).
+  useEffect(() => {
+    if (!user?.id || !ready || MOBILE) return
+    const id = setTimeout(() => syncStats(useStore.getState().S, user.id), 4000)
+    return () => clearTimeout(id)
+  }, [S.workouts, user?.id, ready])
   useEffect(() => { setPlayOnSilent(!!S.soundOnSilent) }, [S.soundOnSilent])
   // The band names the set lines read (lib/bands.js), in step before this render's set lines.
   setKnownBands(S.bands)
@@ -480,6 +491,9 @@ function Shell() {
       {user && <Route path="/chat" element={<Chat />} />}
       {user && <Route path="/chat/:id" element={<ChatThread />} />}
       {user && <Route path="/duo/:uid" element={<DuoHistory />} />}
+      <Route path="/profile" element={<Profile />} />
+      {user && !MOBILE && <Route path="/people" element={<People />} />}
+      {user && !MOBILE && <Route path="/u/:id" element={<Person />} />}
       {user && <Route path="/trainer" element={<Trainer />} />}
       {user && <Route path="/trainer/m/:id" element={<Trainer />} />}
       <Route path="*" element={<Navigate to="/home" replace />} />

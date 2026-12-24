@@ -163,7 +163,7 @@ describe('ways to another screen', () => {
   it('is passed over when that screen is on already, or by its own rule', () => {
     const has = () => false
     expect(passOver(step('c-go'), { path: '/library', has })).toBe(true)
-    expect(passOver(step('c-go'), { path: '/home', has })).toBe(false)
+    expect(passOver(step('c-go'), { path: '/plan', has })).toBe(false)
     expect(passOver(step('b-up'), { path: '/settings', has })).toBe(true)
     expect(passOver(step('b-up'), { path: '/settings/about', has })).toBe(false)
     expect(passOver(step('p-views'), { path: '/plan', has: n => n === 'plan-new' })).toBe(true)

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-// The tab you are on, tapped again: to the top of its page (lib/scroll-top.js), and from the top of
-// Exercises into its search field. A tap on another tab still just switches.
+// The tab you are on, tapped again: to the top of its page (lib/scroll-top.js).
+// A tap on another tab still just switches.
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
@@ -31,7 +31,7 @@ beforeEach(() => {
   page.innerHTML = '<div class="page"><div class="search"><input class="input"></div></div>'
   document.body.appendChild(page)
   host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host)
-  router = createMemoryRouter([{ path: '*', element: <TabBar onStart={vi.fn()} /> }], { initialEntries: ['/library'] })
+  router = createMemoryRouter([{ path: '*', element: <TabBar onStart={vi.fn()} /> }], { initialEntries: ['/profile'] })
   act(() => root.render(<RouterProvider router={router} />))
 })
 afterEach(() => {
@@ -44,8 +44,8 @@ afterEach(() => {
 })
 
 describe('tapping the tab you are on', () => {
-  it.each(['Home', 'Programme', 'Stats', 'Exercises'])('%s scrolls its page to the top, smoothly', async label => {
-    const path = { Home: '/home', Programme: '/plan', Stats: '/stats', Exercises: '/library' }[label]
+  it.each(['Home', 'Programme', 'Stats', 'Profile'])('%s scrolls its page to the top, smoothly', async label => {
+    const path = { Home: '/home', Programme: '/plan', Stats: '/stats', Profile: '/profile' }[label]
     await act(async () => router.navigate(path))
     const key = router.state.location.key
     at(3000)
@@ -57,14 +57,8 @@ describe('tapping the tab you are on', () => {
   it('jumps with Reduce Motion on', async () => {
     reduce = true
     at(3000)
-    await tap('Exercises')
+    await tap('Profile')
     expect(window.scrollTo).toHaveBeenCalledWith({ top: 0, left: 0, behavior: 'auto' })
-  })
-
-  it('at the top of Exercises already, goes to the search field', async () => {
-    await tap('Exercises')
-    expect(window.scrollTo).not.toHaveBeenCalled()
-    expect(document.activeElement).toBe(page.querySelector('.search input'))
   })
 
   it('at the top of another tab does nothing', async () => {
@@ -77,7 +71,7 @@ describe('tapping the tab you are on', () => {
   it('leaves the page alone under an open sheet', async () => {
     at(3000)
     document.body.style.position = 'fixed'
-    await tap('Exercises')
+    await tap('Profile')
     expect(window.scrollTo).not.toHaveBeenCalled()
   })
 })

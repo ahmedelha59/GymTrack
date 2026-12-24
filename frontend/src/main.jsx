@@ -63,7 +63,12 @@ startNativeKeyboard()
 registerDailyFormSource()
 
 // Not in the mobile build: the native shell already serves everything from disk.
-if (!MOBILE && 'serviceWorker' in navigator && location.protocol === 'https:') {
+// GymTrack: nor on the dev server, which a phone opens over https too (Tailscale Serve): the worker
+// answered from its cache when the PC was out of reach, so the phone showed yesterday's app.
+if (import.meta.env.DEV && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.getRegistrations().then(rs => Promise.all(rs.map(r => r.unregister())))
+    .then(gone => (gone.length ? caches.keys().then(ks => Promise.all(ks.map(k => caches.delete(k)))) : null)).catch(() => {})
+} else if (!MOBILE && 'serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => {})
   // The plan's exercise media, kept by the worker for a workout opened without a network (#281).
   // It only fetches ahead while the page runs as the installed app; a tab keeps what it has shown.

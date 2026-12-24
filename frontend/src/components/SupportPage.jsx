@@ -12,7 +12,7 @@ import { t } from '../lib/i18n.js'
 
 /** What each subject is called. */
 export const topicLabel = id => ({
-  bug: t('A bug'), question: t('A question'), idea: t('An idea'), proposal: t('A suggestion'), thanks: t('A thank-you'),
+  bug: t('A bug'), question: t('A question'), idea: t('An idea'), proposal: t('A suggestion'), thanks: t('A thank-you'), report: t('A report'),
 }[id] || id)
 
 export function supportError(e) {

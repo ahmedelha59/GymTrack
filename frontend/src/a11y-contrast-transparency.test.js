@@ -168,7 +168,7 @@ describe('status colours as words use their ink shade (light theme, QA 1.4.5)', 
   })
   it('Home\'s Resume tag and the balance check\'s verdicts', () => {
     // GymTrack: Resume is the today card's button now, its word in the orange ink on an orange tint
-    expect(src('index.css')).toMatch(/\.tc-go\.is-live\{background:color-mix\(in srgb,var\(--orange\) 16%,transparent\);color:var\(--orange-ink\)\}/)
+    expect(src('index.css')).toMatch(/\.tc-go\.is-live\{(?:background:rgba\([^)]*\);)?background:color-mix\(in srgb,var\(--orange\) 16%,transparent\);color:var\(--orange-ink\)\}/)
     const sb = src('views/StructuralBalance.jsx')
     for (const ink of ['--green-ink', '--gold-ink', '--red-ink']) expect(sb).toContain(`var(${ink})`)
     expect(sb).not.toMatch(/balanced: 'var\(--green\)'/)

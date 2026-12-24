@@ -14,6 +14,7 @@
 // Pure: the workout screen reads it, the tempo guide plays it (components/TempoGuide.jsx).
 
 export const PHASES = ['down', 'bottom', 'up', 'top']
+const LIFT_FIRST = ['up', 'top', 'down', 'bottom']
 // What a phase is called on screen and how it sounds: the lowering low, the lift high, the two
 // pauses in between, so a pocket can tell them apart without a look.
 export const PHASE_LABEL = { down: 'Lower', bottom: 'Pause', up: 'Lift', top: 'Squeeze' }
@@ -86,15 +87,17 @@ export function tutSec(raw, reps) {
  * The guide's script for `reps` reps: one step per phase that takes time, in order, each
  * { rep (1-based), phase, at (seconds from the start), sec }. A 0 phase is left out, so 3-0-1-0
  * goes lower, lift, lower, lift. Capped at MAX_REPS.
+ * GymTrack: `liftFirst` for an exercise that begins at the bottom (lib/tempo-curve.ts liftsFirst):
+ * a pull-up goes lift, squeeze, lower, pause.
  */
-export function tempoSteps(raw, reps) {
+export function tempoSteps(raw, reps, liftFirst = false) {
   const p = parseTempo(raw)
   const n = Math.min(MAX_REPS, Math.max(0, Math.round(Number(reps) || 0)))
   if (!p || !n) return []
   const out = []
   let at = 0
   for (let rep = 1; rep <= n; rep++) {
-    for (const phase of PHASES) {
+    for (const phase of liftFirst ? LIFT_FIRST : PHASES) {
       const sec = p[phase]
       if (!(sec > 0)) continue
       out.push({ rep, phase, at, sec })

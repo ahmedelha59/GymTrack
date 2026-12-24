@@ -74,16 +74,16 @@ function WhenFields({ date, time, setDate, setTime }) {
 const BLANK = '__blank'
 
 /** Suggest a session: a day, a time, one of my routines or an empty one built together. */
-export function proposeSheet(c) {
-  useUI.getState().openSheet(close => <Propose c={c} close={close} />)
+export function proposeSheet(c, { battle = false } = {}) {
+  useUI.getState().openSheet(close => <Propose c={c} close={close} withBattle={battle} />)
 }
-function Propose({ c, close }) {
+function Propose({ c, close, withBattle = false }) {
   const routines = useStore(s => s.S.routines || [])
   const [date, setDate] = useState(todayISO())
   const [time, setTime] = useState('18:00')
   const dm = useChat(s => (s.convs || []).find(x => x.id === c)?.kind !== 'group')
   const [rid, setRid] = useState(routines[0]?.id || BLANK)
-  const [battle, setBattle] = useState(false)
+  const [battle, setBattle] = useState(withBattle)
   const [rule, setRule] = useState('both')
   const [busy, setBusy] = useState(false)
   const r = routines.find(x => x.id === rid)

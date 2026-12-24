@@ -48,7 +48,7 @@ describe('Home Done badge contrast', () => {
     // the split and several-done rows keep the badge; the today card's button reads Done the same way
     expect(home.match(/className="tag today-done-tag">\{t\('Done'\)\}/g)).toHaveLength(2)
     expect(home).toMatch(/doneToday \? \{ icon: 'checkCircle', label: t\('Done'\), cls: ' is-done' \}/)
-    expect(css).toMatch(/\.tc-go\.is-done\{background:color-mix\(in srgb,var\(--green\) 18%,transparent\);color:var\(--label\)\}/)
+    expect(css).toMatch(/\.tc-go\.is-done\{(?:background:rgba\([^)]*\);)?background:color-mix\(in srgb,var\(--green\) 18%,transparent\);color:var\(--label\)\}/)
   })
 
   it('reaches 4.5:1 over normal, hovered and pressed rows in either theme', () => {

@@ -97,7 +97,8 @@ import { setNoteOf } from '../lib/set-notes.js'
 import { SET_TAGS, setTagOf, setTagName, withSetTag } from '../lib/set-tags.js'
 import { isOn } from '../lib/modules.js'
 import CardioEffortChip from '../components/CardioEffortChip.jsx'
-import { tempoSheet, tempoGuideSheet, repHoldGuideSheet, TempoTag, RepHoldTag } from '../components/Tempo.jsx'
+import { tempoSheet, tempoGuideSheet, repHoldGuideSheet, TempoTag, RepHoldTag, LaunchTag } from '../components/Tempo.jsx'
+import { liftsFirst } from '../lib/tempo-curve.ts'
 import { repHoldOf } from '../lib/rep-hold.ts'
 import { tempoOf, normalizeTempo, guideReps } from '../lib/tempo.js'
 import { entryTut, lastTut, fmtTut } from '../lib/tut.js'
@@ -498,18 +499,22 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
   // The tempo of the set up next (or of the last one, once all are done), and its guide.
   const tempoIdx = (() => { const k = entry.sets.findIndex(x => !x.done && !isWarmupRow(x)); return k >= 0 ? k : entry.sets.length - 1 })()
   const tempoNow = mode === 'reps' && tempoIdx >= 0 ? tempoOf(entry.target, entry.sets[tempoIdx]) : null
-  const openTempoGuide = () => {
+  const openTempoGuide = (launch = false) => {
     const row = entry.sets[tempoIdx]
-    tempoGuideSheet({ tempo: tempoNow, reps: guideReps(row, entry.target), name: exerciseNameText(ex),
+    tempoGuideSheet({ tempo: tempoNow, reps: guideReps(row, entry.target), name: exerciseNameText(ex), launch,
+      liftFirst: liftsFirst(ex), onEdit: row?.tempo ? null : openExerciseTempo,
       onTick: !editing && row && !row.done && !isSideSet(row) ? () => onToggle(tempoIdx) : null })
   }
   // Hold each rep (lib/rep-hold.ts): the set up next's, and the same guide counting the holds.
   const holdNow = mode === 'reps' && tempoIdx >= 0 ? repHoldOf(entry.target, entry.sets[tempoIdx]) : 0
-  const openHoldGuide = () => {
+  const openHoldGuide = (launch = false) => {
     const row = entry.sets[tempoIdx]
-    repHoldGuideSheet({ hold: holdNow, reps: guideReps(row, entry.target), name: exerciseNameText(ex),
+    repHoldGuideSheet({ hold: holdNow, reps: guideReps(row, entry.target), name: exerciseNameText(ex), launch,
       onTick: !editing && row && !row.done && !isSideSet(row) ? () => onToggle(tempoIdx) : null })
   }
+  // GymTrack: the work set the Launch button starts, 1-based; 0 once they are all ticked.
+  const launchSet = !editing && entry.sets[tempoIdx] && !entry.sets[tempoIdx].done && !isWarmupRow(entry.sets[tempoIdx])
+    ? entry.sets.slice(0, tempoIdx + 1).filter(x => !isWarmupRow(x)).length : 0
   // GymTrack: the exercise's tempo, set from the workout itself: for this session and for the
   // routine slot it came from, so the next session keeps it. Same guard as the rows: the sheet can
   // outlive the workout or the exercise at this index.
@@ -1100,13 +1105,15 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
           derived, it is what you enter. The tag only flags that this is per-side. */}
       {!cardio && isPerSide(cfg) && <span className="tag acc nocap"><Icon name="sides" />{t('Per side')}</span>}
       {/* Tempo (#572): the next set's, which is the exercise's unless that set has its own. */}
-      {tempoNow && <TempoTag tempo={tempoNow} onClick={openTempoGuide} />}
+      {tempoNow && <TempoTag tempo={tempoNow} onClick={() => openTempoGuide()} />}
+      {tempoNow && launchSet > 0 && <LaunchTag set={launchSet} onClick={() => openTempoGuide(true)} />}
       {/* GymTrack: no tempo yet, one quiet tap sets it; time under tension once a set is ticked. */}
       {!tempoNow && !holdNow && mode === 'reps' && !cardio && <button type="button" className="tag nocap tempo-add" onClick={openExerciseTempo}
         aria-label={inEx(t('Set a tempo'))}><Icon name="stopwatch" />{t('Tempo')}<Icon name="plus" className="tempo-add-plus" /></button>}
       {tutNow > 0 && <span className="tag nocap tut-tag" title={t('Time under tension')}><Icon name="timer" />{t('{0} under tension', fmtTut(tutNow))}
         {tutPrev && <b className={tutNow >= tutPrev.sec ? 'up' : 'down'}>{(tutNow >= tutPrev.sec ? '+' : '−') + fmtTut(Math.abs(tutNow - tutPrev.sec))}</b>}</span>}
-      {holdNow > 0 && <RepHoldTag hold={holdNow} onClick={openHoldGuide} />}
+      {holdNow > 0 && <RepHoldTag hold={holdNow} onClick={() => openHoldGuide()} />}
+      {!tempoNow && holdNow > 0 && launchSet > 0 && <LaunchTag set={launchSet} onClick={() => openHoldGuide(true)} />}
       {(ex.tg || ex.bp) && <span className="tag">{capFirst(t(MUSCLE_NAME[ex.tg] || ex.tg || ex.bp))}</span>}
       {ex.eq && <span className="tag">{capFirst(t(ex.eq))}</span>}
       {best > 0 && <span className="tag nocap">{t('Best:')} {fmtWeight(best, S.unit)}</span>}
@@ -1527,15 +1534,28 @@ function ActiveWorkout() {
   // its place, so the open state does not jump to whatever lands where it was (owner 2026-11-24).
   const keyOfUnit = new Map(units.map((u, k) => [u.join('-'), unitKeys[k]]))
   const openedHas = key => opened.has(keyOfUnit.get(key) ?? key)
-  const collapsed = new Set(collapseOn ? units.filter(u =>
-    !u.includes(cur) && !openedHas(u.join('-')) && finished(u),
-  ).map(u => u.join('-')) : [])
-  const setUnitOpen = (key, open) => setOpenedState(prev => {
+  // GymTrack: the current unit folded by hand with nothing else left to move on to.
+  const [foldedCur, setFoldedCur] = useState(null)
+  const collapsed = new Set(collapseOn ? units.filter(u => {
+    const key = u.join('-')
+    return finished(u) && (u.includes(cur) ? foldedCur === (keyOfUnit.get(key) ?? key) : !openedHas(key))
+  }).map(u => u.join('-')) : [])
+  const setUnitOpen = (key, open) => { if (open) setFoldedCur(null); setOpenedState(prev => {
     const keys = new Set(prev.len === A.entries.length ? prev.keys : [])
     const k = keyOfUnit.get(key) ?? key
     if (open) keys.add(k); else keys.delete(k)
     return { len: A.entries.length, keys }
-  })
+  }) }
+  // GymTrack: Fold away on a finished unit. The current one hands the marker to what is left, where
+  // a tick would have put it; with nothing left it closes where it is.
+  const foldUnit = u => {
+    const key = u.join('-')
+    setUnitOpen(key, false)
+    if (!u.includes(cur)) return
+    const next = nextUnfinishedUnit(A.entries, units, u[0])
+    if (next) update(s => { if (s.active) s.active.cur = next[0] })
+    else setFoldedCur(keyOfUnit.get(key) ?? key)
+  }
   const wc = workoutControls(S)
   // Superset flow: center the actionable row when completing a set moves to the partner or
   // back to the first exercise of the next round. Entry-bound maps keep repeated exercise IDs
@@ -2057,10 +2077,16 @@ function ActiveWorkout() {
   // to cards when the list was picked for this session only (#260), and people who chose the list
   // from the ⋮ menu read that as the app throwing their choice away. Cards are one tap away in
   // that same menu.
-  const focusUnit = firstIdx => update(s => {
-    if (!s.active) return
-    s.active.cur = firstIdx
-  })
+  const focusUnit = firstIdx => {
+    // GymTrack: current opens it by itself, so it folds again once you move on, even if you had
+    // tapped it open first.
+    const unit = units.find(u => u.includes(firstIdx))
+    if (unit) { setUnitOpen(unit.join('-'), false); setFoldedCur(null) }
+    update(s => {
+      if (!s.active) return
+      s.active.cur = firstIdx
+    })
+  }
   // The header ⋮ re-lays-out the running session without touching the saved default
   // (Settings → During a workout → Workout view). It writes s.active.workoutView, which the
   // render above prefers over S.workoutView.
@@ -2608,6 +2634,15 @@ function ActiveWorkout() {
         revealCur.current = true
         update(s => { if (s.active) s.active.cur = nextUnit[0] })
       }
+      // GymTrack: the marker sat on a finished exercise (reopened, or re-ticked after a fix) while
+      // you work on another one: it comes to where you are, so the finished one folds too.
+      else if (collapseOn && !freshUnit?.includes(fresh.cur)) {
+        const left = freshUnits.find(u => u.includes(fresh.cur))
+        const target = freshUnitDone ? nextUnit?.[0] : idx
+        if (target != null && left?.every(ui => fresh.entries[ui].sets.length > 0 && fresh.entries[ui].sets.every(x => x.done))) {
+          update(s => { if (s.active) s.active.cur = target })
+        }
+      }
 
       // Between the two sides of one timed per-side set (a side plank's left, then its right):
       // a short "Switch sides" pause instead of the set's whole rest, which comes once both
@@ -3061,8 +3096,8 @@ function ActiveWorkout() {
           const unitName = u.map(idx => exerciseNameText(exOr(A.entries[idx].id))).join(' + ')
           const isCur = u.includes(cur)
           const isCollapsed = collapsed.has(u.join('-'))
-          // Finished and tapped open again: it says it can fold back, and does on a tap.
-          const reopened = collapseOn && !isCur && !isCollapsed && openedHas(u.join('-')) && finished(u)
+          // Finished and open (tapped open again, or still the current one): it can fold, on a tap.
+          const reopened = collapseOn && !isCollapsed && (isCur || openedHas(u.join('-'))) && finished(u)
           return <section key={unitKeys[ui]} className={'wl-unit' + (isCur ? ' cur' : '')} data-exidx={u[0]} data-unit-key={u.join('-')}
             data-reorder-row data-reorder-key={unitKeys[ui]} style={unitReorder.rowStyle(ui)}>
             <div className="wl-hd" {...(working ? {} : unitReorder.press(ui))}>
@@ -3076,7 +3111,7 @@ function ActiveWorkout() {
                 {/* One of each per exercise down the list, so each says which (P4): "Exercise 2 / 5: Set current". */}
                 {reopened && <button className="chip" aria-expanded="true" aria-controls={'workout-unit-' + u.join('-')}
                   aria-label={nameIn(multi ? t('Superset {0} / {1}', ui + 1, units.length) : t('Exercise {0} / {1}', ui + 1, units.length), t('Fold away'))}
-                  onClick={() => setUnitOpen(u.join('-'), false)}>{t('Fold away')}</button>}
+                  onClick={() => foldUnit(u)}>{t('Fold away')}</button>}
                 {isCur
                   ? <span className="tag acc">{t('Current')}</span>
                   : <button className="chip" aria-label={nameIn(multi ? t('Superset {0} / {1}', ui + 1, units.length) : t('Exercise {0} / {1}', ui + 1, units.length), t('Set current'))}

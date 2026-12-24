@@ -2727,6 +2727,34 @@ describe('collapsing completed workout exercises', () => {
     expect(units()[1].querySelector('.wl-summary')).toBeNull()
   })
 
+  // GymTrack: exercise 3 stayed open and "Current" while 4 to 9 were being done (2026-12-23).
+  it('a finished exercise left as current gives the marker up to the one you are doing', async () => {
+    await mount([exercise('bench', [true]), exercise('row', [false, false]), exercise('squat', [false])], 0,
+      { active: { workoutView: 'list', collapseCompleted: true } })
+    await toggleSet(1)
+    await rerender()
+    expect(mocks.S.active.cur).toBe(1)
+    expect(units()[0].querySelector('.wl-summary')).toBeTruthy()
+  })
+
+  it('a finished current exercise folds on a tap: on to what is left, or closed where it is', async () => {
+    const foldBtn = i => [...units()[i].querySelectorAll('button')].find(b => b.textContent.trim() === 'Fold away')
+    await mount([exercise('bench', [true]), exercise('row', [false])], 0,
+      { active: { workoutView: 'list', collapseCompleted: true } })
+    expect(foldBtn(1)).toBeUndefined()
+    await click(foldBtn(0))
+    await rerender()
+    expect(mocks.S.active.cur).toBe(1)
+    expect(units()[0].querySelector('.wl-summary')).toBeTruthy()
+    await toggleSet(0)
+    await rerender()
+    await click(foldBtn(1))
+    await rerender()
+    expect(units()[1].querySelector('.wl-summary')).toBeTruthy()
+    await click(units()[1].querySelector('button.wl-summary'))
+    expect(units()[1].querySelector('.setrow')).toBeTruthy()
+  })
+
   it('leaves completed exercises expanded unless the option is enabled', async () => {
     await mount([exercise('bench', [true]), exercise('row', [false])], 1, { workoutView: 'list' })
     expect(container.querySelector('.wl-summary')).toBeNull()

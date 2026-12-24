@@ -1,7 +1,8 @@
 // GymTrack: profile pictures gymbros see in the chat (supabase/migrations/0008_profiles.sql).
 // The app sends its own picture when it changes (frontend/src/lib/avatar-sync.js); the chat lists
 // carry each person's `av` (a preset's id, or the photo's version) and the photo itself comes from
-// GET /api/avatar, only for the account, its gymbros and the people it shares a conversation with.
+// GET /api/avatar, for the account, its gymbros, the people it shares a conversation with, and
+// anyone signed in once the person made a social profile (social-core.mjs mayViewFace).
 
 // Same ids as AVATAR_PRESETS in frontend/src/lib/avatar.js.
 export const AVATAR_PRESETS = ['lifter', 'arm', 'kettlebell', 'runner', 'flame', 'bolt', 'rocket', 'crown', 'heart', 'moon', 'smile', 'trophy']
@@ -27,7 +28,7 @@ const isId = v => typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v)
  * @param {Function} o.friendIds  uid => the uids of their accepted gymbros
  * @param {Function} [o.now]
  */
-export function makeProfile({ sbJson, friendIds, now = () => Date.now() }) {
+export function makeProfile({ sbJson, friendIds, alsoView = async () => false, now = () => Date.now() }) {
   /** uid => { preset } | { v }, for the uids that have a picture. */
   async function avatarsOf(uids) {
     const ids = [...new Set(uids)].filter(isId)
@@ -46,7 +47,7 @@ export function makeProfile({ sbJson, friendIds, now = () => Date.now() }) {
     if (me === them) return true
     if ((await friendIds(me)).includes(them)) return true
     const mine = new Set(rows(await sbJson(`/rest/v1/chat_members?uid=eq.${enc(me)}&select=conv_id`)).map(m => m.conv_id))
-    return rows(await sbJson(`/rest/v1/chat_members?uid=eq.${enc(them)}&select=conv_id`)).some(m => mine.has(m.conv_id))
+    return rows(await sbJson(`/rest/v1/chat_members?uid=eq.${enc(them)}&select=conv_id`)).some(m => mine.has(m.conv_id)) || alsoView(me, them)
   }
 
   const routes = {

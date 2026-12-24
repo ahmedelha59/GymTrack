@@ -51,10 +51,7 @@ export function scrollToTop({ win = window } = {}) {
 // A sheet pins the body (Modals.jsx) and the page beneath it is not the one to move.
 const sheetOpen = () => document.body.style.position === 'fixed'
 
-// The tab you are on, tapped again (the iOS convention): to the top of its page, and from the top
-// of Exercises into its search field, the way most apps with a list and a search do it.
-export function retapTab(path) {
-  if (sheetOpen()) return
-  if (window.scrollY > AT_TOP) { scrollToTop(); return }
-  if (path === '/library') document.querySelector('#app > .page:not(.under) .search input')?.focus()
+// The tab you are on, tapped again (the iOS convention): to the top of its page.
+export function retapTab() {
+  if (!sheetOpen() && window.scrollY > AT_TOP) scrollToTop()
 }

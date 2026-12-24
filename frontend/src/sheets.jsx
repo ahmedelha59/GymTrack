@@ -5203,6 +5203,7 @@ function TutSummary({ w }) {
 
 function FinishSummary({ w, prs, e1prs = [], additions = [], offers = [], close }) {
   const st = useStore(s => s.S)
+  const signedIn = useStore(s => !!s.user)
   const trained = loadOfWorkouts([w])
   return <div style={{ textAlign: 'center', padding: '8px 0' }}>
     {/* Sticky, so the summary can be left from the top however far it has been scrolled. */}
@@ -5231,6 +5232,8 @@ function FinishSummary({ w, prs, e1prs = [], additions = [], offers = [], close 
       {/* The workout as a picture for a Story or a chat (components/ShareCard.jsx), the same
           card History's Share as image makes. */}
       {isOn(st, 'motivation') && <Button variant="tinted" icon="share" data-fin-share onClick={() => shareWorkoutSheet(S().workouts.find(x => x.id === w.id) || w)}>{t('Share')}</Button>}
+      {/* GymTrack: onto my profile, only when tapped (components/PublishSheet.jsx). */}
+      {signedIn && !MOBILE && <Button variant="tinted" icon="person" data-fin-publish onClick={() => import('./components/PublishSheet.jsx').then(m => m.publishSheet(w.id))}>{t('Publish')}</Button>}
     </div>
     <div style={{ height: 14 }} />
     <h4 className="sec" style={{ textAlign: 'start' }}>{t('What you just trained')}</h4>

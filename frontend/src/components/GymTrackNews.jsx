@@ -32,6 +32,13 @@ const ITEMS = [
 
 // GymTrack: what each release brought, newest first. The sheet opens on the newest, once.
 const RELEASES = [
+  { v: 3, items: [
+    { icon: 'person', tint: 'var(--acc)', go: '/profile', title: () => t('Your profile'), text: () => t('Your 3 best lifts, your weekly streak, your level and your activity on one screen. Choose private or public.') },
+    { icon: 'trophy', tint: 'var(--yellow, #ffd60a)', go: '/profile', title: () => t('Publish your records'), text: () => t('At the end of a workout, tap Publish. Nothing goes out without your say.') },
+    { icon: 'magnifier', tint: 'var(--blue)', go: '/people', title: () => t('Follow your friends'), text: () => t('Find them by username, compare your lifts, react and comment.') },
+    { icon: 'stopwatch', tint: 'var(--orange)', go: '/plan', title: () => t('Tempo as a curve'), text: () => t('Launch your set and follow the ball on screen to keep the right pace.') },
+    { icon: 'dumbbell', tint: 'var(--teal)', go: '/library', title: () => t('Where are the exercises?'), text: () => t('The list now opens from your profile, or with the dumbbell at the top of Programme.') },
+  ] },
   { v: 2, items: [
     { icon: 'barcode', tint: 'var(--acc)', open: () => foodScanSheet(), title: () => t('Product scanner'), text: () => t('Scan a pack’s barcode: calories, protein, carbs, fat and Nutri-Score. One tap adds it to your day.') },
     { icon: 'house', tint: 'var(--blue)', go: '/home', title: () => t('A new Home'), text: () => t('Your week, today’s session, what you ate and your weight on one screen. Start or rest in one tap.') },

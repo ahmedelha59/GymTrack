@@ -13,11 +13,9 @@ const REMINDER_WINDOW_MIN = 15
 
 // GymTrack: a release announcement, sent to every subscribed account by the minute tick whose
 // time falls in its first minute. Supabase's cron ticks once a minute, so that is once; a past
-// announcement simply never matches again. Replace it (or set it to null) with the next release.
-export const ANNOUNCE = {
-  at: '2026-12-24T09:00:00Z', // 10:00 in Paris
-  payload: { title: 'Nouvelle version de GymTrack', body: 'Venez tester les nouvelles fonctionnalités.', tag: 'gt-release-2', url: '#/home' },
-}
+// announcement simply never matches again. null when a release goes out without one; otherwise
+// { at: '2026-12-24T09:00:00Z', payload: { title, body, tag, url: '#/home' } }.
+export const ANNOUNCE = null
 /** True in the first minute after `at`. */
 export function announceDue(at, now = new Date()) {
   const t = Date.parse(at)

@@ -194,6 +194,8 @@ export default function Plan() {
       <div><h1>{t('Programme')}</h1><div className="sub">{mode === 'rotation' ? t('Your routines in a loop') : t('Your weekly routine')}</div></div>
       <div className="hdr-actions">
         {showCoach && <Button size="sm" variant="tinted" icon="sparkles" onClick={() => nav('/coach')}>{t('Coach')}</Button>}
+        {/* GymTrack: the library gave its tab to the profile; this is its door from the plan. */}
+        <button className="iconbtn" data-tour="tab-library" onClick={() => nav('/library')} aria-label={t('Exercises')} title={t('Exercises')}><Icon name="dumbbell" /></button>
         <button className="iconbtn" data-tour="plan-menu" onClick={openMenu} aria-label={t('Plan options')} title={t('Plan options')}><Icon name="share" /></button>
       </div>
     </div>

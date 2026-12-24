@@ -92,13 +92,13 @@ function fakeRest() {
 const json = (status, body) => ({ status, body })
 const call = (chat, key, uid, body = {}, url = 'http://x/api') => chat.routes[key]({ url }, { user: uid ? { id: uid } : null }, { json, readBody: async () => body })
 
-function setup(nowMs = Date.parse('2026-12-18T10:00:00Z'), supportEmail = '') {
+function setup(nowMs = Date.parse('2026-12-18T10:00:00Z'), supportEmail = '', more = {}) {
   const rest = fakeRest()
   const pushes = []
   let now = nowMs
   const chat = makeChat({
     sbJson: rest.sbJson, users: async () => USERS, friendIds: async uid => FRIENDS[uid] || [],
-    now: () => now, notify: async (uid, p) => { pushes.push({ uid, ...p }); return 1 }, langOf: async uid => (uid === B ? 'fr' : 'en'), supportEmail
+    now: () => now, notify: async (uid, p) => { pushes.push({ uid, ...p }); return 1 }, langOf: async uid => (uid === B ? 'fr' : 'en'), supportEmail, ...more
   })
   return { ...rest, chat, pushes, setNow: t => { now = t } }
 }
@@ -352,4 +352,26 @@ test('support: nobody to answer without SUPPORT_EMAIL, and the support account c
   assert.equal(r.body.code, 'no-support')
   const on = setup(Date.parse('2026-12-19T10:00:00Z'), 'support@example.com')
   assert.equal((await call(on.chat, 'POST /api/support', S, { topic: 'idea', body: 'x' })).body.code, 'self')
+})
+
+test('a private chat stops once either blocked the other; a group goes on', async () => {
+  let blocked = false
+  const { chat } = setup(undefined, '', { isBlocked: async () => blocked })
+  const { id } = (await call(chat, 'POST /api/chat/dm', A, { to: B })).body
+  assert.equal((await call(chat, 'POST /api/chat/send', A, { c: id, body: 'salut' })).status, 200)
+  blocked = true
+  assert.equal((await call(chat, 'POST /api/chat/send', B, { c: id, body: 'salut' })).body.code, 'blocked')
+  const g = (await call(chat, 'POST /api/chat/group', A, { name: 'Team', members: [B, C] })).body.id
+  assert.equal((await call(chat, 'POST /api/chat/send', A, { c: g, body: 'salut' })).status, 200)
+})
+
+test('a report lands with support: a message to the account that answers, and a kept row', async () => {
+  const { chat, tables } = setup(undefined, 'support@example.com')
+  await chat.postReport({ uid: A, text: 'Report (spam): @yanis', info: { target: B } })
+  assert.deepEqual(tables.support_requests.map(r => [r.uid, r.topic, r.info.target, !!r.msg_id]), [[A, 'report', B, true]])
+  assert.equal(tables.chat_messages.at(-1).data.support.topic, 'report')
+  // Nobody to answer: still kept.
+  const off = setup()
+  await off.chat.postReport({ uid: A, text: 'x', info: {} })
+  assert.equal(off.tables.support_requests.length, 1)
 })

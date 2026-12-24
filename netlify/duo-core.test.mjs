@@ -252,3 +252,21 @@ test('a session together: the invitation is also written into our chat, and its 
   assert.equal(r2.status, 200)
   assert.equal(sent.at(-1)[1].url, '#/home')
 })
+
+test('asked from a profile, by id: only between two who follow each other', async () => {
+  const { sbJson, tables } = fakeRest()
+  let mutual = false
+  const duo = makeDuo({ sbJson, isMutual: async () => mutual })
+  assert.equal((await call(duo, 'POST /api/gymbros/add', '1aaa', { id: '2bbb' })).status, 404)
+  mutual = true
+  assert.equal((await call(duo, 'POST /api/gymbros/add', '1aaa', { id: '2bbb' })).body.gymbro.status, 'outgoing')
+  assert.equal(tables.gymbros.length, 1)
+})
+
+test('someone blocked is nobody when added by name', async () => {
+  const { sbJson, tables } = fakeRest()
+  const duo = makeDuo({ sbJson, isBlocked: async (a, b) => [a, b].sort().join() === '1aaa,2bbb' })
+  assert.equal((await call(duo, 'POST /api/gymbros/add', '1aaa', { who: 'karim' })).status, 404)
+  assert.equal((await call(duo, 'POST /api/gymbros/add', '1aaa', { who: 'yanis' })).status, 200)
+  assert.equal(tables.gymbros.length, 1)
+})

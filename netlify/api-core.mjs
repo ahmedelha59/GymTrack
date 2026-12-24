@@ -12,6 +12,7 @@ import { makeCoachProxy } from './coach-proxy.mjs'
 import { makeDuo, cleanInviteCode } from './duo-core.mjs'
 import { makeChat } from './chat-core.mjs'
 import { makeProfile } from './profile-core.mjs'
+import { makeSocial } from './social-core.mjs'
 
 const COOKIE = 'gt_session'
 const WID_KEEP = 50
@@ -143,10 +144,14 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send } = {}) {
   }
 
   const WRONG = { error: 'wrong name or password', code: 'wrong' }
+  // Whether one of the two blocked the other. No answer (0010_social.sql not run yet) blocks nobody.
+  const blocked = (a, b) => social.isBlocked(a, b).catch(() => false)
   // Sessions together send their invitation as a push (push-core's sender, made further down).
   const duo = makeDuo({
     sbJson,
     notify: (uid, payload) => push.sendPush(uid, payload),
+    isBlocked: (a, b) => blocked(a, b),
+    isMutual: (a, b) => social.mutual(a, b),
     // `chat` is made further down; this only runs on a request, once both exist.
     onInvite: (from, to, title, at, lang) => chat.postLive(from, to, title, at, lang),
     langOf: async uid => { try { return langOfState(await readState(uid)) } catch { return '' } }
@@ -215,6 +220,25 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send } = {}) {
       return json(200, { ok: true }, setCookie(req, null))
     },
 
+    // What can prove it is them, for "Delete my account": here always the password. No `passkeys`
+    // list: Settings then shows no passkey rows, which this server could not serve.
+    'GET /api/account/passkeys': async (req, s) => (s.user ? json(200, { password: true }, s.cookie) : json(401, { error: 'not signed in' }, s.cookie)),
+
+    // The account and everything of it: every table's row goes with it (on delete cascade). The
+    // name typed back and the current password, checked by signing in with it.
+    'POST /api/account/delete': async (req, s) => {
+      if (!s.user) return json(401, { error: 'not signed in' }, s.cookie)
+      const body = await readBody(req)
+      if (typeof body.name !== 'string' || body.name.trim() !== publicUser(s.user).name) return json(400, { error: 'type your account name', code: 'confirm-name' }, s.cookie)
+      const pw = typeof body.current === 'string' ? body.current : ''
+      const proof = pw ? await signIn(s.user.email, pw) : null
+      if (proof?.status === 429) return json(429, { error: 'too many attempts', code: 'locked', retryAfter: 60 }, s.cookie)
+      if (!proof?.ok || proof.body?.user?.id !== s.user.id) return json(403, { error: 'wrong password', code: 'current-wrong' }, s.cookie)
+      const r = await sbJson(`/auth/v1/admin/users/${encodeURIComponent(s.user.id)}`, { method: 'DELETE' })
+      if (!r.ok) throw new Error('account delete failed: ' + r.status)
+      return json(200, { ok: true }, setCookie(req, null))
+    },
+
     'GET /api/data': async (req, s) => {
       if (!s.user) return json(401, { error: 'not signed in' }, s.cookie)
       const state = await readState(s.user.id)
@@ -255,11 +279,11 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send } = {}) {
 
   // GymTrack: the chat between gymbros (chat-core.mjs); its reminders run on the push tick.
   // GymTrack: profile pictures in the chat (profile-core.mjs, 0008_profiles.sql).
-  const profile = makeProfile({ sbJson, friendIds: duo.friendIds })
+  const profile = makeProfile({ sbJson, friendIds: duo.friendIds, alsoView: (me, them) => social.mayViewFace(me, them) })
   for (const [k, fn] of Object.entries(profile.routes)) routes[k] = (req, s) => fn(req, s, { json: (st, b) => json(st, b, s.cookie), readBody })
   const chat = makeChat({
     sbJson, friendIds: duo.friendIds, users: duo.users,
-    avatarsOf: profile.avatarsOf, avOf: profile.avOf,
+    avatarsOf: profile.avatarsOf, avOf: profile.avOf, isBlocked: blocked,
     // The account that receives "Contact support" (its e-mail; set in Netlify).
     supportEmail: env.SUPPORT_EMAIL || '',
     notify: (uid, payload) => push.sendPush(uid, payload),
@@ -272,6 +296,15 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send } = {}) {
     return json(200, { url: base, key: pub, token: s.token, uid: s.user.id }, s.cookie)
   }
   for (const [k, fn] of Object.entries(chat.routes)) routes[k] = (req, s) => fn(req, s, { json: (st, b) => json(st, b, s.cookie), readBody })
+
+  // GymTrack: social profiles, followers and posts (social-core.mjs, 0010_social.sql).
+  const social = makeSocial({
+    sbJson, friendIds: duo.friendIds, avatarsOf: profile.avatarsOf, avOf: profile.avOf,
+    unfriend: duo.unlink, report: chat.postReport,
+    notify: (uid, payload) => push.sendPush(uid, payload),
+    langOf: async uid => { try { return langOfState(await readState(uid)) } catch { return '' } }
+  })
+  for (const [k, fn] of Object.entries(social.routes)) routes[k] = (req, s) => fn(req, s, { json: (st, b) => json(st, b, s.cookie), readBody })
 
   // Push routes (netlify/push-core.mjs). Their answers carry a refreshed session cookie like the rest.
   const push = makePush({ env, sbJson, readState, send: send || (async () => { throw new Error('push not configured') }), onTick: () => chat.tick() })

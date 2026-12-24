@@ -2,4 +2,4 @@
 // whose S.newsSeen is below it gets the sheet once on Home, so every release that ships something
 // worth telling bumps it along with a new entry in RELEASES there. A new profile starts at it
 // (store/useStore.js): it gets the tour, not the list of what changed.
-export const NEWS = 2
+export const NEWS = 3

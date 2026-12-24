@@ -63,6 +63,21 @@ describe('tempo in the workout', () => {
     act(() => container.querySelector('.tempo-tag').click())
     expect(renderTop().textContent).toContain('5 reps')
   })
+  it('Launch starts the set up next at once, with its curve; warm-ups are not counted', () => {
+    mount([{ w: 40, r: 8, done: true, phase: 'warmup' }, { w: 80, r: 8, done: true }, { w: 80, r: 6, done: false }])
+    const go = container.querySelector('.tempo-go')
+    expect(go.textContent).toBe('Launch set 2')
+    act(() => go.click())
+    const guide = renderTop()
+    expect(guide.textContent).toContain('Get set')
+    expect(guide.querySelector('.tempo-curve .tc-bubble')).toBeTruthy()
+    expect(guide.querySelectorAll('.tempo-curve text').length).toBe(6)
+  })
+  it('nothing left to launch once every set is ticked, or without a tempo', () => {
+    mount([{ w: 80, r: 8, done: true }])
+    expect(container.querySelector('.tempo-tag')).toBeTruthy()
+    expect(container.querySelector('.tempo-go')).toBeNull()
+  })
   it('no tempo, no tag', () => {
     mount([{ w: 80, r: 8, done: false }], { mode: 'reps', sets: 1, reps: 8 })
     expect(container.querySelector('.tempo-tag')).toBeNull()

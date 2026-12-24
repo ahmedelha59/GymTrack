@@ -1,6 +1,7 @@
-import { TempoTag, tempoGuideSheet, RepHoldTag, repHoldGuideSheet } from '../components/Tempo.jsx'
+import { TempoTag, tempoGuideSheet, RepHoldTag, repHoldGuideSheet, LaunchTag } from '../components/Tempo.jsx'
 import { repHoldOf } from '../lib/rep-hold.ts'
 import { tempoOf, guideReps } from '../lib/tempo.js'
+import { liftsFirst } from '../lib/tempo-curve.ts'
 import { useEffect, useState } from 'react'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
@@ -254,6 +255,16 @@ export default function FocusView({
     sides.forEach((side, index) => onToggleSide(setIdx, side, index === sides.length - 1 ? onProgress : undefined))
   }
 
+  // The tempo guide for this set, or its held reps; `launch` counts in at once.
+  const tempo = mode === 'reps' && set ? tempoOf(entry.target, set) : null
+  const hold = mode === 'reps' && set ? repHoldOf(entry.target, set) : 0
+  const openGuide = launch => {
+    const common = { reps: guideReps(set, entry.target), name: exerciseNameText(ex), launch, onTick: !readOnly && !isSideSet(set) ? complete : null }
+    if (tempo) tempoGuideSheet({ ...common, tempo, liftFirst: liftsFirst(ex) })
+    else repHoldGuideSheet({ ...common, hold })
+  }
+  const canLaunch = !readOnly && !isWarmupRow(set)
+
   const openEffort = () => effortPickerSheet(effort, effortValue, value => onField(setIdx, effortField, value))
 
   // One more set, or a warm-up in front, like the Cards layout's buttons (Discord: "how do I add an
@@ -342,8 +353,9 @@ export default function FocusView({
         <div className="focus-tags">
           {mode === 'cardio' && <span className="tag acc">{t('Cardio')}</span>}
           {set && isSideSet(set) && <span className="tag acc">{t('Per side')}</span>}
-          {mode === 'reps' && <TempoTag tempo={tempoOf(entry.target, set)} onClick={() => tempoGuideSheet({ tempo: tempoOf(entry.target, set), reps: guideReps(set, entry.target), name: exerciseNameText(ex) })} />}
-          {mode === 'reps' && <RepHoldTag hold={repHoldOf(entry.target, set)} onClick={() => repHoldGuideSheet({ hold: repHoldOf(entry.target, set), reps: guideReps(set, entry.target), name: exerciseNameText(ex) })} />}
+          <TempoTag tempo={tempo} onClick={() => openGuide(false)} />
+          {!tempo && <RepHoldTag hold={hold} onClick={() => openGuide(false)} />}
+          {(tempo || hold > 0) && canLaunch && <LaunchTag set={sets.slice(0, setIdx + 1).filter(x => !isWarmupRow(x)).length} onClick={() => openGuide(true)} />}
           {(ex.tg || ex.bp) && <span className="tag">{capFirst(t(ex.tg || ex.bp))}</span>}
           {ex.eq && <span className="tag">{capFirst(t(ex.eq))}</span>}
         </div>

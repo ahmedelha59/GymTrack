@@ -24,6 +24,12 @@ function fakeSupabase() {
       users.push(user); return res(200, user)
     }
     if (p === '/auth/v1/admin/users') return res(200, { users })
+    if (p.startsWith('/auth/v1/admin/users/') && init.method === 'DELETE') {
+      assert.equal(h.apikey, 'secret')
+      const i = users.findIndex(x => x.id === p.split('/').pop())
+      if (i < 0) return res(404, {})
+      rows.delete(users[i].id); users.splice(i, 1); return res(200, {})
+    }
     if (p === '/auth/v1/token' && u.searchParams.get('grant_type') === 'password') {
       const user = users.find(x => x.email === body.email && x.password === body.password)
       return user ? res(200, issue(user)) : res(400, { error: 'invalid_grant' })
@@ -64,7 +70,7 @@ function fakeSupabase() {
     return res(404, {})
   }
   const gb = {}
-  return { fetch, rows, tokens, gb }
+  return { fetch, rows, tokens, gb, users }
 }
 
 const call = async (h, method, path, body, cookie) => {
@@ -177,4 +183,24 @@ test('BFF batch: several reads in one request, one session check, each answered 
   assert.equal((await call(h, 'POST', '/api/batch', { r: Array(13).fill('/api/me') }, c)).status, 400)
   assert.equal((await call(h, 'POST', '/api/batch', { r: ['https://evil.test/x'] }, c)).status, 400)
   assert.equal((await call(h, 'POST', '/api/batch', { r: ['/api/batch'] }, c)).body.r[0].s, 404)
+})
+
+test('deleting the account asks for its name and password, then the account and its data are gone', async () => {
+  const sb = fakeSupabase()
+  const h = makeHandler(ENV, sb.fetch)
+  const reg = n => call(h, 'POST', '/api/register/password', { name: n, password: 'longenough', email: n + '@x.ch', code: 'gym' })
+  const a = await reg('Ahmed'), b = await reg('Karim')
+  await call(h, 'PUT', '/api/data', { state: { workouts: [], routines: [] }, baseRev: 0 }, a.cookie)
+  const del = (body, cookie = a.cookie) => call(h, 'POST', '/api/account/delete', body, cookie)
+  assert.equal((await call(h, 'POST', '/api/account/delete', { name: 'Ahmed', current: 'longenough' })).status, 401)
+  assert.equal((await call(h, 'GET', '/api/account/passkeys', null, a.cookie)).body.password, true)
+  assert.equal((await del({ name: 'ahme', current: 'longenough' })).body.code, 'confirm-name')
+  assert.equal((await del({ name: 'Ahmed' })).body.code, 'current-wrong')
+  assert.equal((await del({ name: 'Ahmed', current: 'not this one' })).body.code, 'current-wrong')
+  assert.equal(sb.users.length, 2)
+  const gone = await del({ name: 'Ahmed', current: 'longenough' })
+  assert.equal(gone.status, 200)
+  assert.equal(gone.cookie, 'gt_session=')
+  assert.deepEqual([sb.users.map(u => u.user_metadata.name), sb.rows.size], [['Karim'], 0])
+  assert.equal((await call(h, 'GET', '/api/me', null, b.cookie)).status, 200)
 })

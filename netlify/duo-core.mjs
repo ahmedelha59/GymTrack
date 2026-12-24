@@ -87,7 +87,7 @@ export function invitePush(lang, from, title) {
  * @param {Function} o.sbJson  Supabase call with the service key: (path, init) => {ok,status,body}
  * @param {Function} [o.now]
  */
-export function makeDuo({ sbJson, now = () => Date.now(), notify = async () => 0, langOf = async () => '', onInvite = async () => '' }) {
+export function makeDuo({ sbJson, now = () => Date.now(), notify = async () => 0, langOf = async () => '', onInvite = async () => '', isBlocked = async () => false, isMutual = async () => false }) {
   async function users() {
     const r = await sbJson('/auth/v1/admin/users?per_page=1000')
     return r.ok ? (r.body?.users || []) : []
@@ -136,6 +136,11 @@ export function makeDuo({ sbJson, now = () => Date.now(), notify = async () => 0
     return ok ? 'ok' : 'outgoing'
   }
 
+  async function unlink(x, y) {
+    const [a, b] = pairOf(x, y)
+    await sbJson(`/rest/v1/gymbros?a=eq.${enc(a)}&b=eq.${enc(b)}`, { method: 'DELETE' })
+  }
+
   async function friendIds(uid) {
     return (await linksOf(uid)).filter(r => r.status === 'ok').map(r => otherOf(r, uid))
   }
@@ -167,9 +172,13 @@ export function makeDuo({ sbJson, now = () => Date.now(), notify = async () => 0
       if (!s.user) return json(401, { error: 'not signed in' })
       const body = await readBody(req)
       const who = typeof body.who === 'string' ? body.who.trim().slice(0, 120) : ''
-      if (!who) return json(400, { error: 'name or e-mail required', code: 'missing' })
-      const other = await findUser(who)
-      if (!other) return json(404, { error: 'nobody by that name or e-mail', code: 'not-found' })
+      // From a social profile, by id: only between two people who follow each other, since a gymbro
+      // sees the sign-up name.
+      const id = typeof body.id === 'string' ? body.id : ''
+      if (!who && !id) return json(400, { error: 'name or e-mail required', code: 'missing' })
+      const other = id ? ((await isMutual(s.user.id, id)) && (await users()).find(u => u.id === id)) || null : await findUser(who)
+      // Someone who blocked me, or whom I blocked, is nobody (social-core.mjs).
+      if (!other || (other.id !== s.user.id && await isBlocked(s.user.id, other.id))) return json(404, { error: 'nobody by that name or e-mail', code: 'not-found' })
       if (other.id === s.user.id) return json(400, { error: 'that is you', code: 'self' })
       if ((await linksOf(s.user.id)).length >= MAX_GYMBROS) return json(400, { error: 'too many gymbros', code: 'full' })
       const status = await link(s.user.id, other.id)
@@ -191,8 +200,7 @@ export function makeDuo({ sbJson, now = () => Date.now(), notify = async () => 0
       const body = await readBody(req)
       const id = typeof body.id === 'string' ? body.id : ''
       if (!id) return json(400, { error: 'id required' })
-      const [a, b] = pairOf(s.user.id, id)
-      await sbJson(`/rest/v1/gymbros?a=eq.${enc(a)}&b=eq.${enc(b)}`, { method: 'DELETE' })
+      await unlink(s.user.id, id)
       return json(200, { ok: true })
     },
 
@@ -313,5 +321,5 @@ export function makeDuo({ sbJson, now = () => Date.now(), notify = async () => 0
     }
   }
 
-  return { routes, openInvite, useInvite, friendIds, users }
+  return { routes, openInvite, useInvite, friendIds, users, unlink }
 }

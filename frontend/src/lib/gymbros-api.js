@@ -19,6 +19,7 @@ export async function loadGymbros() {
   return list
 }
 export const addGymbro = who => post('/api/gymbros/add', { who })
+export const addGymbroById = id => post('/api/gymbros/add', { id })
 export const acceptGymbro = id => post('/api/gymbros/accept', { id })
 export const removeGymbro = id => post('/api/gymbros/remove', { id })
 export const makeInvite = async (name = '') => (await post('/api/gymbros/invite', { name }))?.code || ''

@@ -106,7 +106,7 @@ export const outMsg = m => ({
  * @param {Function} [o.notify]   (uid, payload) => pushes sent
  * @param {Function} [o.langOf]   uid => language
  */
-export function makeChat({ sbJson, friendIds, users, now = () => Date.now(), notify = async () => 0, langOf = async () => '', supportEmail = '', avatarsOf = null, avOf = null }) {
+export function makeChat({ sbJson, friendIds, users, now = () => Date.now(), notify = async () => 0, langOf = async () => '', supportEmail = '', avatarsOf = null, avOf = null, isBlocked = async () => false }) {
   // The account that answers support: the one whose e-mail is SUPPORT_EMAIL, when it exists.
   async function supportUid() {
     const want = String(supportEmail || '').trim().toLowerCase()
@@ -195,6 +195,20 @@ export function makeChat({ sbJson, friendIds, users, now = () => Date.now(), not
     const conv = await createConv({ kind: 'support', dm_key: key, created_by: uid }, [uid, agent])
     const got = conv || await find()
     return got ? { id: got.id, kind: 'support' } : null
+  }
+
+  /** A report from a social profile (social-core.mjs), kept and answered like any support request. */
+  async function postReport({ uid, text, info }) {
+    const agent = await supportUid()
+    let conv = null, msg = null
+    if (agent && agent !== uid) {
+      conv = await supportConv(uid, agent)
+      if (conv) msg = await insertMsg(conv, await membersOf(conv.id), uid, { kind: 'text', body: text, data: { support: { topic: 'report', info: {} } } })
+    }
+    const r = await sbJson('/rest/v1/support_requests', {
+      method: 'POST', body: JSON.stringify({ uid, conv_id: conv?.id || null, msg_id: msg?.id || null, topic: 'report', body: text, info })
+    })
+    if (!r.ok && !msg) throw new Error('report not kept: ' + r.status)
   }
 
   async function msgOf(id) {
@@ -339,6 +353,9 @@ export function makeChat({ sbJson, friendIds, users, now = () => Date.now(), not
       const members = await mustBeMember(body.c, s.user.id)
       if (!members) return json(404, { error: 'not found', code: 'not-found' })
       const conv = await convOf(body.c)
+      // A private chat stops when either blocked the other (social-core.mjs).
+      const peer = conv.kind === 'dm' ? members.find(m => m.uid !== s.user.id)?.uid : ''
+      if (peer && await isBlocked(s.user.id, peer)) return json(403, { error: 'blocked', code: 'blocked' })
       const kind = ['text', 'perf', 'proposal'].includes(body.kind) ? body.kind : 'text'
       let msg
       if (kind === 'text') {
@@ -499,5 +516,5 @@ export function makeChat({ sbJson, friendIds, users, now = () => Date.now(), not
     }
   }
 
-  return { routes, tick, postLive }
+  return { routes, tick, postLive, postReport }
 }
