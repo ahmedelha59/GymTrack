@@ -1,27 +1,36 @@
-// Gymbros and sessions together (GymTrack). Two friends link their accounts; while one of them
-// trains, the other sees their sets live on the same exercises. Stored in Supabase
-// (supabase/migrations/0004_gymbros.sql), only ever touched by this function with the service key.
+// Gymbros and sessions together (GymTrack). Two people who follow each other are gymbros: they can
+// write to each other, and while one trains the other sees their sets live on the same exercises.
+// Stored in Supabase (supabase/migrations/0004_gymbros.sql, 0013_mutual_gymbros.sql), only ever
+// touched by this function with the service key.
 //
-//   gymbro_invites  one-use codes a member hands a friend: signing up with one makes the account
-//                   and links the two as gymbros.
-//   gymbros         one row per pair, the smaller uid first; pending until the other accepts.
+//   follows         who follows whom (social-core.mjs); gymbro_ids(uid) answers someone's gymbros.
+//   gymbro_invites  one-use codes a member hands a friend: signing up with one makes the account,
+//                   and the two follow each other from the start.
 //   live_sessions   the session in progress of each member, as a small summary, replaced on every
 //                   set and removed when the session ends. It also carries a session together
 //                   being set up: `invite` (to one gymbro, before either has started) and `join`
 //                   (the gymbro who said yes, so the one who asked starts too).
-// Names are what the app shows (the sign-up name); an e-mail address is never sent to a friend.
+// Names are the handle someone chose, else the sign-up name; an e-mail address is never sent.
+
+import { showHandle } from '../frontend/src/lib/handle.js'
 
 const enc = encodeURIComponent
 const INVITE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const INVITE_LEN = 8
 const MAX_OPEN_INVITES = 30
-const MAX_GYMBROS = 20
+// How many people a query names at most: the ids travel in its address.
+const MAX_LIVE = 200
 const LIVE_MAX_BYTES = 24 * 1024
 // A session not updated for this long is over, whatever its row says (a phone that died mid-set).
 export const LIVE_STALE_MS = 3 * 60 * 60 * 1000
 
-export const pairOf = (x, y) => (x < y ? [x, y] : [y, x])
-export const nameOf = u => String(u?.user_metadata?.name || '').trim() || 'GymTrack'
+/** A name as it may be kept and shown: no control or direction-changing characters, 40 at most. */
+export const plainName = v => (typeof v === 'string' ? v.replace(/[\p{Cc}\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]/gu, '').trim().slice(0, 40).trim() : '')
+// The handle they chose (`users()` below adds it), else the sign-up name. Someone who signed up with
+// an e-mail address as their name: the others see what is before the @.
+export const nameOf = u => u?.handle || plainName(u?.user_metadata?.name).replace(/@\S*$/, '') || 'GymTrack'
+/** Accounts, the oldest first: two may have one name, and the first to have it is meant. */
+export const oldestFirst = list => [...list].sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')))
 
 export function newInviteCode(rand = n => crypto.getRandomValues(new Uint8Array(n))) {
   return [...rand(INVITE_LEN)].map(b => INVITE_ALPHABET[b % INVITE_ALPHABET.length]).join('')
@@ -87,78 +96,64 @@ export function invitePush(lang, from, title) {
  * @param {Function} o.sbJson  Supabase call with the service key: (path, init) => {ok,status,body}
  * @param {Function} [o.now]
  */
-export function makeDuo({ sbJson, now = () => Date.now(), notify = async () => 0, langOf = async () => '', onInvite = async () => '', isBlocked = async () => false, isMutual = async () => false }) {
+export function makeDuo({ sbJson, now = () => Date.now(), notify = async () => 0, langOf = async () => '', onInvite = async () => '', avatarsOf = async () => new Map(), avOf = () => undefined }) {
+  const rowsOf = r => (r.ok && Array.isArray(r.body) ? r.body : [])
+  // Every account, with the handle of those who made a profile.
   async function users() {
-    const r = await sbJson('/auth/v1/admin/users?per_page=1000')
-    return r.ok ? (r.body?.users || []) : []
-  }
-  // A friend by e-mail (exact) or by sign-up name (any case). Only the first match counts.
-  async function findUser(who) {
-    const q = String(who || '').trim().toLowerCase()
-    if (!q) return null
-    const all = await users()
-    return all.find(u => (q.includes('@') ? String(u.email || '').toLowerCase() === q : nameOf(u).toLowerCase() === q)) || null
+    const [r, p] = await Promise.all([sbJson('/auth/v1/admin/users?per_page=1000'), sbJson('/rest/v1/social_profiles?select=uid,handle')])
+    const handles = new Map(rowsOf(p).map(x => [x.uid, showHandle(x.handle)]))
+    return (r.ok ? r.body?.users || [] : []).map(u => (handles.has(u.id) ? { ...u, handle: handles.get(u.id) } : u))
   }
 
-  async function linksOf(uid) {
-    const r = await sbJson(`/rest/v1/gymbros?or=(a.eq.${enc(uid)},b.eq.${enc(uid)})&select=a,b,status,requested_by,created_at`)
-    return r.ok && Array.isArray(r.body) ? r.body : []
+  /** The people this one follows and who follow them back, nobody blocked (0013_mutual_gymbros.sql). */
+  async function friendIds(uid) {
+    return rowsOf(await sbJson('/rest/v1/rpc/gymbro_ids', { method: 'POST', body: JSON.stringify({ u: uid }) }))
   }
-  const otherOf = (row, uid) => (row.a === uid ? row.b : row.a)
 
   async function list(uid) {
-    const rows = await linksOf(uid)
-    if (!rows.length) return []
-    const all = await users()
-    const byId = new Map(all.map(u => [u.id, u]))
-    return rows.map(row => {
-      const id = otherOf(row, uid)
-      const status = row.status === 'ok' ? 'ok' : row.requested_by === uid ? 'outgoing' : 'incoming'
-      return { id, name: nameOf(byId.get(id)), status }
-    }).filter(f => byId.has(f.id)).sort((x, y) => x.name.localeCompare(y.name))
+    const ids = new Set(await friendIds(uid))
+    if (!ids.size) return []
+    const [all, avs] = await Promise.all([users(), avatarsOf([...ids].slice(0, MAX_LIVE)).catch(() => new Map())])
+    return all.filter(u => ids.has(u.id)).map(u => {
+      const av = avOf(avs.get(u.id))
+      return { id: u.id, name: nameOf(u), ...(u.handle ? { handle: u.handle } : {}), ...(av !== undefined ? { av } : {}) }
+    }).sort((x, y) => x.name.localeCompare(y.name))
   }
 
-  // Link two accounts. `ok` links them at once (an invite both sides agreed to); otherwise a
-  // request the other accepts, or an acceptance when they had already asked.
-  async function link(uid, other, { ok = false } = {}) {
-    const [a, b] = pairOf(uid, other)
-    const cur = await sbJson(`/rest/v1/gymbros?a=eq.${enc(a)}&b=eq.${enc(b)}&select=status,requested_by`)
-    const row = cur.ok && Array.isArray(cur.body) ? cur.body[0] : null
-    if (row?.status === 'ok') return 'ok'
-    if (row && (ok || row.requested_by !== uid)) {
-      await sbJson(`/rest/v1/gymbros?a=eq.${enc(a)}&b=eq.${enc(b)}`, { method: 'PATCH', body: JSON.stringify({ status: 'ok' }) })
-      return 'ok'
+  // An invitation both agreed to: each follows the other at once, whatever their profiles are.
+  async function befriend(a, b) {
+    const at = new Date(now()).toISOString()
+    for (const [follower, followee] of [[a, b], [b, a]]) {
+      const r = await sbJson('/rest/v1/follows', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ follower, followee, status: 'ok', created_at: at }) })
+      if (!r.ok) throw new Error('gymbro link failed: ' + r.status)
     }
-    if (row) return 'outgoing'
-    const status = ok ? 'ok' : 'pending'
-    const r = await sbJson('/rest/v1/gymbros', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates' }, body: JSON.stringify({ a, b, status, requested_by: uid }) })
-    if (!r.ok) throw new Error('gymbro link failed: ' + r.status)
-    return ok ? 'ok' : 'outgoing'
-  }
-
-  async function unlink(x, y) {
-    const [a, b] = pairOf(x, y)
-    await sbJson(`/rest/v1/gymbros?a=eq.${enc(a)}&b=eq.${enc(b)}`, { method: 'DELETE' })
-  }
-
-  async function friendIds(uid) {
-    return (await linksOf(uid)).filter(r => r.status === 'ok').map(r => otherOf(r, uid))
   }
 
   // A one-use invite still waiting, or null. Used only by sign-up.
   async function openInvite(code) {
     const c = cleanInviteCode(code)
     if (c.length !== INVITE_LEN) return null
-    const r = await sbJson(`/rest/v1/gymbro_invites?code=eq.${enc(c)}&used_by=is.null&select=code,from_uid`)
+    const r = await sbJson(`/rest/v1/gymbro_invites?code=eq.${enc(c)}&used_by=is.null&used_at=is.null&select=code,from_uid`)
     return r.ok && Array.isArray(r.body) && r.body[0] ? r.body[0] : null
   }
-  // After the account exists: the invite is spent and the two are gymbros.
+  // Spent before the account is made (`used_at`), given back if it could not be. `used_by` alone
+  // would not do: it empties when that account is deleted, and the code would open again.
+  async function claimInvite(invite) {
+    const r = await sbJson(`/rest/v1/gymbro_invites?code=eq.${enc(invite.code)}&used_at=is.null`, {
+      method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ used_at: new Date(now()).toISOString() })
+    })
+    return r.ok && Array.isArray(r.body) && r.body.length === 1
+  }
+  async function releaseInvite(invite) {
+    await sbJson(`/rest/v1/gymbro_invites?code=eq.${enc(invite.code)}&used_by=is.null`, { method: 'PATCH', body: JSON.stringify({ used_at: null }) })
+  }
+  // After the account exists: the two are gymbros.
   async function useInvite(invite, newUid) {
     const r = await sbJson(`/rest/v1/gymbro_invites?code=eq.${enc(invite.code)}&used_by=is.null`, {
       method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ used_by: newUid, used_at: new Date(now()).toISOString() })
     })
     if (!r.ok || !Array.isArray(r.body) || !r.body.length) return false
-    if (invite.from_uid && invite.from_uid !== newUid) await link(invite.from_uid, newUid, { ok: true })
+    if (invite.from_uid && invite.from_uid !== newUid) await befriend(invite.from_uid, newUid)
     return true
   }
 
@@ -168,48 +163,12 @@ export function makeDuo({ sbJson, now = () => Date.now(), notify = async () => 0
       return json(200, { gymbros: await list(s.user.id) })
     },
 
-    'POST /api/gymbros/add': async (req, s, { json, readBody }) => {
-      if (!s.user) return json(401, { error: 'not signed in' })
-      const body = await readBody(req)
-      const who = typeof body.who === 'string' ? body.who.trim().slice(0, 120) : ''
-      // From a social profile, by id: only between two people who follow each other, since a gymbro
-      // sees the sign-up name.
-      const id = typeof body.id === 'string' ? body.id : ''
-      if (!who && !id) return json(400, { error: 'name or e-mail required', code: 'missing' })
-      const other = id ? ((await isMutual(s.user.id, id)) && (await users()).find(u => u.id === id)) || null : await findUser(who)
-      // Someone who blocked me, or whom I blocked, is nobody (social-core.mjs).
-      if (!other || (other.id !== s.user.id && await isBlocked(s.user.id, other.id))) return json(404, { error: 'nobody by that name or e-mail', code: 'not-found' })
-      if (other.id === s.user.id) return json(400, { error: 'that is you', code: 'self' })
-      if ((await linksOf(s.user.id)).length >= MAX_GYMBROS) return json(400, { error: 'too many gymbros', code: 'full' })
-      const status = await link(s.user.id, other.id)
-      return json(200, { gymbro: { id: other.id, name: nameOf(other), status } })
-    },
-
-    'POST /api/gymbros/accept': async (req, s, { json, readBody }) => {
-      if (!s.user) return json(401, { error: 'not signed in' })
-      const body = await readBody(req)
-      const id = typeof body.id === 'string' ? body.id : ''
-      const row = (await linksOf(s.user.id)).find(r => otherOf(r, s.user.id) === id)
-      if (!row || row.requested_by === s.user.id) return json(404, { error: 'no request from them', code: 'not-found' })
-      await link(s.user.id, id)
-      return json(200, { ok: true })
-    },
-
-    'POST /api/gymbros/remove': async (req, s, { json, readBody }) => {
-      if (!s.user) return json(401, { error: 'not signed in' })
-      const body = await readBody(req)
-      const id = typeof body.id === 'string' ? body.id : ''
-      if (!id) return json(400, { error: 'id required' })
-      await unlink(s.user.id, id)
-      return json(200, { ok: true })
-    },
-
     // A one-use invite for a friend with no account, named after them ("Mehdi") so the list of
     // invites says who each one was for. Any number may be open, up to MAX_OPEN_INVITES.
     'POST /api/gymbros/invite': async (req, s, { json, readBody }) => {
       if (!s.user) return json(401, { error: 'not signed in' })
       const name = str((await readBody(req))?.name, 40).trim()
-      const open = await sbJson(`/rest/v1/gymbro_invites?from_uid=eq.${enc(s.user.id)}&used_by=is.null&select=code`)
+      const open = await sbJson(`/rest/v1/gymbro_invites?from_uid=eq.${enc(s.user.id)}&used_by=is.null&used_at=is.null&select=code`)
       if ((open.ok && Array.isArray(open.body) ? open.body : []).length >= MAX_OPEN_INVITES) return json(429, { error: 'too many open invites', code: 'too-many' })
       for (let i = 0; i < 3; i++) {
         const code = newInviteCode()
@@ -230,12 +189,16 @@ export function makeDuo({ sbJson, now = () => Date.now(), notify = async () => 0
       let r = await sbJson(q + '&select=code,name,created_at,used_by,used_at')
       if (!r.ok) r = await sbJson(q + '&select=code,created_at,used_by,used_at')
       const rows = r.ok && Array.isArray(r.body) ? r.body : []
-      const byId = rows.some(x => x.used_by) ? new Map((await users()).map(u => [u.id, u])) : new Map()
+      const some = rows.some(x => x.used_by)
+      const [all, friends] = some ? await Promise.all([users(), friendIds(s.user.id)]) : [[], []]
+      const byId = new Map(all.map(u => [u.id, u]))
+      // Who signed up with it: their name, and their id while they are my gymbro.
+      const who = uid => (byId.has(uid) ? { by: nameOf(byId.get(uid)), ...(friends.includes(uid) ? { uid } : {}) } : {})
       const invites = rows
         .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
         .map(x => ({
           code: x.code, name: x.name || '', at: Date.parse(x.created_at) || 0,
-          ...(x.used_by ? { used: true, by: nameOf(byId.get(x.used_by)), usedAt: Date.parse(x.used_at) || 0 } : { used: false }),
+          ...(x.used_by || x.used_at ? { used: true, ...who(x.used_by) } : {}),
         }))
       return json(200, { invites })
     },
@@ -245,7 +208,7 @@ export function makeDuo({ sbJson, now = () => Date.now(), notify = async () => 0
       if (!s.user) return json(401, { error: 'not signed in' })
       const code = cleanInviteCode((await readBody(req))?.code)
       if (!code) return json(400, { error: 'code required' })
-      await sbJson(`/rest/v1/gymbro_invites?code=eq.${enc(code)}&from_uid=eq.${enc(s.user.id)}&used_by=is.null`, { method: 'DELETE' })
+      await sbJson(`/rest/v1/gymbro_invites?code=eq.${enc(code)}&from_uid=eq.${enc(s.user.id)}&used_by=is.null&used_at=is.null`, { method: 'DELETE' })
       return json(200, { ok: true })
     },
 
@@ -302,7 +265,7 @@ export function makeDuo({ sbJson, now = () => Date.now(), notify = async () => 0
     // The sessions in progress of my gymbros, nobody else's.
     'GET /api/live/gymbros': async (req, s, { json }) => {
       if (!s.user) return json(401, { error: 'not signed in' })
-      const ids = await friendIds(s.user.id)
+      const ids = (await friendIds(s.user.id)).slice(0, MAX_LIVE)
       if (!ids.length) return json(200, { live: [] })
       const since = new Date(now() - LIVE_STALE_MS).toISOString()
       const r = await sbJson(`/rest/v1/live_sessions?uid=in.(${ids.map(enc).join(',')})&updated_at=gte.${enc(since)}&select=uid,data,updated_at`)
@@ -321,5 +284,5 @@ export function makeDuo({ sbJson, now = () => Date.now(), notify = async () => 0
     }
   }
 
-  return { routes, openInvite, useInvite, friendIds, users, unlink }
+  return { routes, openInvite, claimInvite, releaseInvite, useInvite, friendIds, users }
 }

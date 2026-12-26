@@ -40,11 +40,13 @@ const KEY = 'gym_tour_v1'
      tick, a row this device does not have) is passed over rather than shown pointing at nothing. */
 export const STEPS = [
   { id: 'today', route: '/home', anchor: 'today' },
-  // GymTrack's own cards on Home, when this profile shows them.
-  { id: 'home-week', route: '/home', anchor: 'home-week', optional: true },
-  { id: 'home-nutrition', route: '/home', anchor: 'home-nutrition', optional: true },
-  { id: 'home-music', route: '/home', anchor: 'home-music', optional: true },
-  { id: 'go-plan', route: '/home', anchor: 'tab-plan', go: '/plan' },
+  // GymTrack: the feed's own buttons, signed in only; then my space, in the Profile tab.
+  { id: 'feed', route: '/home', anchor: 'feed-actions', optional: true },
+  { id: 'go-space', route: '/home', anchor: 'tab-profile', go: '/profile' },
+  { id: 'space', route: '/profile', anchor: 'profile-parts' },
+  { id: 'home-nutrition', route: '/profile', anchor: 'home-nutrition', optional: true },
+  { id: 'home-music', route: '/profile', anchor: 'home-music', optional: true },
+  { id: 'go-plan', route: '/profile', anchor: 'tab-plan', go: '/plan' },
   { id: 'plan-mode', route: '/plan', anchor: 'plan-mode' },
   { id: 'plan-views', route: '/plan', anchor: 'plan-views' },
   { id: 'plan-body', route: '/plan', anchor: 'plan-body', when: c => c.plannedDays, optional: true },
@@ -63,11 +65,11 @@ export const STEPS = [
   { id: 'stats', route: '/stats', anchor: 'stats-tiles' },
   { id: 'stats-body', route: '/stats', anchor: 'stats-body', when: c => c.balance, optional: true },
   { id: 'stats-records', route: '/stats', anchor: 'stats-records', when: c => c.workouts, optional: true },
-  { id: 'go-home', route: '/stats', anchor: 'tab-home', go: '/home' },
-  { id: 'go-settings', route: '/home', anchor: 'settings-gear', go: '/settings' },
+  { id: 'go-home', route: '/stats', anchor: 'tab-profile', go: '/profile' },
+  { id: 'go-settings', route: '/profile', anchor: 'settings-gear', go: '/settings' },
   // Top to bottom, as the Settings screen lists them (#1105).
   { id: 'settings-guide', route: '/settings', anchor: 'settings-guide', optional: true },
-  { id: 'settings-gymbros', route: '/settings', anchor: 'settings-gymbros', optional: true },
+  { id: 'settings-invites', route: '/settings', anchor: 'settings-invites', optional: true },
   { id: 'units', route: '/settings', anchor: 'settings-units' },
   { id: 'look', route: '/settings', anchor: 'settings-look' },
   { id: 'data', route: '/settings', anchor: 'settings-data' },
@@ -122,10 +124,10 @@ const CUSTOM = [
 // weigh-in, so poking at them changes nothing of the user's.
 const EDIT = [
   { id: 'e-intro', route: null, anchor: null, sandbox: 'edit' },
-  { id: 'e-go-home', route: null, anchor: 'tab-home', go: '/home', sandbox: 'edit' },
-  { id: 'e-weighins', route: '/home', anchor: 'home-weighins', open: true, sandbox: 'edit', optional: true, until: c => c.sheets > 0 },
-  { id: 'e-weighin', route: '/home', anchor: 'weighin-del', sheet: true, sandbox: 'edit', optional: true },
-  { id: 'e-go-stats', route: '/home', anchor: 'tab-stats', go: '/stats', sandbox: 'edit' },
+  { id: 'e-go-home', route: null, anchor: 'tab-profile', go: '/profile', sandbox: 'edit' },
+  { id: 'e-weighins', route: '/profile', anchor: 'home-weighins', open: true, sandbox: 'edit', optional: true, until: c => c.sheets > 0 },
+  { id: 'e-weighin', route: '/profile', anchor: 'weighin-del', sheet: true, sandbox: 'edit', optional: true },
+  { id: 'e-go-stats', route: '/profile', anchor: 'tab-stats', go: '/stats', sandbox: 'edit' },
   { id: 'e-history', route: '/stats', anchor: 'stats-history', go: '/history', sandbox: 'edit' },
   { id: 'e-past', route: '/history', anchor: 'history-add', sandbox: 'edit' },
   { id: 'e-row', route: '/history', anchor: 'history-row', open: true, sandbox: 'edit', until: c => c.sheets > 0 },
@@ -144,7 +146,7 @@ const EDIT = [
 const BACKUP = [
   { id: 'b-intro', route: null, anchor: null },
   { id: 'b-up', route: null, anchor: 'sp-back', go: '/settings', skip: c => !/^\/settings\/./.test(c.path || '') },
-  { id: 'b-go-home', route: null, anchor: 'tab-home', go: '/home', skip: inSettings },
+  { id: 'b-go-home', route: null, anchor: 'tab-profile', go: '/profile', skip: inSettings },
   { id: 'b-go-settings', route: null, anchor: 'settings-gear', go: '/settings' },
   { id: 'b-data', route: '/settings', anchor: 'settings-data', go: '/settings/data' },
   { id: 'b-export', route: '/settings/data', anchor: 'data-export' },

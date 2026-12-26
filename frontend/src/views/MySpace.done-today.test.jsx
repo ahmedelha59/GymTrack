@@ -9,7 +9,7 @@ import { useStore } from '../store/useStore.js'
 import { workoutDetailSheet } from '../sheets.jsx'
 import { startOrPreview } from '../components/StartSheets.jsx'
 import { todayISO } from '../lib/format.ts'
-import Home from './Home.jsx'
+import Home from './MySpace.jsx'
 
 vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }))
 vi.mock('../sheets.jsx', () => ({

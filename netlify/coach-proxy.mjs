@@ -17,6 +17,11 @@ const ANTHROPIC = 'https://api.anthropic.com'
 const VERSION = '2023-06-01'
 const MODEL = /^claude-[a-z0-9.-]{1,60}$/
 const TOOL_TYPE = /^web_search_\d{8}$/
+// What the owner pays for: the models anyone signed in may use (COACH_MODELS, comma-separated; the
+// first one answers for any other), and how much text one question may carry. How many questions a
+// day is security-core.mjs LIMITS.
+export const COACH_MODELS = ['claude-haiku-5-5']
+const MAX_QUESTION = 600 * 1024
 
 /**
  * The knowledge base (knowledge/*.md, built into knowledge.mjs by scripts/build-knowledge.mjs) as
@@ -33,12 +38,12 @@ export function withKnowledge(system, knowledge = KNOWLEDGE) {
 }
 
 /** The request body as it may leave for Anthropic, or an error string. */
-export function cleanMessagesBody(body, { maxTokens = 16000 } = {}) {
+export function cleanMessagesBody(body, { maxTokens = 16000, models = null } = {}) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return 'body must be an object'
   if (typeof body.model !== 'string' || !MODEL.test(body.model)) return 'model not allowed'
   if (!Array.isArray(body.messages) || !body.messages.length) return 'messages required'
   const out = {
-    model: body.model,
+    model: !models || models.includes(body.model) ? body.model : models[0],
     max_tokens: Math.max(1, Math.min(maxTokens, Math.round(Number(body.max_tokens) || maxTokens))),
     messages: body.messages,
   }
@@ -56,6 +61,8 @@ export function cleanMessagesBody(body, { maxTokens = 16000 } = {}) {
 export function makeCoachProxy({ env, fetchImpl = globalThis.fetch }) {
   const key = String(env.ANTHROPIC_API_KEY || '').trim()
   const maxTokens = Math.max(1024, Math.min(64000, Number(env.COACH_MAX_TOKENS) || 16000))
+  const own = String(env.COACH_MODELS || '').split(',').map(m => m.trim()).filter(m => MODEL.test(m))
+  const models = own.length ? own : COACH_MODELS
   // COACH_KNOWLEDGE=off sends the Coach's prompt alone.
   const knowledge = String(env.COACH_KNOWLEDGE || '').toLowerCase() === 'off' ? '' : KNOWLEDGE
   const refuse = (status, error) => new Response(JSON.stringify({ type: 'error', error: { type: 'gymtrack', message: error } }), {
@@ -63,18 +70,30 @@ export function makeCoachProxy({ env, fetchImpl = globalThis.fetch }) {
   })
   const headers = { 'x-api-key': key, 'anthropic-version': VERSION, 'content-type': 'application/json' }
 
+  // Anthropic refusing the key, or the account, is the owner's to fix: the reader is not told more.
+  const upstream = status => [401, 402, 403].includes(status)
+
   return {
     enabled: !!key,
+    refuse,
     routes: {
       'POST /api/coach/claude/v1/messages': async (req, s) => {
         if (!s.user) return refuse(401, 'not signed in')
         if (!key) return refuse(503, 'the Coach has no Claude key on this server')
         let body
-        try { body = await req.json() } catch { return refuse(400, 'bad JSON') }
-        const clean = cleanMessagesBody(body, { maxTokens })
+        try {
+          const text = await req.text()
+          if (text.length > MAX_QUESTION) return refuse(413, 'too much text for one question')
+          body = JSON.parse(text)
+        } catch { return refuse(400, 'bad JSON') }
+        const clean = cleanMessagesBody(body, { maxTokens, models })
         if (typeof clean === 'string') return refuse(400, clean)
         if (knowledge) clean.system = withKnowledge(clean.system, knowledge)
         const up = await fetchImpl(ANTHROPIC + '/v1/messages', { method: 'POST', headers, body: JSON.stringify(clean), signal: req.signal })
+        if (upstream(up.status)) {
+          console.error('coach: Anthropic said', up.status, (await up.text().catch(() => '')).slice(0, 300))
+          return refuse(503, 'the Coach is not available right now')
+        }
         // Streamed or not, the body goes back as it comes: the adapter reads either.
         return new Response(up.body, {
           status: up.status,
@@ -87,8 +106,8 @@ export function makeCoachProxy({ env, fetchImpl = globalThis.fetch }) {
         if (!key) return refuse(503, 'the Coach has no Claude key on this server')
         const up = await fetchImpl(ANTHROPIC + '/v1/models?limit=100', { headers })
         const data = await up.json().catch(() => null)
-        if (!up.ok) return refuse(up.status, data?.error?.message || 'models unavailable')
-        const list = (data?.data || []).filter(m => m && MODEL.test(String(m.id)))
+        if (!up.ok) return refuse(upstream(up.status) ? 503 : up.status, 'models unavailable')
+        const list = (data?.data || []).filter(m => m && models.includes(String(m.id)))
         return new Response(JSON.stringify({ data: list }), { status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
       },
     },

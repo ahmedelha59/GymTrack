@@ -3,9 +3,23 @@
 Spec agreed with the owner on 2026-12-18. Built in three steps, one Netlify build each,
 tested at the gym before the next.
 
+## Who is a gymbro (changed on 2026-12-24)
+
+Two people who follow each other, both follows accepted and nobody blocked. There is no request
+or list of its own any more: `gymbro_ids(uid)` (0013_mutual_gymbros.sql) reads it from `follows`.
+
+- It opens messages, live sessions, battles and gymbros-only posts, on the server and in the app
+  (`rel === 'ok' && back`, `isGymbro` in `lib/social.js`).
+- One stops following: the conversation stays readable, nobody writes in it (`not-gymbros`), and
+  its live channel is closed to both.
+- An invite link (Settings, Refer a friend) makes both follow each other when the account is made.
+- The links from before are in `gymbros`, kept: 0013 turns each accepted one into two follows, and
+  its triggers do the same for those the version online until the deploy still makes or removes.
+- A gymbro with no username yet shows under their sign-up name, to their gymbros only.
+
 ## Step 1: chat and session proposals
 
-- Conversations: private (two gymbros) and groups (any accepted gymbros, a name).
+- Conversations: private (two gymbros) and groups (any gymbros, a name).
 - Messages: text, emoji reactions (💪 🔥 👍 😂 ❤️), a shared performance card (a record or a
   finished workout), and a session proposal card.
 - Session proposal: date, time, a session (one of mine, or a shared draft from step 2).

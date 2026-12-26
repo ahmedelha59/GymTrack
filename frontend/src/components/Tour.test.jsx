@@ -29,8 +29,8 @@ import Tour, { _setAnchorWait } from './Tour.jsx'
 
 const clone = o => JSON.parse(JSON.stringify(o))
 const ANCHORS = ['today', 'start', 'plan-mode', 'plan-views', 'plan-menu', 'lib-search', 'lib-filters', 'set', 'tick', 'swipe', 'workout-more', 'finish', 'stats-tiles',
-  'settings-look', 'settings-units', 'settings-data', 'tab-home', 'tab-plan', 'tab-stats', 'tab-library', 'settings-gear']
-const TABS = { 'tab-home': '/home', 'tab-plan': '/plan', 'tab-stats': '/stats', 'tab-library': '/library', 'settings-gear': '/settings' }
+  'settings-look', 'settings-units', 'settings-data', 'tab-home', 'tab-plan', 'tab-stats', 'tab-profile', 'profile-parts', 'tab-library', 'settings-gear']
+const TABS = { 'tab-home': '/home', 'tab-profile': '/profile', 'tab-plan': '/plan', 'tab-stats': '/stats', 'tab-library': '/library', 'settings-gear': '/settings' }
 let root, host, where, tapped, made
 function Screens({ skip = [] }) {
   const nav = useNavigate()
@@ -180,8 +180,8 @@ describe('the stops', () => {
     expect(card().textContent).toMatch(/Step 1 of \d+/)
     expect(btn('Back')).toBeUndefined()
     await click(btn('Next'))
-    // GymTrack: its own Home cards come next when they are on screen (lib/tour.js).
-    expect(step()).toBe('home-nutrition')
+    // GymTrack: signed out the feed has no buttons to show, so the way to my space comes next.
+    expect(step()).toBe('go-space')
     await click(btn('Back'))
     expect(step()).toBe('today')
     expect(readTour().at).toBe('today')
@@ -252,7 +252,7 @@ describe('the stops', () => {
 describe('the ways between screens', () => {
   it('points at the real tab and waits for the tap, then goes on on the new screen', async () => {
     await run('go-plan')
-    expect(where).toBe('/home')
+    expect(where).toBe('/profile')
     expect(card().textContent).toContain('Tap Plan')
     expect(btn('Next')).toBeUndefined()
     expect(btn('Show me')).toBeTruthy()
@@ -267,7 +267,7 @@ describe('the ways between screens', () => {
     // Back takes the tour to the screen the way started from, to be shown again
     await click(btn('Back'))
     expect(step()).toBe('go-plan')
-    expect(where).toBe('/home')
+    expect(where).toBe('/profile')
   })
   it('Show me taps it for you', async () => {
     await run('go-stats')
@@ -276,17 +276,17 @@ describe('the ways between screens', () => {
     expect(where).toBe('/stats')
     expect(step()).toBe('stats')
   })
-  it('Settings is shown the way it is reached: Home first, then the gear', async () => {
+  it('Settings is shown the way it is reached: Profile first, then the gear', async () => {
     await run('stats', null, '/stats')
     await click(btn('Next'))
     await settle(300)
     expect(step()).toBe('go-home')
-    await click(anchor('tab-home'))
+    await click(anchor('tab-profile'))
     expect(step()).toBe('go-settings')
     await click(anchor('settings-gear'))
     expect(where).toBe('/settings')
     // GymTrack's Gymbros first, then top to bottom as the screen lists them since #1105
-    expect(step()).toBe('settings-gymbros')
+    expect(step()).toBe('settings-invites')
     await click(btn('Next'))
     expect(step()).toBe('units')
   })
@@ -481,7 +481,7 @@ describe('Edit your data', () => {
     useStore.getState().update(s => { s.workouts = [{ id: 'w-real', name: 'Real', d: '2026-10-01', entries: [] }] }, false)
     const real = useStore.getState().S
     const saved = localStorage.getItem('gym_state_v1')
-    await run(null, 'edit')
+    await run(null, 'edit', '/profile')
     expect(step()).toBe('e-intro')
     const st = useStore.getState()
     expect(st.tourSandbox).toBe(true)
@@ -490,7 +490,7 @@ describe('Edit your data', () => {
     // poking at the copy
     await act(async () => { useStore.getState().update(s => { s.workouts = [] }) })
     await click(btn('Next'))
-    // already Home, and no weigh-in card in this stand-in: on to Stats (polled: the skip past a
+    // already on Profile, and no weigh-in card in this stand-in: on to Stats (polled: the skip past a
     // missing anchor takes longer than 400 ms on a slow CI runner)
     await vi.waitFor(async () => { await settle(50); expect(step()).toBe('e-go-stats') }, { timeout: 5000 })
     expect(localStorage.getItem('gym_state_v1')).toBe(saved)

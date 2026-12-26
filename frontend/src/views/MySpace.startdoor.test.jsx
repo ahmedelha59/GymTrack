@@ -10,7 +10,7 @@ import { createRoot } from 'react-dom/client'
 import { useStore } from '../store/useStore.js'
 import { startFlow, dayOverrideSheet } from '../sheets.jsx'
 import { startPickerSheet } from '../components/StartSheets.jsx'
-import Home from './Home.jsx'
+import Home from './MySpace.jsx'
 import { todayISO } from '../lib/format.ts'
 
 const nav = vi.fn()

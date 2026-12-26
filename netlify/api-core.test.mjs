@@ -58,7 +58,17 @@ function fakeSupabase() {
     }
     // gymbro tables (duo-core.mjs): rows filtered by eq / is.null / or(a.eq,b.eq), as PostgREST does.
     const t = p.replace('/rest/v1/', '')
-    if (t === 'gymbro_invites' || t === 'gymbros') {
+    if (t === 'social_profiles') {
+      const list = (gb.social_profiles ||= [])
+      if (init.method === 'POST') { if (list.some(r => r.handle === body.handle)) return res(409, {}); list.push(body); return res(201, []) }
+      const v = u.searchParams.get('handle')
+      return res(200, !v ? list : v.startsWith('in.') ? list.filter(r => v.slice(4, -1).split(',').includes(r.handle)) : list.filter(r => 'eq.' + r.handle === v))
+    }
+    if (t === 'rpc/gymbro_ids') {
+      const on = (a, b) => (gb.follows || []).some(f => f.follower === a && f.followee === b && f.status === 'ok')
+      return res(200, users.map(x => x.id).filter(x => on(body.u, x) && on(x, body.u)))
+    }
+    if (t === 'gymbro_invites' || t === 'follows') {
       const list = (gb[t] ||= [])
       const ok = r => [...u.searchParams].every(([k, v]) => k === 'select' ||
         (k === 'or' ? v.slice(1, -1).split(',').some(x => { const [c, , val] = x.split('.'); return r[c] === val })
@@ -74,6 +84,8 @@ function fakeSupabase() {
 }
 
 const call = async (h, method, path, body, cookie) => {
+  // Signing up needs a username: the name's, for the tests that are about something else.
+  if (path === '/api/register/password' && !('handle' in body)) body = { handle: body.name.toLowerCase() + '.lifter', ...body }
   const r = await h(new Request('http://localhost' + path, {
     method, headers: { 'Content-Type': 'application/json', ...(cookie ? { cookie } : {}) },
     ...(body ? { body: JSON.stringify(body) } : {})
@@ -85,8 +97,8 @@ const call = async (h, method, path, body, cookie) => {
 test('register needs the invite code, then signs in and syncs with revisions', async () => {
   const sb = fakeSupabase()
   const h = makeHandler(ENV, sb.fetch)
-  assert.equal((await call(h, 'POST', '/api/register/password', { name: 'Ahmed', password: 'longenough', email: 'a@x.ch', code: 'nope' })).status, 403)
-  const reg = await call(h, 'POST', '/api/register/password', { name: 'Ahmed', password: 'longenough', email: 'a@x.ch', code: 'gym' })
+  assert.equal((await call(h, 'POST', '/api/register/password', { name: 'Ahmed', password: 'long-enough-1', email: 'a@x.ch', code: 'nope' })).status, 403)
+  const reg = await call(h, 'POST', '/api/register/password', { name: 'Ahmed', password: 'long-enough-1', email: 'a@x.ch', code: 'gym' })
   assert.equal(reg.status, 200)
   assert.equal(reg.body.user.name, 'Ahmed')
   const c = reg.cookie
@@ -117,11 +129,11 @@ test('register needs the invite code, then signs in and syncs with revisions', a
 test('signs in by name or e-mail, refuses a wrong password, refreshes an expired token', async () => {
   const sb = fakeSupabase()
   const h = makeHandler(ENV, sb.fetch)
-  await call(h, 'POST', '/api/register/password', { name: 'Ahmed', password: 'longenough', email: 'a@x.ch', code: 'GYM' })
+  await call(h, 'POST', '/api/register/password', { name: 'Ahmed', password: 'long-enough-1', email: 'a@x.ch', code: 'GYM' })
   assert.equal((await call(h, 'POST', '/api/login/password', { name: 'ahmed', password: 'wrong-one' })).status, 401)
-  const byName = await call(h, 'POST', '/api/login/password', { name: 'ahmed', password: 'longenough' })
+  const byName = await call(h, 'POST', '/api/login/password', { name: 'ahmed', password: 'long-enough-1' })
   assert.equal(byName.status, 200)
-  const byMail = await call(h, 'POST', '/api/login/password', { name: 'A@x.ch', password: 'longenough' })
+  const byMail = await call(h, 'POST', '/api/login/password', { name: 'A@x.ch', password: 'long-enough-1' })
   assert.equal(byMail.status, 200)
 
   sb.tokens.clear()   // every access token expired
@@ -141,25 +153,25 @@ test('routes openGym has and GymTrack does not answer 404, not a crash', async (
 test('a gymbro invite opens sign-up once and links the two accounts', async () => {
   const sb = fakeSupabase()
   const h = makeHandler(ENV, sb.fetch)
-  const ahmed = await call(h, 'POST', '/api/register/password', { name: 'Ahmed', password: 'longenough', email: 'a@x.ch', code: 'GYM' })
+  const ahmed = await call(h, 'POST', '/api/register/password', { name: 'Ahmed', password: 'long-enough-1', email: 'a@x.ch', code: 'GYM' })
   const { code } = (await call(h, 'POST', '/api/gymbros/invite', null, ahmed.cookie)).body
   assert.match(code, /^[A-Z0-9]{8}$/)
-  const karim = await call(h, 'POST', '/api/register/password', { name: 'Karim', password: 'longenough', email: 'k@x.ch', code: code.toLowerCase() })
+  const karim = await call(h, 'POST', '/api/register/password', { name: 'Karim', password: 'long-enough-1', email: 'k@x.ch', code: code.toLowerCase() })
   assert.equal(karim.status, 200)
-  assert.deepEqual((await call(h, 'GET', '/api/gymbros', null, ahmed.cookie)).body.gymbros, [{ id: karim.body.user.id, name: 'Karim', status: 'ok' }])
+  assert.deepEqual((await call(h, 'GET', '/api/gymbros', null, ahmed.cookie)).body.gymbros, [{ id: karim.body.user.id, name: 'karim.lifter', handle: 'karim.lifter' }])
   // Spent: a second friend cannot use the same code.
-  assert.equal((await call(h, 'POST', '/api/register/password', { name: 'Yanis', password: 'longenough', email: 'y@x.ch', code })).status, 403)
+  assert.equal((await call(h, 'POST', '/api/register/password', { name: 'Yanis', password: 'long-enough-1', email: 'y@x.ch', code })).status, 403)
 })
 
 test('the shared code is read loosely: quotes, spaces or a pasted SIGNUP_CODE= in the value', async () => {
   for (const value of ['TEST2CDE', ' "TEST2CDE" ', 'SIGNUP_CODE=TEST2CDE', "'test2cde'\n"]) {
     const sb = fakeSupabase()
     const h = makeHandler({ ...ENV, SIGNUP_CODE: value }, sb.fetch)
-    const r = await call(h, 'POST', '/api/register/password', { name: 'Ahmed', password: 'longenough', email: 'a@x.ch', code: ' test-2cde ' })
+    const r = await call(h, 'POST', '/api/register/password', { name: 'Ahmed', password: 'long-enough-1', email: 'a@x.ch', code: ' test-2cde ' })
     assert.equal(r.status, 200, value)
   }
   const h = makeHandler({ ...ENV, SIGNUP_CODE: '' }, fakeSupabase().fetch)
-  assert.equal((await call(h, 'POST', '/api/register/password', { name: 'A', password: 'longenough', email: 'a@x.ch', code: '' })).status, 403)
+  assert.equal((await call(h, 'POST', '/api/register/password', { name: 'A', password: 'long-enough-1', email: 'a@x.ch', code: '' })).status, 403)
 })
 
 test('BFF batch: several reads in one request, one session check, each answered as alone', async () => {
@@ -167,7 +179,7 @@ test('BFF batch: several reads in one request, one session check, each answered 
   let checks = 0
   const counting = async (url, init) => { if (new URL(url).pathname === '/auth/v1/user') checks++; return sb.fetch(url, init) }
   const h = makeHandler(ENV, counting)
-  const reg = await call(h, 'POST', '/api/register/password', { name: 'Ahmed', password: 'longenough', email: 'a@x.ch', code: 'gym' })
+  const reg = await call(h, 'POST', '/api/register/password', { name: 'Ahmed', password: 'long-enough-1', email: 'a@x.ch', code: 'gym' })
   const c = reg.cookie
   checks = 0
   const b = await call(h, 'POST', '/api/batch', { r: ['/api/me', '/api/data/rev', '/api/nope'] }, c)
@@ -188,19 +200,145 @@ test('BFF batch: several reads in one request, one session check, each answered 
 test('deleting the account asks for its name and password, then the account and its data are gone', async () => {
   const sb = fakeSupabase()
   const h = makeHandler(ENV, sb.fetch)
-  const reg = n => call(h, 'POST', '/api/register/password', { name: n, password: 'longenough', email: n + '@x.ch', code: 'gym' })
+  const reg = n => call(h, 'POST', '/api/register/password', { name: n, password: 'long-enough-1', email: n + '@x.ch', code: 'gym' })
   const a = await reg('Ahmed'), b = await reg('Karim')
   await call(h, 'PUT', '/api/data', { state: { workouts: [], routines: [] }, baseRev: 0 }, a.cookie)
   const del = (body, cookie = a.cookie) => call(h, 'POST', '/api/account/delete', body, cookie)
-  assert.equal((await call(h, 'POST', '/api/account/delete', { name: 'Ahmed', current: 'longenough' })).status, 401)
+  assert.equal((await call(h, 'POST', '/api/account/delete', { name: 'Ahmed', current: 'long-enough-1' })).status, 401)
   assert.equal((await call(h, 'GET', '/api/account/passkeys', null, a.cookie)).body.password, true)
-  assert.equal((await del({ name: 'ahme', current: 'longenough' })).body.code, 'confirm-name')
+  assert.equal((await del({ name: 'ahme', current: 'long-enough-1' })).body.code, 'confirm-name')
   assert.equal((await del({ name: 'Ahmed' })).body.code, 'current-wrong')
   assert.equal((await del({ name: 'Ahmed', current: 'not this one' })).body.code, 'current-wrong')
   assert.equal(sb.users.length, 2)
-  const gone = await del({ name: 'Ahmed', current: 'longenough' })
+  const gone = await del({ name: 'Ahmed', current: 'long-enough-1' })
   assert.equal(gone.status, 200)
   assert.equal(gone.cookie, 'gt_session=')
   assert.deepEqual([sb.users.map(u => u.user_metadata.name), sb.rows.size], [['Karim'], 0])
   assert.equal((await call(h, 'GET', '/api/me', null, b.cookie)).status, 200)
+})
+
+/* ---------- security (docs/dev/SECURITY.md) ---------- */
+const PW = 'long-enough-1'
+const signUp = (h, name, code = 'gym', email = name.toLowerCase() + '@x.ch') => call(h, 'POST', '/api/register/password', { name, password: PW, email, code })
+
+test('guessing a password or an invite code is stopped, and says for how long', async () => {
+  const h = makeHandler(ENV, fakeSupabase().fetch)
+  await signUp(h, 'Ahmed')
+  const tries = []
+  for (let i = 0; i < 12; i++) tries.push((await call(h, 'POST', '/api/login/password', { name: 'ahmed', password: 'guess-' + i })).status)
+  assert.deepEqual([...new Set(tries)], [401, 429])
+  const r = await h(new Request('http://localhost/api/login/password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'ahmed', password: PW }) }))
+  assert.equal(r.status, 429)      // even the right one, for now
+  assert.ok(Number(r.headers.get('retry-after')) > 0)
+  assert.equal((await r.json()).code, 'locked')
+  let last
+  for (let i = 0; i < 16; i++) last = await call(h, 'POST', '/api/register/password', { name: 'X', password: PW, email: 'x@x.ch', code: 'WRONG' + i })
+  assert.equal(last.status, 429)
+})
+
+test('an account\'s own limits hold, alone or through the batch', async () => {
+  const h = makeHandler(ENV, fakeSupabase().fetch)
+  const c = (await signUp(h, 'Ahmed')).cookie
+  const st = []
+  for (let i = 0; i < 8; i++) st.push((await call(h, 'POST', '/api/account/delete', { name: 'Ahmed', current: 'no' }, c)).status)
+  assert.deepEqual([...new Set(st)], [403, 429])
+})
+
+test('another site can change nothing, and errors say nothing about the server', async () => {
+  const h = makeHandler(ENV, fakeSupabase().fetch)
+  const c = (await signUp(h, 'Ahmed')).cookie
+  const send = (headers, body = '{}', path = '/api/gymbros/invite') => h(new Request('http://localhost' + path, { method: 'POST', headers: { cookie: c, ...headers }, body }))
+  assert.equal((await send({ 'content-type': 'application/json', origin: 'https://evil.test' })).status, 403)
+  assert.equal((await send({ 'content-type': 'text/plain' })).status, 415)
+  assert.equal((await send({ 'content-type': 'application/json', origin: 'https://evil.test' }, '{"r":["/api/data"]}', '/api/batch')).status, 403)
+  const ok = await send({ 'content-type': 'application/json', origin: 'http://localhost' })
+  assert.equal(ok.status, 200)
+  assert.equal(ok.headers.get('x-content-type-options'), 'nosniff')
+  for (const body of ['{bad', 'null', '"x"', '5']) assert.equal((await send({ 'content-type': 'application/json' }, body)).status, 400, body)
+  for (const p of ['/api/constructor', '/api/__proto__', '/api/toString']) assert.equal((await h(new Request('http://localhost' + p))).status, 404)
+  assert.equal((await send({ 'content-type': 'application/json' }, '{"r":["/api/toString"]}', '/api/batch')).status, 200)
+})
+
+test('one invite opens one account: not two at once, and not again once that account is deleted', async () => {
+  const sb = fakeSupabase()
+  const h = makeHandler(ENV, sb.fetch)
+  const a = await signUp(h, 'Ahmed')
+  const { code } = (await call(h, 'POST', '/api/gymbros/invite', null, a.cookie)).body
+  const two = await Promise.all([signUp(h, 'Karim', code), signUp(h, 'Yanis', code)])
+  assert.deepEqual(two.map(r => r.status).sort(), [200, 403])
+  sb.gb.gymbro_invites[0].used_by = null      // what "on delete set null" leaves
+  assert.equal((await signUp(h, 'Later', code)).status, 403)
+  // An address already in use gives the code back.
+  const next = (await call(h, 'POST', '/api/gymbros/invite', null, a.cookie)).body.code
+  assert.equal((await signUp(h, 'Copy', next, 'ahmed@x.ch')).status, 409)
+  assert.equal((await signUp(h, 'Lina', next)).status, 200)
+})
+
+test('Supabase down is no sign-out; signing out ends the session that is really open', async () => {
+  const sb = fakeSupabase()
+  let down = false
+  const outs = []
+  const h = makeHandler(ENV, async (u, i) => {
+    if (down && u.includes('/auth/v1/')) return new Response('{}', { status: 502 })
+    if (u.includes('/auth/v1/logout')) outs.push(i.headers.Authorization)
+    return sb.fetch(u, i)
+  })
+  const c = (await signUp(h, 'Ahmed')).cookie
+  down = true
+  const r = await call(h, 'GET', '/api/me', null, c)
+  assert.equal(r.status, 503)
+  assert.equal(r.cookie, null)
+  down = false
+  sb.tokens.clear()
+  // Renewed on a request that is then refused: the new session still comes back.
+  const no = await call(h, 'PUT', '/api/data', { state: 'x' }, c)
+  assert.equal(no.status, 400)
+  assert.ok(no.cookie && no.cookie !== c)
+  sb.tokens.clear()
+  const oops = await h(new Request('http://localhost/api/data', { method: 'PUT', headers: { 'Content-Type': 'application/json', cookie: c }, body: '{bad' }))
+  assert.equal(oops.status, 400)
+  assert.ok(oops.headers.get('set-cookie'))
+  sb.tokens.clear()
+  await call(h, 'POST', '/api/logout', null, c)
+  assert.equal(sb.tokens.has(outs[0].replace('Bearer ', '')), true)
+})
+
+test('a weak password is refused, and an e-mail used as a name is not shown to others', async () => {
+  const h = makeHandler(ENV, fakeSupabase().fetch)
+  const reg = (name, password) => call(h, 'POST', '/api/register/password', { name, password, email: 'z@x.ch', code: 'gym' })
+  assert.equal((await reg('Zoe', 'short1234')).body.code, 'too-short')
+  assert.equal((await reg('Zoe', 'Password123456')).body.code, 'too-common')
+  const { nameOf } = await import('./duo-core.mjs')
+  assert.equal(nameOf({ user_metadata: { name: 'zoe.martin@mail.test' } }), 'zoe.martin')
+  assert.equal(nameOf({ user_metadata: { name: '\u202eadmin\u0000' } }), 'admin')
+  assert.equal(nameOf({ user_metadata: { name: { a: 1 } } }), 'GymTrack')
+})
+
+/* ---------- usernames ---------- */
+test('signing up takes a username, free and well made; the account has a private profile from the start', async () => {
+  const sb = fakeSupabase(), h = makeHandler(ENV, sb.fetch)
+  const reg = (handle, email = 'a@x.ch') => call(h, 'POST', '/api/register/password', { handle, password: PW, email, code: 'gym' })
+  for (const [x, code] of [[undefined, 'handle'], ['mehdi', 'handle'], ['ceo', 'handle'], ['gymtrack.fr', 'reserved']]) assert.equal((await reg(x)).body.code, code)
+  assert.equal(sb.users.length, 0)
+  const a = await reg('Mehdi.Lift')
+  assert.deepEqual([a.status, a.body.user.name], [200, 'mehdi.lift'])
+  assert.deepEqual(sb.gb.social_profiles.map(p => [p.uid, p.handle, p.visibility]), [['u1', 'mehdi.lift', 'private']])
+  const b = await reg('mehdi.lift', 'b@x.ch')
+  assert.deepEqual([b.status, b.body.code, b.body.free.length, sb.users.length], [409, 'taken', 3, 1])
+  // Asked while typing, signed in or not. Mine is not taken for me.
+  const ask = async (q, c) => (await call(h, 'GET', '/api/handle?h=' + q, null, c)).body
+  assert.equal((await ask('mehdi.lift')).code, 'taken')
+  assert.deepEqual(await ask('mehdi.lift', a.cookie), { ok: true })
+  assert.deepEqual(await ask('mehdi.lifts'), { ok: true })
+  assert.equal((await ask('ceo')).code, 'handle')
+})
+
+test('signing in works with the username, and still with the name of before', async () => {
+  const sb = fakeSupabase(), h = makeHandler(ENV, sb.fetch)
+  await signUp(h, 'Ahmed'); await call(h, 'POST', '/api/register/password', { name: 'Yanis', handle: 'ahmed.b.lift', password: 'long-enough-2', email: 'y@x.ch', code: 'gym' })
+  const login = async (name, password) => (await call(h, 'POST', '/api/login/password', { name, password })).body.user?.id
+  assert.deepEqual([await login('ahmed.lifter', PW), await login('@Ahmed.Lifter', PW), await login('Ahmed', PW), await login('ahmed@x.ch', PW)], ['u1', 'u1', 'u1', 'u1'])
+  // One account's username is another one's name: each gets in with its own password.
+  sb.users[0].user_metadata.name = 'ahmed.b.lift'
+  assert.deepEqual([await login('ahmed.b.lift', PW), await login('ahmed.b.lift', 'long-enough-2'), await login('ahmed.b.lift', 'neither-of-them')], ['u1', 'u2', undefined])
 })

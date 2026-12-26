@@ -11,9 +11,9 @@ beforeEach(() => { localStorage.clear(); closeTour() })
 afterEach(() => { localStorage.clear(); closeTour() })
 
 describe('steps', () => {
-  it('runs Home, Plan, Library, the workout, Stats, Settings and a closing card, in that order', () => {
+  it('runs Home, my space, Plan, Library, the workout, Stats, Settings and a closing card, in that order', () => {
     const routes = tourSteps({}).map(s => s.route).filter((r, i, all) => r !== all[i - 1])
-    expect(routes).toEqual(['/home', '/plan', '/library', '/workout', '/home', '/stats', '/home', '/settings', null])
+    expect(routes).toEqual(['/home', '/profile', '/plan', '/library', '/workout', '/home', '/stats', '/profile', '/settings', null])
     expect(tourSteps({}).at(-1)).toMatchObject({ id: 'done', anchor: null })
   })
   it('never jumps between screens: each change of screen is a stop on the real control that leads there', () => {
@@ -28,7 +28,7 @@ describe('steps', () => {
       })
     }
     // the tab bar's own buttons, the gear and the back buttons
-    expect(STEPS.filter(s => s.go).map(s => s.anchor)).toEqual(['tab-plan', 'tab-library', 'tab-stats', 'tab-home', 'settings-gear'])
+    expect(STEPS.filter(s => s.go).map(s => s.anchor)).toEqual(['tab-profile', 'tab-plan', 'tab-library', 'tab-stats', 'tab-profile', 'settings-gear'])
     // into the practice workout through the Start button, which the tour takes for itself
     expect(STEPS.find(s => s.id === 'start')).toMatchObject({ anchor: 'start', intercept: true, route: '/library' })
   })

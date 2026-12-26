@@ -37,3 +37,21 @@ describe('web Content-Security-Policy', () => {
     expect(csp).toBe(sets)
   })
 })
+
+// GymTrack's own hosting: the policy Netlify sends (netlify.toml).
+describe('GymTrack\'s Content-Security-Policy on Netlify', () => {
+  const toml = read('netlify.toml')
+  const sent = toml.match(/^\s*Content-Security-Policy = "([^"]*)"$/m)?.[1] || ''
+  const of = name => sent.split(';').map(d => d.trim().split(/\s+/)).find(d => d[0] === name)?.slice(1) || []
+  it('runs the site\'s own scripts and the one inline script, by its hash, and nothing else', () => {
+    const inline = [...read('frontend/index.html').matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map(m => m[1])
+    expect(of('script-src')).toEqual(["'self'", ...inline.map(b => `'sha256-${createHash('sha256').update(b).digest('base64')}'`)])
+  })
+  it('lets nobody frame the app, no plugins, no other base address, and the chat\'s live link through', () => {
+    expect(of('frame-ancestors')).toEqual(["'none'"])
+    expect(of('object-src')).toEqual(["'none'"])
+    expect(of('base-uri')).toEqual(["'self'"])
+    expect(of('connect-src').some(h => /^wss:\/\/[a-z]+\.supabase\.co$/.test(h))).toBe(true)
+    expect(toml).toMatch(/X-Content-Type-Options = "nosniff"/)
+  })
+})

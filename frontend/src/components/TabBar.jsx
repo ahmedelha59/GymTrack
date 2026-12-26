@@ -33,13 +33,13 @@ export default function TabBar({ onStart, onPick }) {
   const S = useStore(s => s.S)
   const user = useStore(s => s.user)
   const isGuest = useStore(s => s.isGuest())
-  // With the connection banner switched off, a sync problem shows as a dot on Home, the tab
+  // With the connection banner switched off, a sync problem shows as a dot on Profile, the tab
   // Settings lives under (#369, #330).
   const trouble = useConnectionTrouble()
   if (!user && !isGuest) return null
   const cur = loc.pathname.split('/')[1] || 'home'
   // A screen without a tab of its own lights the tab it is opened from (Muscles from both).
-  const PARENT = { history: 'stats', 'structural-balance': 'stats', tools: 'stats', 'progress-photos': 'stats', measurements: 'stats', settings: 'home', checkin: 'home', muscles: 'profile', library: 'profile', community: 'profile', u: 'profile', people: 'profile', trainer: 'home' }
+  const PARENT = { history: 'stats', 'structural-balance': 'stats', tools: 'stats', 'progress-photos': 'stats', measurements: 'stats', settings: 'profile', checkin: 'profile', muscles: 'profile', library: 'profile', community: 'profile', trainer: 'profile', u: 'home', people: 'home', p: 'home', activity: 'home', chat: 'home' }
   const parent = cur === 'muscles' && loc.state?.from === '/stats' ? 'stats' : PARENT[cur]
   const on = k => cur === k || parent === k
 
@@ -84,7 +84,7 @@ export default function TabBar({ onStart, onPick }) {
 
   return (
     <nav id="tabbar">
-      <Tab active={on('home')} icon="house" label={t('Home')} dot={trouble} onClick={() => switchTab('/home')} tour="tab-home" />
+      <Tab active={on('home')} icon="house" label={t('Home')} onClick={() => switchTab('/home')} tour="tab-home" />
       <Tab active={on('plan')} icon="calendar" label={t('Programme')} onClick={() => switchTab('/plan')} tour="tab-plan" />
       {/* On the workout screen itself there is nothing to resume, so the button reads as the
           tab it is and stays lit (#29); anywhere else it brings you back to the exercise you
@@ -102,7 +102,7 @@ export default function TabBar({ onStart, onPick }) {
           : <span>{S.active ? (cur === 'workout' ? t('Workout') : S.active.editingWorkoutId ? t('Edit workout') : t('Resume')) : t('Start')}</span>}
       </button>
       <Tab active={on('stats')} icon="chart" label={t('Stats')} onClick={() => switchTab('/stats')} tour="tab-stats" />
-      <Tab active={on('profile')} icon="person" label={t('Profile')} onClick={() => switchTab('/profile')} tour="tab-profile" />
+      <Tab active={on('profile')} icon="person" label={t('Profile')} dot={trouble} onClick={() => switchTab('/profile')} tour="tab-profile" />
     </nav>
   )
 }

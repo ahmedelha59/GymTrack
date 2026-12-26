@@ -5,7 +5,7 @@ import { createRoot } from 'react-dom/client'
 import { useStore } from './store/useStore.js'
 import { useUI } from './store/useUI.js'
 import { todayISO } from './lib/format.ts'
-import { calendarSheet } from './sheets.jsx'
+import { calendarSheet, daySheet } from './sheets.jsx'
 
 const mounted = []
 
@@ -55,5 +55,26 @@ describe('Calendar canonical workout days', () => {
     const sessions = renderTop()
     expect(sessions.textContent).toContain('Legacy A')
     expect(sessions.textContent).toContain('Legacy B')
+  })
+
+  it('a day opens its session, the list when there were several, its plan when there was none', () => {
+    const day = todayISO()
+    const start = new Date(day + 'T09:00:00').getTime()
+    const w = (id, name) => ({ id, d: day, start, end: start + 15 * 60000, name, vol: 100, entries: [] })
+    useStore.setState({ S: { ...original, workouts: [w('a', 'Upper 1')] } })
+    daySheet(day)
+    const one = renderTop()
+    expect(one.textContent).toContain('Upper 1')
+    expect(one.textContent).not.toContain('Weekly plan')
+
+    useStore.setState({ S: { ...original, workouts: [w('a', 'Upper 1'), w('b', 'Lower 2')] } })
+    daySheet(day)
+    const two = renderTop()
+    expect(two.textContent).toContain('Upper 1')
+    expect(two.textContent).toContain('Lower 2')
+
+    useStore.setState({ S: { ...original, workouts: [] } })
+    daySheet(day)
+    expect(renderTop().textContent).toContain('Weekly plan')
   })
 })

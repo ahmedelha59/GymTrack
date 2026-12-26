@@ -9,14 +9,16 @@
 import { stampPut } from '../api/sync-stamps.js'
 import { makePush, langOfState } from './push-core.mjs'
 import { makeCoachProxy } from './coach-proxy.mjs'
-import { makeDuo, cleanInviteCode } from './duo-core.mjs'
+import { makeDuo, cleanInviteCode, plainName, oldestFirst } from './duo-core.mjs'
 import { makeChat } from './chat-core.mjs'
 import { makeProfile } from './profile-core.mjs'
 import { makeSocial } from './social-core.mjs'
+import { cleanHandle } from '../frontend/src/lib/handle.js'
+import { HANDLE_IP, LIMITS, LOGIN_IP, LOGIN_NAME, LOGIN_NAME_IP, REGISTER_IP, clientIp, harden, makeLimiter, passwordProblem, refuseCrossSite } from './security-core.mjs'
 
 const COOKIE = 'gt_session'
 const WID_KEEP = 50
-const MAX_BODY = 8 * 1024 * 1024
+const MAX_BODY = 5 * 1024 * 1024
 
 const record = x => !!x && typeof x === 'object' && !Array.isArray(x)
 const records = v => (Array.isArray(v) ? v.filter(record) : [])
@@ -30,10 +32,11 @@ const randomHex = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b
 /**
  * @param {object} env  SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY, SIGNUP_CODE
  * @param {typeof fetch} [fetchImpl]
- * @param {{ send?: Function }} [opts]  send: web-push's sendNotification (netlify/functions/api.mjs)
+ * @param {{ send?: Function, trusted?: (origin: string) => boolean }} [opts]  send: web-push's
+ *   sendNotification (netlify/functions/api.mjs); trusted: other origins serving the app (dev-api.mjs)
  * @returns {(req: Request) => Promise<Response>}
  */
-export function makeHandler(env, fetchImpl = globalThis.fetch, { send } = {}) {
+export function makeHandler(env, fetchImpl = globalThis.fetch, { send, trusted } = {}) {
   const base = String(env.SUPABASE_URL || '').replace(/\/+$/, '')
   const pub = env.SUPABASE_PUBLISHABLE_KEY || ''
   const secret = env.SUPABASE_SECRET_KEY || ''
@@ -50,6 +53,13 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send } = {}) {
     return { ok: r.ok, status: r.status, body }
   }
 
+  const limit = makeLimiter({ sbJson, secret })
+  const wait = (seconds, cookie) => {
+    const res = json(429, { error: 'too many attempts, try again later', code: 'locked', retryAfter: seconds }, cookie)
+    res.headers.set('Retry-After', String(seconds))
+    return res
+  }
+
   /* ---------- session cookie ---------- */
   const secure = req => new URL(req.url).protocol === 'https:'
   const readCookie = req => {
@@ -59,7 +69,7 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send } = {}) {
     catch { return null }
   }
   const setCookie = (req, tok) => {
-    const attrs = `Path=/api; HttpOnly; SameSite=Lax${secure(req) ? '; Secure' : ''}`
+    const attrs = `Path=/api; HttpOnly; SameSite=Strict${secure(req) ? '; Secure' : ''}`
     if (!tok) return `${COOKIE}=; ${attrs}; Max-Age=0`
     const v = encodeURIComponent(btoa(JSON.stringify({ a: tok.access_token, r: tok.refresh_token })))
     return `${COOKIE}=${v}; ${attrs}; Max-Age=${60 * 60 * 24 * 365}`
@@ -70,7 +80,7 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send } = {}) {
   })
 
   // What the app is told about the signed-in account: its id and name, never the e-mail.
-  const publicUser = u => ({ id: u.id, name: String(u.user_metadata?.name || '').trim() || 'me', admin: false })
+  const publicUser = u => ({ id: u.id, name: plainName(u.user_metadata?.name) || 'me', admin: false })
 
   // Who is asking: the Supabase user behind the cookie, refreshing the access token when it has
   // run out. `cookie` is set when the tokens changed (refreshed) or must go (refused).
@@ -80,6 +90,8 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send } = {}) {
     const me = await sbJson('/auth/v1/user', { headers: { Authorization: 'Bearer ' + tok.a } }, pub)
     if (me.ok && me.body?.id) return { user: me.body, token: tok.a }
     const fresh = await sbJson('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: JSON.stringify({ refresh_token: tok.r }) }, pub)
+    // Supabase not answering, or asking to slow down, is no verdict on the session: it is kept.
+    if (!fresh.ok && (fresh.status === 429 || fresh.status >= 500)) throw Object.assign(new Error('try again in a moment'), { status: 503 })
     if (!fresh.ok || !fresh.body?.user) return { user: null, cookie: setCookie(req, null) }
     return { user: fresh.body.user, token: fresh.body.access_token, cookie: setCookie(req, fresh.body) }
   }
@@ -125,34 +137,38 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send } = {}) {
   }
 
   async function readBody(req) {
+    if (Number(req.headers.get('content-length')) > MAX_BODY) throw Object.assign(new Error('too large'), { status: 413 })
     const text = await req.text()
     if (text.length > MAX_BODY) throw Object.assign(new Error('too large'), { status: 413 })
-    try { return text ? JSON.parse(text) : {} } catch { throw Object.assign(new Error('invalid JSON'), { status: 400 }) }
+    let body
+    try { body = text ? JSON.parse(text) : {} } catch { body = null }
+    if (!body || typeof body !== 'object') throw Object.assign(new Error('invalid JSON'), { status: 400 })
+    return body
   }
 
   async function signIn(email, password) {
     return sbJson('/auth/v1/token?grant_type=password', { method: 'POST', body: JSON.stringify({ email, password }) }, pub)
   }
 
-  // A name typed in the sign-in field (openGym signs in by name) is looked up among the accounts.
-  async function emailForName(name) {
-    if (name.includes('@')) return name.toLowerCase()
-    const r = await sbJson('/auth/v1/admin/users?per_page=1000')
-    const users = r.ok ? (r.body?.users || []) : []
-    const u = users.find(x => String(x.user_metadata?.name || '').toLowerCase() === name.toLowerCase())
-    return u?.email || null
+  // What is typed in the sign-in field when it is no e-mail address: a username, or the name the
+  // account was made with before there were usernames. The two may be two accounts, so both are
+  // tried. Names are not unique: the oldest account has it, so a newcomer cannot take someone's.
+  async function emailsFor(name) {
+    if (name.indexOf('@') > 0) return [name.toLowerCase()]
+    const handle = cleanHandle(name)
+    const [r, uid] = await Promise.all([sbJson('/auth/v1/admin/users?per_page=1000'), /^[a-z0-9._]{3,20}$/.test(handle) ? social.ownerOf(handle).catch(() => '') : ''])
+    const users = r.ok ? oldestFirst(r.body?.users || []) : []
+    const two = [uid && users.find(x => x.id === uid), users.find(x => String(x.user_metadata?.name || '').toLowerCase() === name.toLowerCase())]
+    return [...new Set(two.map(u => u?.email).filter(Boolean))]
   }
 
-  const WRONG = { error: 'wrong name or password', code: 'wrong' }
-  // Whether one of the two blocked the other. No answer (0010_social.sql not run yet) blocks nobody.
-  const blocked = (a, b) => social.isBlocked(a, b).catch(() => false)
+  const WRONG = { error: 'wrong name or password', code: 'bad-credentials' }
   // Sessions together send their invitation as a push (push-core's sender, made further down).
   const duo = makeDuo({
     sbJson,
     notify: (uid, payload) => push.sendPush(uid, payload),
-    isBlocked: (a, b) => blocked(a, b),
-    isMutual: (a, b) => social.mutual(a, b),
-    // `chat` is made further down; this only runs on a request, once both exist.
+    // `profile` and `chat` are made further down; these only run on a request, once all exist.
+    avatarsOf: ids => profile.avatarsOf(ids), avOf: a => profile.avOf(a),
     onInvite: (from, to, title, at, lang) => chat.postLive(from, to, title, at, lang),
     langOf: async uid => { try { return langOfState(await readState(uid)) } catch { return '' } }
   })
@@ -173,22 +189,42 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send } = {}) {
 
     'GET /api/me': async (req, s) => (s.user ? json(200, { user: publicUser(s.user) }, s.cookie) : json(401, { error: 'not signed in' }, s.cookie)),
 
+    // Is this username free? Asked while it is typed, before there is an account too.
+    'GET /api/handle': async (req, s) => {
+      const sec = await limit([['handle:ip:' + clientIp(req), HANDLE_IP]])
+      if (sec) return wait(sec, s.cookie)
+      const no = await social.refuseHandle(cleanHandle((new URL(req.url).searchParams.get('h') || '').trim()), s.user?.id)
+      return json(200, no || { ok: true }, s.cookie)
+    },
+
     'POST /api/login/password': async req => {
       const body = await readBody(req)
       const name = typeof body.name === 'string' ? body.name.trim() : ''
       const pw = typeof body.password === 'string' ? body.password : ''
       if (!name || !pw) return json(400, { error: 'name and password required', code: 'missing' })
-      const email = await emailForName(name)
-      if (!email) return json(401, WRONG)
-      const r = await signIn(email, pw)
+      const ip = clientIp(req), who = name.toLowerCase().slice(0, 254)
+      const s = await limit([['login:ip:' + ip, LOGIN_IP], [`login:name-ip:${who}|${ip}`, LOGIN_NAME_IP], ['login:name:' + who, LOGIN_NAME]])
+      if (s) return wait(s)
+      // A name nobody has goes through the same steps, so the time taken does not tell it apart.
+      const emails = await emailsFor(name)
+      let r
+      for (const email of emails.length ? emails : ['nobody@gymtrack.invalid']) {
+        r = await signIn(email, pw.slice(0, 256))
+        if (r.ok || r.status === 429 || r.status >= 500) break
+      }
+      if (r.status === 429) return wait(60)
+      if (r.status >= 500) return json(503, { error: 'try again in a moment', code: 'busy' })
       if (!r.ok || !r.body?.user) return json(401, WRONG)
       return json(200, { user: publicUser(r.body.user) }, setCookie(req, r.body))
     },
 
     'POST /api/register/password': async req => {
       const body = await readBody(req)
-      const name = typeof body.name === 'string' ? body.name.trim().slice(0, 40) : ''
-      if (!name) return json(400, { error: 'name required', code: 'missing' })
+      // The username is the name too, unless the app sends one of its own.
+      const handle = cleanHandle(String(body.handle || '').trim())
+      const name = plainName(body.name) || handle
+      const s = await limit([['register:ip:' + clientIp(req), REGISTER_IP]])
+      if (s) return wait(s)
       const code = cleanInviteCode(body.code)
       // The shared code from the environment, or a one-use invite a gymbro made (duo-core.mjs).
       const invite = signupCode && code === signupCode ? null : await duo.openInvite(code)
@@ -196,27 +232,35 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send } = {}) {
       const email = (typeof body.email === 'string' && body.email.trim() ? body.email.trim() : name.includes('@') ? name : '').toLowerCase()
       if (!email) return json(400, { error: 'an e-mail address is required to create an account', code: 'email-invalid' })
       const pw = typeof body.password === 'string' ? body.password : ''
-      if (pw.length < 8) return json(400, { error: 'the password needs at least 8 characters', code: 'too-short' })
+      const no = await social.refuseHandle(handle)
+      if (no) return json(no.code === 'taken' ? 409 : 400, { error: 'this username cannot be used', ...no })
+      const weak = await passwordProblem(pw, name, fetchImpl)
+      if (weak) return json(400, { error: 'choose another password', code: weak })
+      // Taken before the account exists, so one code cannot open two at the same moment.
+      if (invite && !await duo.claimInvite(invite)) return json(403, { error: 'a valid invite code is required', code: 'invite' })
       const made = await sbJson('/auth/v1/admin/users', { method: 'POST', body: JSON.stringify({ email, password: pw, email_confirm: true, user_metadata: { name } }) })
       if (!made.ok) {
+        if (invite) await duo.releaseInvite(invite).catch(e => console.error('invite', e))
         const taken = made.status === 422 || /already/i.test(made.body?.msg || made.body?.message || '')
         return taken ? json(409, { error: 'this e-mail address is already in use', code: 'email-taken' }) : json(502, { error: 'could not create the account' })
       }
+      // Someone else had it a moment before: the account stands, and the app asks for another.
+      if (made.body?.id) await social.firstProfile(made.body.id, handle).catch(e => console.error('username', e?.message))
       if (invite && made.body?.id) await duo.useInvite(invite, made.body.id).catch(e => console.error('invite', e))
       const r = await signIn(email, pw)
       if (!r.ok || !r.body?.user) return json(502, { error: 'account created, but signing in failed' })
       return json(200, { user: publicUser(r.body.user) }, setCookie(req, r.body))
     },
 
+    // `s.token` is the live one (the cookie's may have run out and been renewed on the way in), so
+    // the session really ends at Supabase too.
     'POST /api/logout': async (req, s) => {
-      const tok = readCookie(req)
-      if (tok) await sb('/auth/v1/logout?scope=local', { method: 'POST', headers: { Authorization: 'Bearer ' + tok.a } }, pub).catch(() => {})
+      if (s.token) await sb('/auth/v1/logout?scope=local', { method: 'POST', headers: { Authorization: 'Bearer ' + s.token } }, pub).catch(() => {})
       return json(200, { ok: true }, setCookie(req, null))
     },
 
-    'POST /api/logout/all': async req => {
-      const tok = readCookie(req)
-      if (tok) await sb('/auth/v1/logout?scope=global', { method: 'POST', headers: { Authorization: 'Bearer ' + tok.a } }, pub).catch(() => {})
+    'POST /api/logout/all': async (req, s) => {
+      if (s.token) await sb('/auth/v1/logout?scope=global', { method: 'POST', headers: { Authorization: 'Bearer ' + s.token } }, pub).catch(() => {})
       return json(200, { ok: true }, setCookie(req, null))
     },
 
@@ -283,7 +327,7 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send } = {}) {
   for (const [k, fn] of Object.entries(profile.routes)) routes[k] = (req, s) => fn(req, s, { json: (st, b) => json(st, b, s.cookie), readBody })
   const chat = makeChat({
     sbJson, friendIds: duo.friendIds, users: duo.users,
-    avatarsOf: profile.avatarsOf, avOf: profile.avOf, isBlocked: blocked,
+    avatarsOf: profile.avatarsOf, avOf: profile.avOf,
     // The account that receives "Contact support" (its e-mail; set in Netlify).
     supportEmail: env.SUPPORT_EMAIL || '',
     notify: (uid, payload) => push.sendPush(uid, payload),
@@ -299,8 +343,9 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send } = {}) {
 
   // GymTrack: social profiles, followers and posts (social-core.mjs, 0010_social.sql).
   const social = makeSocial({
-    sbJson, friendIds: duo.friendIds, avatarsOf: profile.avatarsOf, avOf: profile.avOf,
-    unfriend: duo.unlink, report: chat.postReport,
+    sbJson, friendIds: duo.friendIds, users: duo.users, avatarsOf: profile.avatarsOf, avOf: profile.avOf,
+    report: chat.postReport,
+    isOwner: async uid => !!env.SUPPORT_EMAIL && (await duo.users()).some(u => u.id === uid && String(u.email || '').toLowerCase() === env.SUPPORT_EMAIL.trim().toLowerCase()),
     notify: (uid, payload) => push.sendPush(uid, payload),
     langOf: async uid => { try { return langOfState(await readState(uid)) } catch { return '' } }
   })
@@ -327,6 +372,8 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send } = {}) {
   // runs through its own route, so it answers exactly what it would alone. Reads only (GET), a
   // few at a time; the app (frontend/src/lib/api.js) sends them here on its own.
   const BATCH_MAX = 12
+  // The seconds this account must wait before using a route again, 0 when it may (LIMITS).
+  const overLimit = (key, s) => (LIMITS[key] && s.user ? limit(LIMITS[key].map(rule => [`user:${s.user.id}|${key}`, rule])) : 0)
   async function batch(req, s) {
     let body
     try { body = await readBody(req) } catch { body = null }
@@ -341,6 +388,8 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send } = {}) {
       const route = routes[k]
       if (!route || k === 'GET /api/batch') return { s: 404, b: { error: 'not available in GymTrack', code: 'not-available' } }
       try {
+        const sec = await overLimit(k, s)
+        if (sec) return { s: 429, b: { error: 'too many attempts, try again later', code: 'locked', retryAfter: sec } }
         const res = await route(new Request(u, { method: 'GET', headers: req.headers }), s)
         let b = null
         try { b = await res.json() } catch {}
@@ -354,23 +403,32 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send } = {}) {
     return json(200, { r: out }, s.cookie)
   }
 
-  return async function handle(req) {
+  return async function handle(req) { return harden(await answer(req)) }
+
+  async function answer(req) {
     const url = new URL(req.url)
     const key = req.method + ' ' + url.pathname.replace(/\/+$/, '')
-    if (key === 'POST /api/batch') {
-      if (!base || !pub || !secret) return json(503, { error: 'server not configured' })
-      try { return await batch(req, await session(req)) } catch (e) { console.error(key, e); return json(500, { error: 'server error' }) }
-    }
-    const route = routes[key]
+    const no = refuseCrossSite(req, trusted)
+    if (no) return json(no.status, { error: no.error, code: no.code })
+    const route = key === 'POST /api/batch' ? batch : Object.hasOwn(routes, key) ? routes[key] : null
     if (!route) return json(404, { error: 'not available in GymTrack', code: 'not-available' })
     if (!base || !pub || !secret) return json(503, { error: 'server not configured' })
+    let s = { user: null }, res
     try {
-      const s = noSession.has(key) ? { user: null } : await session(req)
-      return await route(req, s)
+      if (!noSession.has(key)) s = await session(req)
+      const sec = await overLimit(key, s)
+      if (sec) res = key.startsWith('POST /api/coach/') ? coach.refuse(429, 'too many questions for now, try again later') : wait(sec, s.cookie)
+      else res = await route(req, s)
     } catch (e) {
-      if (e?.status) return json(e.status, { error: e.message })
-      console.error(key, e)
-      return json(500, { error: 'server error' })
+      if (e?.status) res = json(e.status, { error: e.message })
+      else {
+        console.error(key, e)
+        res = json(500, { error: 'server error' })
+      }
     }
+    // A renewed session goes back with whatever the answer is, a refusal, a picture or the Coach's
+    // stream included: the old one no longer works.
+    if (s.cookie && !res.headers.has('Set-Cookie')) res.headers.set('Set-Cookie', s.cookie)
+    return res
   }
 }

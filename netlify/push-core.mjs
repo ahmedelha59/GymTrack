@@ -8,6 +8,7 @@ import { dayReminderPush, nudgePush, restTimerPush, testPush, cleanNext } from '
 import { reminderOf as checkinReminderOf, dueKeys as checkinDueKeys, dueKind as checkinDueKind, checkinPush } from '../api/checkin-reminder.js'
 import { excusedOn, nudgeFor, nudgeWindowOpen, toneOf } from '../api/nudge.js'
 import { effectiveRoutineId } from '../api/queue.js'
+import { sameSecret } from './security-core.mjs'
 
 const REMINDER_WINDOW_MIN = 15
 
@@ -51,13 +52,19 @@ export function userNow(tz, date = new Date()) {
 const hhmmToMin = v => { const m = /^(\d{2}):(\d{2})$/.exec(v || ''); return m ? Number(m[1]) * 60 + Number(m[2]) : NaN }
 const minutesLate = (time, now) => hhmmToMin(now.hhmm) - hhmmToMin(time)
 
-// A push service the browser handed us: https, a public host, not absurdly long.
-function endpointError(endpoint) {
+// Where browsers' push services live. This server posts to the address a page hands it, so only
+// these are taken: anything else could point it at a private network, or at someone to flood.
+const PUSH_HOSTS = [
+  /^web\.push\.apple\.com$/, /^[a-z0-9-]+\.push\.apple\.com$/,                    // Safari, iOS
+  /^(fcm|android)\.googleapis\.com$/, /^jmt17\.google\.com$/,                      // Chrome, Edge on Android, Samsung
+  /^[a-z0-9.-]+\.push\.services\.mozilla\.com$/, /^[a-z0-9-]+\.notify\.windows\.com$/   // Firefox, Edge on Windows
+]
+export function endpointError(endpoint) {
   if (typeof endpoint !== 'string' || endpoint.length > MAX_ENDPOINT) return 'invalid endpoint'
   let u
   try { u = new URL(endpoint) } catch { return 'invalid endpoint' }
   if (u.protocol !== 'https:') return 'endpoint must be https'
-  if (/^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[)/i.test(u.hostname)) return 'endpoint not allowed'
+  if (u.port || u.username || u.password || !PUSH_HOSTS.some(re => re.test(u.hostname))) return 'endpoint not allowed'
   return null
 }
 const keyError = k => (typeof k === 'string' && /^[A-Za-z0-9_=-]{16,200}$/.test(k) ? null : 'invalid key')
@@ -85,6 +92,8 @@ export function makePush({ env, sbJson, readState, send, onTick = async () => 0,
     const body = JSON.stringify(payload)
     let sent = 0
     for (const s of subs) {
+      // Checked again as it goes out: a row from before the rule is not a way around it.
+      if (endpointError(s.endpoint)) continue
       try { await send({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, body); sent++ }
       catch (e) {
         console.error('push send failed', e?.statusCode, e?.body || e?.message)
@@ -223,7 +232,7 @@ export function makePush({ env, sbJson, readState, send, onTick = async () => 0,
 
     // Supabase's cron, never a browser: the shared secret is the only way in.
     'POST /api/push/tick': async (req, s, h) => {
-      if (!cronSecret || req.headers.get('x-cron-secret') !== cronSecret) return h.json(403, { error: 'forbidden' })
+      if (!sameSecret(req.headers.get('x-cron-secret'), cronSecret)) return h.json(403, { error: 'forbidden' })
       const what = new URL(req.url).searchParams.get('what') || 'all'
       const timers = await dueTimers()
       let reminders = 0

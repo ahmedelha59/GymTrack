@@ -106,7 +106,7 @@ export const outMsg = m => ({
  * @param {Function} [o.notify]   (uid, payload) => pushes sent
  * @param {Function} [o.langOf]   uid => language
  */
-export function makeChat({ sbJson, friendIds, users, now = () => Date.now(), notify = async () => 0, langOf = async () => '', supportEmail = '', avatarsOf = null, avOf = null, isBlocked = async () => false }) {
+export function makeChat({ sbJson, friendIds, users, now = () => Date.now(), notify = async () => 0, langOf = async () => '', supportEmail = '', avatarsOf = null, avOf = null }) {
   // The account that answers support: the one whose e-mail is SUPPORT_EMAIL, when it exists.
   async function supportUid() {
     const want = String(supportEmail || '').trim().toLowerCase()
@@ -127,6 +127,13 @@ export function makeChat({ sbJson, friendIds, users, now = () => Date.now(), not
     const m = await membersOf(c)
     return m.some(x => x.uid === uid) ? m : null
   }
+  // Two people write to each other while they are gymbros (each follows the other, nobody blocked).
+  // After that their private chat stays to read, and nothing new is written in it.
+  async function shut(conv, members, me) {
+    const peer = conv?.kind === 'dm' ? members.find(m => m.uid !== me)?.uid : ''
+    return !!peer && !(await friendIds(me)).includes(peer)
+  }
+  const SHUT = { error: 'not gymbros any more', code: 'not-gymbros' }
   async function createConv(row, uids) {
     const r = await sbJson('/rest/v1/chat_conversations', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(row) })
     const conv = rows(r)[0]
@@ -282,6 +289,11 @@ export function makeChat({ sbJson, friendIds, users, now = () => Date.now(), not
       const byId = new Map(all.map(u => [u.id, u]))
       const out = []
       const agent = convs.some(c => c.kind === 'support') ? await supportUid() : ''
+      // The private chats with someone who is not my gymbro any more, and whether I still follow them.
+      const peerOf = c => (c.kind === 'dm' ? mems.find(m => m.conv_id === c.id && m.uid !== me)?.uid : '')
+      const friends = new Set(convs.some(c => c.kind === 'dm') ? await friendIds(me) : [])
+      const lost = convs.map(peerOf).filter(id => id && !friends.has(id))
+      const rel = new Map(lost.length ? rows(await sbJson(`/rest/v1/follows?follower=eq.${enc(me)}&followee=in.(${lost.map(enc).join(',')})&select=followee,status`)).map(f => [f.followee, f.status]) : [])
       // Each person's picture (profile-core.mjs): a preset's id or the photo's version.
       const avs = avatarsOf ? await avatarsOf(mems.filter(m => m.uid !== me).map(m => m.uid)).catch(() => new Map()) : new Map()
       for (const c of convs) {
@@ -292,9 +304,11 @@ export function makeChat({ sbJson, friendIds, users, now = () => Date.now(), not
           id: c.id, kind: c.kind, name: c.name || '', at: c.last_at, unread,
           // In a support conversation: whether I am the one answering it.
           ...(c.kind === 'support' ? { agent: !!agent && agent === me } : {}),
+          ...(lost.includes(peerOf(c)) ? { shut: true, rel: rel.get(peerOf(c)) || '' } : {}),
           members: mems.filter(m => m.conv_id === c.id && m.uid !== me).map(m => {
             const av = avOf ? avOf(avs.get(m.uid)) : undefined
-            return { id: m.uid, name: nameOf(byId.get(m.uid)), ...(av != null ? { av } : {}) }
+            const u = byId.get(m.uid)
+            return { id: m.uid, name: nameOf(u), ...(av != null ? { av } : {}), ...(u?.handle ? { profile: true } : {}) }
           }),
           last: last ? outMsg(last) : null
         })
@@ -353,9 +367,7 @@ export function makeChat({ sbJson, friendIds, users, now = () => Date.now(), not
       const members = await mustBeMember(body.c, s.user.id)
       if (!members) return json(404, { error: 'not found', code: 'not-found' })
       const conv = await convOf(body.c)
-      // A private chat stops when either blocked the other (social-core.mjs).
-      const peer = conv.kind === 'dm' ? members.find(m => m.uid !== s.user.id)?.uid : ''
-      if (peer && await isBlocked(s.user.id, peer)) return json(403, { error: 'blocked', code: 'blocked' })
+      if (await shut(conv, members, s.user.id)) return json(403, SHUT)
       const kind = ['text', 'perf', 'proposal'].includes(body.kind) ? body.kind : 'text'
       let msg
       if (kind === 'text') {
@@ -381,7 +393,9 @@ export function makeChat({ sbJson, friendIds, users, now = () => Date.now(), not
       if (!s.user) return json(401, { error: 'not signed in' })
       const body = await readBody(req)
       const m = await msgOf(body.id)
-      if (!m || !(await mustBeMember(m.conv_id, s.user.id))) return json(404, { error: 'not found', code: 'not-found' })
+      const members = m && (await mustBeMember(m.conv_id, s.user.id))
+      if (!m || !members) return json(404, { error: 'not found', code: 'not-found' })
+      if (await shut(await convOf(m.conv_id), members, s.user.id)) return json(403, SHUT)
       if (!REACTIONS.includes(body.emoji)) return json(400, { error: 'unknown reaction', code: 'missing' })
       const reactions = { ...(m.reactions || {}) }
       if (reactions[s.user.id] === body.emoji) delete reactions[s.user.id]
@@ -398,6 +412,8 @@ export function makeChat({ sbJson, friendIds, users, now = () => Date.now(), not
       const members = m && (await mustBeMember(m.conv_id, me))
       if (!m || m.kind !== 'proposal' || !members) return json(404, { error: 'not found', code: 'not-found' })
       if (m.uid === me) return json(400, { error: 'your own proposal', code: 'own' })
+      const conv = await convOf(m.conv_id)
+      if (await shut(conv, members, me)) return json(403, SHUT)
       const d = { ...m.data, yes: (m.data?.yes || []).filter(x => x !== me), no: (m.data?.no || []).filter(x => x !== me) }
       if (d.status === 'countered' || d.status === 'cancelled') return json(409, { error: 'closed', code: 'closed' })
       const others = members.filter(x => x.uid !== m.uid).length
@@ -407,7 +423,6 @@ export function makeChat({ sbJson, friendIds, users, now = () => Date.now(), not
         // The new time comes with the instant (the day may stay), never the old time beside a new instant.
         const p = cleanProposal({ at: body.at, data: { date: body.data?.date || m.data?.date, time: body.data?.time, plan: m.data?.plan, title: m.data?.title, battle: m.data?.battle } })
         if (!p) return json(400, { error: 'bad proposal', code: 'missing' })
-        const conv = await convOf(m.conv_id)
         const next = await insertMsg(conv, members, me, { kind: 'proposal', body: '', data: { ...p.data, prev: m.id }, at: p.at })
         d.status = 'countered'; d.next = next.id
         const old = await patchMsg(m.id, { data: d })
@@ -432,6 +447,7 @@ export function makeChat({ sbJson, friendIds, users, now = () => Date.now(), not
       const m = await msgOf(body.id)
       const members = m && (await mustBeMember(m.conv_id, s.user.id))
       if (!m || m.kind !== 'proposal' || !members) return json(404, { error: 'not found', code: 'not-found' })
+      if (await shut(await convOf(m.conv_id), members, s.user.id)) return json(403, SHUT)
       const d = m.data || {}
       if (!['open', 'accepted'].includes(d.status) || Object.keys(d.results || {}).length) return json(409, { error: 'closed', code: 'closed', message: outMsg(m) })
       if (Number(body.rev) !== (d.rev || 0)) return json(409, { error: 'changed meanwhile', code: 'stale', message: outMsg(m) })
@@ -446,6 +462,7 @@ export function makeChat({ sbJson, friendIds, users, now = () => Date.now(), not
       const m = await msgOf(body.id)
       const members = m && (await mustBeMember(m.conv_id, me))
       if (!m || m.kind !== 'proposal' || !members) return json(404, { error: 'not found', code: 'not-found' })
+      if (await shut(await convOf(m.conv_id), members, me)) return json(403, SHUT)
       const d = m.data || {}
       if (d.status !== 'accepted' || !(m.uid === me || (d.yes || []).includes(me))) return json(409, { error: 'not a session of yours', code: 'closed' })
       const r = cleanResult(body.result)

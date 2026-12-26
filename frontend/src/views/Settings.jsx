@@ -127,7 +127,8 @@ import NetworkLogPage, { NetworkLogRow } from './NetworkLog.jsx'
 import ReminderSounds from '../components/ReminderSounds.jsx'
 import DisplayRows from '../components/DisplayRows.jsx'
 import { spotifyOf, openSpotify } from '../lib/spotify.ts'
-import GymbrosPage from '../components/GymbrosPage.jsx'
+import InvitePage, { LiveSessionsRow } from '../components/InvitePage.jsx'
+import { useGymbros, loadInvites } from '../lib/gymbros-api.js'
 import InstallGuide from '../components/InstallGuide.jsx'
 import SupportPage from '../components/SupportPage.jsx'
 import { SPOTIFY_CLIENT_ID, spotifyTokens, spotifyLoginUrl, disconnectSpotify, deviceClient, loadProfileName } from '../lib/spotify-connect.ts'
@@ -486,6 +487,10 @@ export default function Settings({ page = null, find = null, via = null, entryKe
 
   /* ---------------- what the pages and the search need to know about this device ---------------- */
   const nfcOK = useNfcSupported()
+  // GymTrack: how many friends signed up with my links, beside "Refer a friend".
+  const invites = useGymbros(s => s.invites)
+  const invitesOn = !page && !!user && !DEMO && !offlineBuild()
+  useEffect(() => { if (invitesOn) loadInvites().catch(() => {}) }, [invitesOn])
   const canVibrate = vibrateSupported()
   const ctx = {
     user, mobile: MOBILE, offline, android, ios: MOBILE && ios, appIcons: MOBILE && !!platformNow(), demo: DEMO, wakeOK, hasMedia, pwOn, webauthn: webauthnOK(),
@@ -514,7 +519,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
   const preview = {
     workout: () => (S.restSec > 0 ? t('{0} rest', fmtRest(S.restSec)) : t('No rest timer')) + ' · ' + layoutLabel,
     music: () => (spotifyOf(S) ? 'Spotify' : t('Off')),
-    gymbros: () => (S.gymbroLive === false ? t('Not shared') : t('Live')),
+    invites: () => { const n = (invites || []).filter(x => x.used).length; return n ? tn('{0} friend', '{0} friends', n) : null },
     alerts: () => [S.sound ? t('Sound') : null, canVibrate && S.vibrate !== false ? t('Vibrate') : null, S.timerFlash ? t('Flash') : null].filter(Boolean).join(' · ') || t('Silent'),
     reminders: () => (S.reminder?.on ? (S.reminder.time || DEF.reminder?.time || '') : t('Off')),
     plan: () => (mode === 'rotation' ? t('Rotation') : t('Fixed Week')) + ' · ' + shortWeekday(weekStartOf(S)),
@@ -602,7 +607,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
 
   const pages = {
     modules: () => <ModulesPage />,
-    gymbros: () => <GymbrosPage />,
+    invites: () => <InvitePage />,
     guide: () => <InstallGuide />,
     support: () => <SupportPage />,
     // GymTrack: the Spotify playlist (lib/spotify.ts): the link, opened now (the warm-up) or when
@@ -1504,7 +1509,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
 
   /* ---------------- the root ---------------- */
   return <SettingsRoot ctx={ctx} preview={preview} open={open} user={user} sync={sync} entryKey={entryKey}
-    home={() => nav('/home')} go={(hit) => {
+    home={() => nav('/profile')} go={(hit) => {
       if (hit.page === 'coach') { nav('/coach/setup'); return }
       if (hit.route) { nav(hit.route); return }
       nav('/settings/' + hit.page, hit.isPage ? undefined : { state: hit.via ? { find: hit.title, via: hit.via } : { find: hit.title } })
@@ -1535,7 +1540,7 @@ function SettingsRoot({ ctx, preview, open, user, sync, home, go, entryKey }) {
   const adminCoach = !MOBILE && !DEMO && !!user?.admin && coachAvailable(config, user) && (!ctx.mod || ctx.mod('coach'))
   return <div className="narrow">
     <div className="sp-nav">
-      <button className="sp-back" data-back="/home" onClick={home} aria-label={t('Home')}><Icon name="chevronLeft" /><span>{t('Home')}</span></button>
+      <button className="sp-back" data-back="/profile" onClick={home} aria-label={t('Profile')}><Icon name="chevronLeft" /><span>{t('Profile')}</span></button>
     </div>
     <h1 className="sp-root-title">{t('Settings')}</h1>
     <div className="sp-search">
@@ -1559,7 +1564,10 @@ function SettingsRoot({ ctx, preview, open, user, sync, home, go, entryKey }) {
       {ROOT_GROUPS.map(g => ({ ...g, ids: g.ids.filter(id => onRoot(id, ctx)) })).filter(g => g.ids.length).map(g => (
         <Section key={g.ids[0]} title={g.title && t(g.title)}>
           {g.ids.map(id => <Row key={id} icon={PAGES[id].icon} iconTint={PAGES[id].tint} title={t(PAGES[id].title)}
+            subtitle={id === 'invites' ? t('Bring your friends to the gym') : null}
             value={preview[id]?.() || null} accessory="chevron" onClick={() => open(id)} className="sp-root-row" tour={'settings-' + id} />)}
+          {/* GymTrack: my sets shown to my gymbros while I train. */}
+          {g.title === 'Training' && pageVisible('invites', ctx) && <LiveSessionsRow />}
           {/* The phone app sets up its own Coach on the Coach page in Connections; in a hosted app the
               Coach is the server's, set up by an admin on the admin dashboard. Its admins get the
               same row, in the same place, straight to that card; nobody else has anything to set. */}

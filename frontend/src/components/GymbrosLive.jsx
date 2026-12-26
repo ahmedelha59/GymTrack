@@ -27,9 +27,18 @@ export default function GymbrosLive() {
   const waiting = !!wait
   const live = useGymbros(s => s.live)
   const joining = useGymbros(s => s.joining)
-  const friends = (list || []).filter(f => f.status === 'ok').length
+  const friends = (list || []).length
   const running = !!(user && active)
   const sent = useRef('')
+
+  // Another account on this device starts with nothing of the one before.
+  const uid = user?.id || ''
+  const last = useRef(uid)
+  useEffect(() => {
+    if (last.current === uid) return
+    if (last.current) useGymbros.setState({ list: null, invites: null, live: [], at: 0, waiting: null, joining: '', dismissed: [] })
+    last.current = uid
+  }, [uid])
 
   // The list, once signed in and again when a session starts (or when it is a few minutes old).
   useEffect(() => {

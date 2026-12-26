@@ -54,8 +54,24 @@ test('nobody signed in, no key, or a bad body: nothing reaches Anthropic', async
 
 test('the model list keeps Claude models only', async () => {
   const fetchImpl = async () => new Response(JSON.stringify({ data: [{ id: 'claude-sonnet-5-5' }, { id: 'weird id' }] }), { status: 200 })
-  const res = await makeCoachProxy({ env: { ANTHROPIC_API_KEY: 'k' }, fetchImpl }).routes['GET /api/coach/claude/v1/models'](req(null, 'GET'), user)
-  assert.deepEqual(await res.json(), { data: [{ id: 'claude-sonnet-5-5' }] })
+  const list = async env => (await makeCoachProxy({ env: { ANTHROPIC_API_KEY: 'k', ...env }, fetchImpl }).routes['GET /api/coach/claude/v1/models'](req(null, 'GET'), user)).json()
+  assert.deepEqual(await list({ COACH_MODELS: 'claude-haiku-5-5, claude-sonnet-5-5' }), { data: [{ id: 'claude-sonnet-5-5' }] })
+  assert.deepEqual(await list({}), { data: [] })
+})
+
+test('the owner pays for the models they chose only, for a question of a normal size, and Anthropic\'s words about the account stay here', async () => {
+  let sent = null, status = 200
+  const fetchImpl = async (u, init) => { sent = JSON.parse(init.body); return new Response('{"error":{"message":"credit balance too low, key sk-ant-1"}}', { status }) }
+  const ask = body => makeCoachProxy({ env: { ANTHROPIC_API_KEY: 'k' }, fetchImpl }).routes['POST /api/coach/claude/v1/messages'](req(body), user)
+  assert.equal((await ask({ ...MSG, model: 'claude-opus-5-5' })).status, 200)
+  assert.equal(sent.model, 'claude-haiku-5-5')
+  sent = null
+  assert.equal((await ask({ ...MSG, messages: [{ role: 'user', content: 'x'.repeat(700 * 1024) }] })).status, 413)
+  assert.equal(sent, null)
+  status = 401
+  const no = await ask(MSG)
+  assert.equal(no.status, 503)
+  assert.doesNotMatch(await no.text(), /credit|sk-ant/)
 })
 
 test('the knowledge base goes first in the system prompt, cached, whatever shape the prompt has', () => {

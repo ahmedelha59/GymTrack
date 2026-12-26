@@ -1,18 +1,17 @@
 import TrainerNotice from '../components/TrainerNotice.jsx'
-import { lookOnStart } from '../components/WhatsNew.jsx'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { tourState } from '../lib/tour.js'
-import { effectiveRoutines, effectiveRoutineIds, nextTrainingDay, dayOverridden, lastBW, setsDoneActive } from '../lib/history.ts'
+import { effectiveRoutines, effectiveRoutineIds, nextTrainingDay, workoutDay, dayOverridden, lastBW, setsDoneActive } from '../lib/history.ts'
 import { streakInfo } from '../lib/streak.ts'
 import { streakWelcomeSheet } from '../components/StreakRule.jsx'
 import { fmtNum, fmtDate, todayISO, isoOf, weekStartOf, weekDayOffset, exCount, DAYS, DAYN } from '../lib/format.ts'
 import { t, tn, dateLocale } from '../lib/i18n.js'
-import { duoStartSheet, DuoInviteCard, hasGymbros } from '../components/DuoStart.jsx'
+import { duoStartSheet, hasGymbros } from '../components/DuoStart.jsx'
 import { useGymbros } from '../lib/gymbros-api.js'
-import { bwSheet, goalSheet, dayOverrideSheet, calendarSheet, starterPlanSheet, bwDeltaColor, weighInsSheet, workoutDetailSheet, startFlow } from '../sheets.jsx'
+import { bwSheet, goalSheet, dayOverrideSheet, calendarSheet, daySheet, starterPlanSheet, bwDeltaColor, weighInsSheet, workoutDetailSheet, startFlow } from '../sheets.jsx'
 import { duoPlan } from '../lib/gymbros.ts'
 import { startOrPreview, startPickerSheet } from '../components/StartSheets.jsx'
 import { daySessionsStatus } from '../lib/day-sessions.js'
@@ -24,7 +23,6 @@ import MiniBodyMap from '../components/MiniBodyMap.jsx'
 import { queueOf, queueView, weekTally } from '../lib/queue.ts'
 import { WeeklySetsHomeLine } from '../components/WeeklySets.jsx'
 import { scheduleModeOf } from '../lib/rotation.js'
-import { useConnectionTrouble } from '../components/SyncBanner.jsx'
 import { Button } from '../components/ui.jsx'
 import { tappable } from '../lib/use-sheet-keyboard.js'
 import { glyphOf } from '../lib/glyphs.js'
@@ -40,8 +38,7 @@ import { SpotifyCard } from '../components/SpotifyCard.jsx'
 import { TodayIntake } from '../components/NutritionCard.jsx'
 import { weekSheet } from '../components/WeekCard.jsx'
 import { weekBars } from '../lib/week-bars.ts'
-import GymTrackNews, { ShortcutsRow } from '../components/GymTrackNews.jsx'
-import InstallOffer from '../components/InstallOffer.jsx'
+import { ShortcutsRow } from '../components/GymTrackNews.jsx'
 import PlannedTogether from '../components/PlannedTogether.jsx'
 import ProgramEnded from '../components/ProgramEnded.jsx'
 import { isOn } from '../lib/modules.js'
@@ -51,19 +48,14 @@ import { setDayPick, dayPick } from '../lib/day-pick.ts'
 const update = (...a) => useStore.getState().update(...a)
 import { estimateMinutes } from '../lib/session-builder.js'
 
-// Home = what to do now + a quick glance. Deep charts & history live in Stats.
-export default function Home() {
+// GymTrack: my space, the first part of the Profile tab (views/Profile.jsx), seen by me alone: what
+// to do now and a quick glance. It was Home until the feed took that place (views/Feed.jsx); the
+// layout settings still call it 'home'. Deep charts and history live in Stats.
+export default function MySpace() {
   const nav = useNavigate()
   const S = useStore(s => s.S)
   const user = useStore(s => s.user)
-  // The banner switched off and the sync stuck: a dot on the gear (Settings → Show connection status).
-  const trouble = useConnectionTrouble()
-  // Once per app start: What's new after an update, or that a newer APK is out (components/WhatsNew.jsx).
-  // Only once the profile is in: before that an upgrade looks like a fresh install and its notes are lost.
-  const ready = useStore(s => s.ready)
-  useEffect(() => { if (ready) lookOnStart(useStore.getState().S, () => nav('/settings/about')) }, [ready])
 
-  const today = new Date()
   // A weekday can hold several routines. `todayRoutines` is the whole day; `routine` is the
   // first, kept for the one-routine glyph. The derived session name joins them (§9).
   const todayRoutines = effectiveRoutines(S, todayISO())
@@ -144,23 +136,13 @@ export default function Home() {
   const doneRows = !S.active && !splitDay && doneToday && loggedToday.length > 1
     ? [...loggedToday].sort((a, b) => (a.start || 0) - (b.start || 0)) : null
 
-  return <div className="narrow">
-    <div className="hdr">
-      <SeasonDeco spot="header-bats" />
-      <div><h1>{t('Today')}</h1><div className="sub">{today.toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' })}</div></div>
-      <button className="iconbtn" data-tour="settings-gear" onClick={() => nav('/settings')} aria-label={trouble ? t('Settings') + ', ' + t('Connection problem') : t('Settings')}><Icon name="gear" />{trouble && <span className="tab-dot" aria-hidden="true" />}</button>
-    </div>
-    <ShortcutsRow />
+  return <div className="my-space">
     <TrainerNotice />
-    <DuoInviteCard />
     <ProgramEnded />
     <PlannedTogether />
-    <GymTrackNews />
-    <InstallOffer />
 
-    {/* GymTrack: Home as the reference app lays it out (2026-12-22): the seven days, the week in
-        one figure with its last 8 weeks, today's session as a card with Start and Rest, then the
-        day's intake. Stacked, full width, nothing doubled. */}
+    {/* GymTrack (the feed mock-up, 2026-12-24): the seven days, today's session as a card with
+        Start and Rest, the week and the weight side by side, the day's intake, then shortcuts. */}
     {progChip && <button type="button" className="chip ichip prog-chip" onClick={() => nav('/plan/programmes')}><Icon name="calendar" /><span>{progChip}</span></button>}
     {/* A coach's week keeps its row of sessions; your own loop says where it stands on the today card. */}
     {rotating && !managedQueue && (queue ? <div className="card"><QueueRow S={S} today={todayISO()} onStart={onQueueStart} managed={false} /></div> : <div className="card empty">
@@ -168,8 +150,6 @@ export default function Home() {
       <div style={{ marginTop: 10 }}><Button size="sm" variant="tinted" onClick={() => nav('/plan')}>{t('Set up in Plan')}</Button></div>
     </div>)}
     <WeekStrip S={S} />
-    <WeekStat done={doneThisWeek} planned={plannedPerWeek} bars={weekBars(S.workouts, todayISO(), weekStartOf(S), 8)}
-      streak={on('motivation') ? streak.current : 0} onOpen={() => weekSheet()} onStreak={() => calendarSheet()} />
     {splitDay ? <div className="card today-list">{apartSessions.map((x, i) => {
         const name = deriveSessionName(x.routines.map(r => r.name))
         return <div key={x.ids.join('+')} className="today-row today-split" data-tour={i ? undefined : 'today'} {...tappable(() => startOrPreview(x.ids))}>
@@ -210,8 +190,12 @@ export default function Home() {
       </Button>}
     </div>}
     {/* Customize still hides them (lib/page-layout.js). */}
+    <div className="sq-row">
+      <WeekSquare done={doneThisWeek} planned={plannedPerWeek} bars={weekBars(S.workouts, todayISO(), weekStartOf(S), 8)}
+        streak={on('motivation') ? streak.current : 0} onOpen={() => weekSheet()} onStreak={() => calendarSheet()} />
+      {on('body') && cardState(S, 'home', 'bodyweight') !== 'hidden' && <WeightSquare S={S} bw={bw} delta={delta} />}
+    </div>
     {cardState(S, 'home', 'nutrition') !== 'hidden' && <TodayIntake S={S} />}
-    {on('body') && cardState(S, 'home', 'bodyweight') !== 'hidden' && <WeightRow S={S} bw={bw} delta={delta} />}
     {/* openNutrition's fasting window (lib/sister-nutrition.js), when this device is linked. */}
     <FastingLine />
       <SeasonDeco spot="home-hero" />
@@ -250,19 +234,20 @@ export default function Home() {
       // GymTrack: the streak now sits in the week block; the weekly-sets line keeps a card of its own.
       { id: 'streak', node: S.homeMuscleSets === true && <div className="card wsets-solo"><WeeklySetsHomeLine S={S} onOpen={() => nav('/stats?section=lifts')} /></div> },
     ]} />
+    <ShortcutsRow />
     <CustomizeLink page="home" />
   </div>
 }
 
 /** GymTrack: the seven days of this week. A day trained is a filled disc, today a red ring, a
     planned day a small dot under its number (activities blue, recovery teal, a note indigo, as on
-    the month calendar). A tap opens that day's plan. */
+    the month calendar). A tap opens what was trained that day, or the day's plan. */
 function WeekStrip({ S }) {
   const today = new Date()
   const iso0 = todayISO()
   const wkStart = new Date(today)
   wkStart.setDate(today.getDate() - weekDayOffset(today.getDay(), weekStartOf(S)))
-  const doneDays = useMemo(() => new Set(S.workouts.map(w => w.d)), [S.workouts])
+  const doneDays = useMemo(() => new Set(S.workouts.map(workoutDay)), [S.workouts])
   const actDays = useMemo(() => activityDays(S), [S.activities]) // eslint-disable-line react-hooks/exhaustive-deps
   const recDays = useMemo(() => recoveryDays(S), [S.recoverySessions]) // eslint-disable-line react-hooks/exhaustive-deps
   const days = []
@@ -272,36 +257,25 @@ function WeekStrip({ S }) {
     const eff = effectiveRoutineIds(S, iso).length > 0, ovr = S.dayPlan[iso] !== undefined, done = doneDays.has(iso)
     const dot = done ? ' done' : dayNoteOf(S, iso) ? ' noted' : actDays.has(iso) ? ' sport' : recDays.has(iso) ? ' recov' : ovr && eff ? ' ovr' : eff ? ' plan' : ''
     days.push(<button type="button" key={i} className={'wday' + (iso === iso0 ? ' today' : '') + (done ? ' is-done' : '')}
-      onClick={() => dayOverrideSheet(iso)} aria-label={d.toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric' }) + (done ? ', ' + t('Done') : '')}>
+      onClick={() => daySheet(iso)} aria-label={d.toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric' }) + (done ? ', ' + t('Done') : '')}>
       <span className="lbl">{t(DAYS[d.getDay()])}</span><span className="num">{d.getDate()}</span><span className={'dot' + dot} />
     </button>)
   }
   return <div className="week week-flat">{days}</div>
 }
 
-/** GymTrack: this week in one figure (sessions done / planned), the streak beside the title, and
-    the last 8 weeks as columns of dashes, this week's lit red. The figure opens My week. */
-function WeekStat({ done, planned, bars, streak, onOpen, onStreak }) {
-  const rows = Math.max(5, planned || 0, ...bars)
-  return <div className="wkstat">
-    <div className="wkstat-l">
-      <div className="row" style={{ gap: 8 }}>
-        <button type="button" className="wkstat-t" onClick={onOpen} aria-haspopup="dialog">{t('This week')}<Icon name="chevronRight" /></button>
-        {streak > 0 && <button type="button" className="wk-streak" onClick={onStreak} aria-label={t('{0} week streak', streak)}><Icon name="flame" /><b>{streak}</b></button>}
-      </div>
-      <button type="button" className="wkstat-n" onClick={onOpen} aria-haspopup="dialog" aria-label={t('This week') + ': ' + done + (planned ? ' / ' + planned : '')}>
-        {done}{planned ? <span>/{planned}</span> : null}
-      </button>
-      <div className="wkstat-s">{t('sessions done')}</div>
-    </div>
-    <div className="wkstat-r">
-      <div className="wk-dash" role="img" aria-label={t('Last 8 weeks') + ': ' + bars.join(', ')}>
-        {bars.map((n, i) => <span key={i} className={'col' + (i === bars.length - 1 ? ' now' : '')}>
-          {Array.from({ length: rows }, (_, j) => <i key={j} className={rows - j <= n ? 'on' : ''} />)}
-        </span>)}
-      </div>
-      <div className="wkstat-cap">{t('Last 8 weeks')}</div>
-    </div>
+/** GymTrack: this week in one figure (sessions done / planned), the streak, and the last 8 weeks
+    as bars, this week's lit red. Opens My week; the streak opens its calendar. */
+function WeekSquare({ done, planned, bars, streak, onOpen, onStreak }) {
+  const max = Math.max(1, planned || 0, ...bars)
+  return <div className="card tap-host sq wkstat">
+    <button type="button" className="tap-main sq-main" onClick={onOpen} aria-haspopup="dialog" aria-label={t('This week') + ': ' + done + (planned ? ' / ' + planned : '') + ' ' + t('sessions done')}>
+      <span className="sq-t">{t('This week')}</span>
+      <span className="wkstat-n">{done}{planned ? <span>/{planned}</span> : null}</span>
+      <span className="sq-bars" role="img" aria-label={t('Last 8 weeks') + ': ' + bars.join(', ')}>{bars.map((n, i) => <i key={i} className={i === bars.length - 1 ? 'now' : ''} style={{ height: Math.max(8, (100 * n) / max) + '%' }} />)}</span>
+      <span className="sq-s">{t('sessions done')}</span>
+    </button>
+    {streak > 0 && <button type="button" className="wk-streak" onClick={onStreak} aria-label={t('{0} week streak', streak)}><Icon name="flame" /><b>{streak}</b></button>}
   </div>
 }
 
@@ -349,20 +323,28 @@ function TodayCard({ S, routine, todayRoutines, todayName, doneToday, editingSav
   </div>
 }
 
-/** GymTrack: the weight on one line: the last weigh-in, how it moved, the goal. + logs one. */
-function WeightRow({ S, bw, delta }) {
+/** GymTrack: the weight in a square: the last weigh-in, how it moved, its line and the goal. + logs one. */
+function WeightSquare({ S, bw, delta }) {
   const unit = S.unit || 'kg'
   const sub = bw ? (S.targetW ? t('Goal') + ' ' + fmtNum(S.targetW) + ' ' + unit : fmtDate(bw.d, true)) : t('Log')
-  return <div className="card tap-host bw-mini bw-row">
-    <span className="lrow-i" style={{ background: 'var(--teal)' }}><Icon name="scale" /></span>
-    <button type="button" className="tap-main bw-row-main" onClick={() => weighInsSheet()} aria-haspopup="dialog">
-      <span className="lbl2">{t('Body weight')}</span>
+  return <div className="card tap-host bw-mini bw-row sq">
+    <button type="button" className="tap-main sq-main" onClick={() => weighInsSheet()} aria-haspopup="dialog">
+      <span className="lbl2 sq-t">{t('Body weight')}</span>
       <span className="bw-row-v">{bw ? <>{fmtNum(bw.w)}<small> {unit}</small></> : '–'}
-        {!!delta && <span className="bw-mini-d" style={{ color: bwDeltaColor(delta, bw.w) }}><Icon name={delta > 0 ? 'arrowUp' : 'arrowDown'} />{fmtNum(Math.abs(delta))}</span>}
-        <span className="small muted bw-row-sub">{sub}</span></span>
+        {!!delta && <span className="bw-mini-d" style={{ color: bwDeltaColor(delta, bw.w) }}><Icon name={delta > 0 ? 'arrowUp' : 'arrowDown'} />{fmtNum(Math.abs(delta))}</span>}</span>
+      <Spark values={(S.bodyweight || []).slice(-12).map(x => x.w)} />
+      <span className="sq-s">{sub}</span>
     </button>
     <button type="button" className="iconbtn bw-mini-add" onClick={() => bwSheet()} aria-label={t('Log')}><Icon name="plus" /></button>
   </div>
+}
+/** The last weigh-ins as a bare line: the shape only, the numbers are a tap away. */
+function Spark({ values }) {
+  const v = values.filter(Number.isFinite)
+  if (v.length < 2) return <span className="sq-line" />
+  const lo = Math.min(...v), span = Math.max(...v) - lo || 1
+  const d = v.map((y, i) => `${i ? 'L' : 'M'}${((120 * i) / (v.length - 1)).toFixed(1)} ${(36 - (32 * (y - lo)) / span).toFixed(1)}`).join('')
+  return <svg className="sq-line" viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true"><path d={d} fill="none" vectorEffect="non-scaling-stroke" /></svg>
 }
 
 /** GymTrack: the streak rule, asked once in a sheet (components/StreakRule.jsx). */

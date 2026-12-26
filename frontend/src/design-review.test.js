@@ -44,7 +44,7 @@ describe('design review 1.4.5: text inks', () => {
 
 describe('Home Done badge contrast', () => {
   it('uses the same readable badge for all three completed-workout branches', () => {
-    const home = readFileSync(resolve(process.cwd(), 'src/views/Home.jsx'), 'utf8')
+    const home = readFileSync(resolve(process.cwd(), 'src/views/MySpace.jsx'), 'utf8')
     // the split and several-done rows keep the badge; the today card's button reads Done the same way
     expect(home.match(/className="tag today-done-tag">\{t\('Done'\)\}/g)).toHaveLength(2)
     expect(home).toMatch(/doneToday \? \{ icon: 'checkCircle', label: t\('Done'\), cls: ' is-done' \}/)
@@ -249,7 +249,7 @@ describe('Card dismiss pass', () => {
   it('the cards and rows that hold a control use the stretched primary', () => {
     const src = f => readFileSync(resolve(SRC, f), 'utf8')
     expect(src('components/Recap.jsx')).toMatch(/className="card tap-host recap-card"[\s\S]*open=\{\{ onClick: \(\) => recapSheet\(r\)/)
-    expect(src('views/Home.jsx')).toMatch(/className="card tap-host bw-mini bw-row"/)
+    expect(src('views/MySpace.jsx')).toMatch(/className="card tap-host bw-mini bw-row sq"/)
     for (const f of ['views/Library.jsx', 'components/MuscleExplorer.jsx', 'sheets.jsx', 'views/RoutineEdit.jsx']) expect(src(f), f).toMatch(/className="grow item-open tap-main"/)
     expect(src('components/CardHead.jsx')).toMatch(/className="card-head-main tap-main"/)
     // with nothing nested, no control has to stop its click from reaching a card any more

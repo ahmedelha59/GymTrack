@@ -70,6 +70,12 @@ function keep(m) {
   useChat.setState(s => ({ msgs: { ...s.msgs, [m.c]: mergeMsg(s.msgs[m.c], m) } }))
   return m
 }
+/** The server's refusal in the UI language. */
+export function chatError(e) {
+  if (e?.data?.code !== 'not-gymbros' && e?.data?.code !== 'not-found') return e?.message || t('Something went wrong. Try again.')
+  loadConvs().catch(() => {})
+  return e.data.code === 'not-gymbros' ? t('You are not gymbros any more.') : t('This is not available any more.')
+}
 export const openDm = async to => (await post('/api/chat/dm', { to }))?.id || ''
 export const makeGroup = async (name, members) => (await post('/api/chat/group', { name, members }))?.id || ''
 export const leaveGroup = c => post('/api/chat/leave', { c })
@@ -176,29 +182,46 @@ export function onRow(row) {
 let live = null
 export const TYPING_MS = 4000
 export const TYPING_EVERY_MS = 2500
-/** What a broadcast does to the conversation's state; pure, for the tests. */
+// How long a message on its way is shown without the saved one following it.
+export const UNSAVED_MS = 20 * 1000
+/**
+ * What a broadcast does to the conversation's state; pure, for the tests. It comes straight from
+ * another member's browser, so who it says it is from is not believed: in a private chat it can only
+ * be the other one; in a group "is writing" must name a member, and messages wait for the saved row.
+ */
 export function onBroadcast(st, c, b, now = Date.now()) {
-  if (!b || !b.payload?.uid || b.payload.uid === st.me) return null
+  if (!b?.payload) return null
   const p = b.payload
-  if (b.event === 'typing') return { typing: { ...st.typing, [c]: { uid: p.uid, until: now + TYPING_MS } } }
-  if (b.event === 'msg' && typeof p.body === 'string' && p.body) {
+  const conv = st.convs?.find(x => x.id === c)
+  const others = conv?.members || []
+  const uid = conv && conv.kind !== 'group' && others.length === 1 ? others[0].id : others.find(x => x.id === p.uid)?.id
+  if (!uid) return null
+  if (b.event === 'typing') return { typing: { ...st.typing, [c]: { uid, until: now + TYPING_MS } } }
+  if (b.event === 'msg' && conv.kind !== 'group' && typeof p.body === 'string' && p.body) {
     const list = st.msgs[c] || []
     // Already saved and here (the saved row came first): nothing to add.
-    if (list.some(x => !x.pending && x.uid === p.uid && x.body === p.body && Math.abs(Date.parse(x.created) - Date.parse(p.created)) < 60 * 1000)) return null
-    const m = { id: 'b-' + String(p.cid || now), c, uid: p.uid, kind: 'text', body: p.body.slice(0, 2000), data: {}, reactions: {}, created: p.created || new Date(now).toISOString(), pending: true }
+    if (list.some(x => !x.pending && x.uid === uid && x.body === p.body && Math.abs(Date.parse(x.created) - Date.parse(p.created)) < 60 * 1000)) return null
+    const m = { id: 'b-' + String(p.cid || now).slice(0, 60), c, uid, kind: 'text', body: p.body.slice(0, 2000), data: {}, reactions: {}, created: Math.abs(Date.parse(p.created) - now) < 60 * 1000 ? p.created : new Date(now).toISOString(), pending: true }
     const typing = { ...st.typing }; delete typing[c]
     return { msgs: { ...st.msgs, [c]: mergeMsg(list, m) }, typing }
   }
   return null
 }
+/** The messages on their way that were never saved, taken out again. */
+export function dropUnsaved(st, c, now = Date.now()) {
+  const list = st.msgs[c] || []
+  const kept = list.filter(m => !(m.pending && String(m.id).startsWith('b-') && now - Date.parse(m.created) >= UNSAVED_MS))
+  return kept.length === list.length ? null : { msgs: { ...st.msgs, [c]: kept } }
+}
 export function startLive(c) {
   stopLive()
-  const topic = 'chat:' + c
+  const topic = 'realtime:chat:' + c
   const stop = openChannel({
     topic, join: broadcastJoinMsg,
     getToken: async () => api('/api/realtime/token'),
     maxFails: 3,
-    onFrame: f => { const next = onBroadcast(useChat.getState(), c, broadcastOf(f, topic)); if (next) useChat.setState(next) },
+    onFrame: f => { const next = onBroadcast(useChat.getState(), c, broadcastOf(f, topic)); if (next) useChat.setState(next)
+      if (next?.msgs) setTimeout(() => { const d = dropUnsaved(useChat.getState(), c); if (d) useChat.setState(d) }, UNSAVED_MS + 1000) },
   })
   live = { c, stop, typedAt: 0 }
   return stopLive

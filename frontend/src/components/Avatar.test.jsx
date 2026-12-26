@@ -79,13 +79,21 @@ describe('the profile picture', () => {
     expect(mocks.S.avatar).toBeUndefined()
   })
 
-  it('says it syncs only where the server keeps it', async () => {
-    mocks.user = { id: 'u1', name: 'Ana' }
-    mocks.config = { media: { imageMB: 2 } }
-    await mount(<AvatarSection name="Ana" signedIn />)
-    expect(host.textContent).toContain('stays on this device')
-    mocks.config = { media: { imageMB: 2, avatar: true } }
+  // GymTrack: a copy goes to the server for the others, so signed in it never says "only you".
+  it('says who sees it: nobody signed out, the others signed in', async () => {
+    await mount(<AvatarSection name="Ana" signedIn={false} />)
+    expect(host.textContent).toContain('Only you see it, and it stays on this device')
     await mount(<AvatarSection name="Ana" signedIn key="b" />)
-    expect(host.textContent).toContain('Not even an admin can.')
+    expect(host.textContent).toContain('Your gymbros see it')
+    expect(host.textContent).not.toContain('Only you see it')
+  })
+
+  it('on a device without the file, my own copy on the server stands in for it', async () => {
+    mocks.S = photo; mocks.user = { id: 'u 1' }
+    await mount(<AvatarFace name="Ana" />)
+    expect(face().dataset.avatar).toBe('photo')
+    expect(face().querySelector('img').getAttribute('src')).toContain('/api/avatar?u=u%201&v=' + HASH.slice(0, 12))
+    act(() => { face().querySelector('img').dispatchEvent(new Event('error')) })
+    expect(face().dataset.avatar).toBe('letter')
   })
 })

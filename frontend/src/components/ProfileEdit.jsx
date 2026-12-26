@@ -1,14 +1,17 @@
-// GymTrack: making or changing my social profile. A username of its own (never the sign-in name),
+// GymTrack: making or changing my social profile. The username,
 // a line about me, the three lifts on top, and private or public, which has no default: it decides
 // who sees the workouts, so it is asked.
 import { useMemo, useState } from 'react'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
-import { Button, TextField, TextArea, Section, Row } from './ui.jsx'
+import { Button, TextArea, Section, Row } from './ui.jsx'
 import Icon from './Icon.jsx'
-import { confirmSheet, menuSheet } from '../sheets.jsx'
-import { useSocial, saveMe, dropMe, loadBlocked, unblock, socialError } from '../lib/social.js'
-import { bestLifts, myFeatured, handleFrom, HANDLE_RE, FEATURED } from '../lib/social-stats.ts'
+import { MyFace } from './Avatar.jsx'
+import { menuSheet } from '../sheets.jsx'
+import { useSocial, saveMe, loadBlocked, unblock, socialError } from '../lib/social.js'
+import { bestLifts, myFeatured, FEATURED } from '../lib/social-stats.ts'
+import { handleFrom } from '../lib/handle.js'
+import { HandleField } from './Handle.jsx'
 import { fail, liftLine, liftName, PersonRow } from './Social.jsx'
 import { t } from '../lib/i18n.js'
 
@@ -27,11 +30,11 @@ function ProfileEdit({ close, then }) {
   const [all, setAll] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  const good = HANDLE_RE.test(handle)
+  const [good, setGood] = useState(!!me)
   const toggle = id => setPicks(p => (p.includes(id) ? p.filter(x => x !== id) : p.length >= FEATURED ? [...p.slice(1), id] : [...p, id]))
   const save = async ev => {
     ev.preventDefault()
-    if (!good) { setErr(t('3 to 20 characters: letters, numbers, dots and underscores.')); return }
+    if (!good) { document.getElementById('pf-handle')?.focus(); return }
     if (!vis) { setErr(t('Who can see your workouts')); return }
     setBusy(true); setErr('')
     try { await saveMe(user.id, { handle, bio, visibility: vis, lifts: picks }, S); close(); then?.() } catch (e) { setErr(socialError(e)) } finally { setBusy(false) }
@@ -42,9 +45,9 @@ function ProfileEdit({ close, then }) {
   </button>
   return <form onSubmit={save} noValidate>
     <h3>{me ? t('Edit profile') : t('Create your profile')}</h3>
+    <div className="pf-edit-face"><MyFace name={handle || user?.name} className="sp-avatar av-lg" /></div>
     <label className="pf-lab" htmlFor="pf-handle">{t('Username')}</label>
-    <TextField id="pf-handle" value={handle} maxLength={20} autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="off"
-      onChange={e => { setHandle(e.target.value.toLowerCase().replace(/[^a-z0-9._]/g, '')); setErr('') }} />
+    <HandleField id="pf-handle" value={handle} own={me?.handle} onChange={v => { setHandle(v); setErr('') }} onOk={setGood} />
     <label className="pf-lab" htmlFor="pf-bio">{t('About you')}</label>
     <TextArea id="pf-bio" rows={2} value={bio} maxLength={150} placeholder={t('Your split, your goal…')} onChange={e => setBio(e.target.value)} style={{ width: '100%' }} />
     <div className="pf-lab">{t('Who can see your workouts')}</div>
@@ -66,9 +69,6 @@ function ProfileEdit({ close, then }) {
     <Button type="submit" variant="primary" disabled={busy}>{me ? t('Save') : t('Create my profile')}</Button>
     {me && <Section className="pf-danger">
       <Row icon="xmark" iconTint="var(--grey)" title={t('Blocked people')} accessory="chevron" onClick={blockedSheet} />
-      <Row icon="trash" iconTint="var(--red)" danger title={t('Remove my profile')} subtitle={t('Your posts and followers go. Your workouts stay.')} onClick={() => confirmSheet({
-        title: t('Remove my profile'), message: t('Your posts and followers go. Your workouts stay.'), confirmText: t('Remove'), danger: true,
-        onConfirm: () => dropMe(user.id).then(close).catch(fail) })} />
     </Section>}
   </form>
 }

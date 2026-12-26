@@ -18,9 +18,13 @@ if (fs.existsSync(envFile)) {
 let send
 if (env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY) {
   webpush.setVapidDetails(env.VAPID_SUBJECT || 'https://gymtraack.netlify.app', env.VAPID_PUBLIC_KEY, env.VAPID_PRIVATE_KEY)
-  send = (sub, body) => webpush.sendNotification(sub, body, { urgency: 'high', timeout: 8000 })
+  send = (sub, body) => webpush.sendNotification(sub, body, { urgency: 'high', timeout: 5000 })
 }
-const handle = makeHandler(env, globalThis.fetch, { send })
+const handle = makeHandler(env, globalThis.fetch, {
+  send,
+  // The page is served by Vite (:5173) or, for a phone, by Tailscale: another origin than this one.
+  trusted: o => /^http:\/\/(localhost|127\.0\.0\.1|100\.\d+\.\d+\.\d+):5173$|^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.ts\.net$/.test(o)
+})
 const port = Number(env.PORT) || 3000
 
 http.createServer(async (req, res) => {

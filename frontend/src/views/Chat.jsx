@@ -6,12 +6,12 @@ import { useUI } from '../store/useUI.js'
 import { Button, TextField } from '../components/ui.jsx'
 import Icon from '../components/Icon.jsx'
 import PersonFace from '../components/PersonFace.jsx'
-import { useChat, loadConvs, openDm, makeGroup, convTitle } from '../lib/chat.js'
+import { useChat, loadConvs, openDm, makeGroup, convTitle, chatError } from '../lib/chat.js'
 import { useGymbros, loadGymbros } from '../lib/gymbros-api.js'
 import { fmtChatTimestamp } from '../lib/format.ts'
 import { t } from '../lib/i18n.js'
 
-const fail = e => useUI.getState().toast(e?.message || t('Something went wrong. Try again.'))
+const fail = e => useUI.getState().toast(chatError(e))
 
 /** What the list shows under a conversation's name. */
 export function preview(m, me) {
@@ -43,13 +43,14 @@ export default function Chat() {
         <PersonFace group={c.kind === 'group'} id={c.members?.[0]?.id} name={c.members?.[0]?.name} av={c.members?.[0]?.av} className="chat-face lg" />
         <div className="grow" style={{ minWidth: 0 }}>
           <div className="tt">{convTitle(c)}</div>
-          <div className={'muted small chat-prev' + (c.unread ? ' unread' : '')}>{preview(c.last, me)}</div>
+          <div className={'muted small chat-prev' + (c.unread ? ' unread' : '')}>{c.shut ? t('Read only: you do not follow each other any more') : preview(c.last, me)}</div>
         </div>
         <div className="chat-row-r">
-          {c.last && <span className="muted small">{fmtChatTimestamp(c.last.created)}</span>}
+          {c.shut ? <Icon name="lock" className="chat-lock" /> : c.last && <span className="muted small">{fmtChatTimestamp(c.last.created)}</span>}
           {!!c.unread && <span className="chat-badge">{c.unread > 9 ? '9+' : c.unread}</span>}
         </div>
       </button>)}</div>}
+    {!!convs?.length && <Button className="grey pf-gap" icon="plus" onClick={() => newChatSheet(nav)}>{t('Write to a gymbro')}</Button>}
   </div>
 }
 
@@ -63,7 +64,7 @@ function NewChat({ close, nav }) {
   const [picked, setPicked] = useState([])
   const [busy, setBusy] = useState(false)
   useEffect(() => { if (!list) loadGymbros().catch(() => {}) }, [list])
-  const friends = (list || []).filter(f => f.status === 'ok')
+  const friends = list || []
   const go = async fn => {
     setBusy(true)
     try { const id = await fn(); if (id) { close(); nav('/chat/' + id) } } catch (e) { fail(e) } finally { setBusy(false) }
@@ -72,15 +73,16 @@ function NewChat({ close, nav }) {
   if (list == null) return <div className="empty">{t('Loading…')}</div>
   if (!friends.length) return <>
     <h3>{t('New conversation')}</h3>
-    <div className="empty">{t('No gymbros yet. Add one in Settings → Gymbros.')}</div>
-    <Button variant="tinted" onClick={() => { close(); nav('/settings/gymbros') }}>{t('Gymbros')}</Button>
+    <div className="empty">{t('No gymbros yet. Follow someone who follows you, or invite a friend.')}</div>
+    <Button variant="primary" onClick={() => { close(); nav('/people') }}>{t('Find people')}</Button>
+    <Button variant="ghost" onClick={() => { close(); nav('/settings/invites') }}>{t('Invite a friend')}</Button>
   </>
   if (group) return <>
     <h3>{t('New group')}</h3>
     <TextField aria-label={t('Group name')} placeholder={t('Group name')} maxLength={40} value={name} onChange={e => setName(e.target.value)} />
     <div className="sect-h">{t('Who is in it')}</div>
     <div className="list">{friends.map(f => <button key={f.id} type="button" className="item" onClick={() => toggle(f.id)}>
-      <span className="lrow-i"><Icon name="person" /></span>
+      <PersonFace id={f.id} name={f.name} av={f.av} className="chat-face md" />
       <div className="grow"><div className="tt">{f.name}</div></div>
       {picked.includes(f.id) && <Icon name="check" className="chev" />}
     </button>)}</div>
@@ -98,10 +100,11 @@ function NewChat({ close, nav }) {
         <Icon name="chevronRight" className="chev" />
       </button>}
       {friends.map(f => <button key={f.id} type="button" className="item" disabled={busy} onClick={() => go(() => openDm(f.id))}>
-        <span className="lrow-i"><Icon name="person" /></span>
+        <PersonFace id={f.id} name={f.name} av={f.av} className="chat-face md" />
         <div className="grow"><div className="tt">{f.name}</div></div>
         <Icon name="chevronRight" className="chev" />
       </button>)}
     </div>
+    <p className="muted small pf-gap">{t('Your gymbros: people you follow who follow you back.')}</p>
   </>
 }

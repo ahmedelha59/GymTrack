@@ -7,11 +7,12 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { useStore } from '../store/useStore.js'
 import { isoOf, weekDayOffset } from '../lib/format.ts'
-import Home from './Home.jsx'
+import Home from './MySpace.jsx'
+import { daySheet } from '../sheets.jsx'
 
 vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }))
 vi.mock('../sheets.jsx', () => ({
-  starterPlanSheet: vi.fn(), bwSheet: vi.fn(), goalSheet: vi.fn(), dayOverrideSheet: vi.fn(),
+  starterPlanSheet: vi.fn(), bwSheet: vi.fn(), goalSheet: vi.fn(), dayOverrideSheet: vi.fn(), daySheet: vi.fn(),
   calendarSheet: vi.fn(), startFlow: vi.fn(), bwDeltaColor: () => '', weighInsSheet: vi.fn(),
 }))
 
@@ -90,6 +91,13 @@ describe('Home week strip dots for activities and recovery sessions', () => {
     expect(dotClassAt(5)).toBe('dot recov')  // Sat: walk logged on rest day
     expect(dotClassAt(6)).toBe('dot')        // Sun: nothing planned or logged
     void sun
+  })
+
+  it('a tap on a day opens that day', () => {
+    const [mon] = weekDates()
+    mountWith({ workouts: [{ id: 'w1', d: mon, start: Date.now(), name: 'Push', routineIds: ['A'], entries: [] }] })
+    act(() => host.querySelectorAll('.week .wday')[0].click())
+    expect(daySheet).toHaveBeenCalledWith(mon)
   })
 
   it('defines matching CSS dot colors for sport and recov', () => {

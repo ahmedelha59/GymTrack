@@ -205,10 +205,3 @@ export function liftFigure(l: Lift): { big: string; unit: string } {
   if (l.w > 0) return { big: (l.bw ? '+' : '') + num(l.w), unit: l.u }
   return l.sec ? { big: String(l.sec), unit: 's' } : { big: String(l.r || 0), unit: 'reps' }
 }
-
-/** A handle to start from: the sign-up name, made to fit. */
-export function handleFrom(name: string): string {
-  const h = String(name || '').replace(/@.*/, '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9._]+/g, '.').replace(/^[._]+|[._]+$/g, '').slice(0, 20)
-  return h.length >= 3 ? h : ''
-}
-export const HANDLE_RE = /^[a-z0-9][a-z0-9._]{2,19}$/

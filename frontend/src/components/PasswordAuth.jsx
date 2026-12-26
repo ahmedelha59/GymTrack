@@ -18,10 +18,11 @@ import { Row, Button } from './ui.jsx'
 import { MOBILE } from '../lib/mobile.js'
 import { oidcOn, oidcLabel, startWebSignIn } from '../lib/oidc.js'
 import { inviteFromUrl } from '../lib/gymbros.ts'
+import { HandleField, handleText } from './Handle.jsx'
 
-// The server's floor (api/password.js MIN_LENGTH), checked here first so the common mistake is
+// The server's floor (GymTrack: netlify/security-core.mjs MIN_PASSWORD), checked here first so the common mistake is
 // answered without a round trip. The server still decides.
-export const MIN_PASSWORD = 10
+export const MIN_PASSWORD = 12
 export const passwordOn = config => !!config?.password_login
 // An address the way the server stores and compares it (nameKey in api/password.js): NFKC,
 // trimmed, lower-cased.
@@ -52,10 +53,11 @@ export function passwordError(e) {
   const code = e?.data?.code
   if (e?.status === 429 || code === 'locked') return t('Too many attempts. Try again {0}.', fmtIn(e?.data?.retryAfter || 60))
   switch (code) {
-    case 'bad-credentials': return t('Wrong name, e-mail or password.')
+    case 'bad-credentials': return t('Wrong username, e-mail or password.')
     case 'too-short': return t('Use at least {0} characters.', MIN_PASSWORD)
     case 'too-long': return t('That password is too long.')
     case 'too-common': return t('That password is too easy to guess. Try a longer one, or a few random words strung together.')
+    case 'handle': case 'reserved': case 'taken': return handleText(code)
     case 'name-taken': return t('Another profile already signs in with this name.')
     case 'email-invalid': return t('That is not an e-mail address.')
     case 'email-taken': return t('Another profile already uses this e-mail address.')
@@ -105,7 +107,7 @@ export function PasswordSignInSheet({ close, onPasskey }) {
     ev.preventDefault()
     if (busy) return
     const n = name.trim()
-    const bad = !n ? t('Enter your name or e-mail.')
+    const bad = !n ? t('Enter your username or e-mail.')
       : !reset && !pw ? t('Enter your password.')
       : reset && !code.trim() ? t('Enter the reset code.')
       : reset && length(next) < MIN_PASSWORD ? t('Use at least {0} characters.', MIN_PASSWORD)
@@ -122,11 +124,11 @@ export function PasswordSignInSheet({ close, onPasskey }) {
     <h3>{reset ? t('Reset your password') : t('Sign in with password')}</h3>
     <div className="muted small" style={{ marginBottom: 14 }}>{reset
       ? t('Enter the code your admin gave you and choose a new password. It signs you out everywhere else.')
-      : t('Use your profile name (or the e-mail you added to it) and your password.')}</div>
+      : t('Use your username or your e-mail, and your password.')}</div>
     <form onSubmit={submit} noValidate>
       {/* One field for both: the server looks an entry with an "@" up as an e-mail first. Not
           type="email", which would refuse a plain name. */}
-      <input ref={nameRef} className="input" name="username" autoComplete="username" placeholder={t('Name or e-mail')} maxLength={254}
+      <input ref={nameRef} className="input" name="username" autoComplete="username" placeholder={t('Username or e-mail')} maxLength={254}
         value={name} onChange={e => setName(e.target.value)} {...field} />
       <div style={{ height: 10 }} />
       {reset ? <>
@@ -157,21 +159,22 @@ export function PasswordSignInSheet({ close, onPasskey }) {
 export const openPasswordSignIn = onPasskey => ui().openSheet(close => <PasswordSignInSheet close={close} onPasskey={onPasskey} />)
 
 /* The password half of creating a profile. Name and invite code are the caller's state, so
-   switching between passkey and password on the sign-up sheet keeps what was typed. */
+   switching between passkey and password on the sign-up sheet keeps what was typed. GymTrack:
+   the name is the username (Handle.jsx), and nothing is sent before it is one that is free. */
 export function PasswordRegisterForm({ close, inviteOnly, name, setName, code, setCode }) {
   const [email, setEmail] = useState('')
   const [pw, setPw] = useState('')
   const [again, setAgain] = useState('')
+  const [ok, setOk] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState(null)
   const submit = async ev => {
     ev.preventDefault()
-    if (busy) return
+    if (busy || !ok) return
     const n = name.trim()
     const mail = email.trim()
-    const bad = !n ? t('Enter a name')
-      // GymTrack: accounts live in Supabase, which signs in by e-mail, so it is required here.
-      : !mail ? t('Enter your e-mail')
+    // GymTrack: accounts live in Supabase, which signs in by e-mail, so it is required here.
+    const bad = !mail ? t('Enter your e-mail')
       : !looksLikeEmail(mail) ? t('That is not an e-mail address.')
       : inviteOnly && !code.trim() ? t('An invite code is required')
       : length(pw) < MIN_PASSWORD ? t('Use at least {0} characters.', MIN_PASSWORD)
@@ -189,12 +192,11 @@ export function PasswordRegisterForm({ close, inviteOnly, name, setName, code, s
     finally { setBusy(false) }
   }
   return <form onSubmit={submit} noValidate>
-    <input className="input" name="username" autoComplete="username" placeholder={t('Your name')} maxLength={40}
-      value={name} onChange={e => setName(e.target.value)} {...field} />
+    <HandleField value={name} onChange={setName} onOk={setOk} />
     <div style={{ height: 10 }} />
     <input className="input" type="email" name="email" autoComplete="email" inputMode="email" placeholder={t('E-mail')} maxLength={254}
       value={email} onChange={e => setEmail(e.target.value)} {...field} />
-    <div className="dim small" style={{ marginTop: 6 }}>{t('You can sign in with it or with your name. Nothing is ever sent to it.')}</div>
+    <div className="dim small" style={{ marginTop: 6 }}>{t('You can sign in with it or with your username. Nothing is ever sent to it.')}</div>
     {inviteOnly && <>
       <div style={{ height: 10 }} />
       <input className="input" placeholder={t('Invite code')} maxLength={40} value={code}
@@ -210,7 +212,7 @@ export function PasswordRegisterForm({ close, inviteOnly, name, setName, code, s
     <div className="dim small" style={{ marginTop: 6 }}>{t('At least {0} characters. A few unrelated words make a good one.', MIN_PASSWORD)}</div>
     {err && <div className="small" role="alert" style={errStyle}>{err}</div>}
     <div style={{ height: 12 }} />
-    <Button type="submit" variant="primary" disabled={busy}>{t('Create profile')}</Button>
+    <Button type="submit" variant="primary" disabled={busy || !ok}>{t('Create profile')}</Button>
   </form>
 }
 
@@ -221,7 +223,6 @@ function PasswordRegisterSheet({ close }) {
   const [code, setCode] = useState(() => inviteFromUrl(location.href))
   return <>
     <h3>{t('Create your profile')}</h3>
-    <div className="muted small" style={{ marginBottom: 14 }}>{t('Pick a name and a password. You sign in with both.')}</div>
     <PasswordRegisterForm close={close} inviteOnly={!!config?.invite_only} name={name} setName={setName} code={code} setCode={setCode} />
   </>
 }

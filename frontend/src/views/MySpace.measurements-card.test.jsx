@@ -9,7 +9,7 @@ import { DEF, useStore } from '../store/useStore.js'
 import { cardState, setCardState, layoutOf, orderedCards, arrange, resetLayout } from '../lib/page-layout.js'
 import { homeMeasurements } from '../components/MeasurementsCard.jsx'
 import { mergeStates, stampEdits } from '../lib/sync-merge.ts'
-import Home from './Home.jsx'
+import Home from './MySpace.jsx'
 
 vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }))
 vi.mock('../sheets.jsx', () => ({

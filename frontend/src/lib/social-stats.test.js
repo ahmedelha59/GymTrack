@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bestLifts, featured, myFeatured, overallLevel, socialStats, agedStats, versus, postOf, publishable, liftText, liftFigure, handleFrom, HANDLE_RE } from './social-stats.ts'
+import { bestLifts, featured, myFeatured, overallLevel, socialStats, agedStats, versus, postOf, publishable, liftText, liftFigure } from './social-stats.ts'
 import { cleanStats, cleanPost } from '../../../netlify/social-core.mjs'
 
 const BENCH = '0025', SQUAT = '0043', DEAD = '0032', CURL = '0031'
@@ -100,11 +100,4 @@ describe('a post', () => {
     expect(postOf(st, st.workouts[1], { prs: [SQUAT] }).prs[0]).toEqual({ id: SQUAT, w: 160, u: 'kg', r: 2 })
     expect(publishable(st.workouts[2])).toEqual([BENCH, CURL])
   })
-})
-
-it('starts a handle from the sign-up name', () => {
-  expect(handleFrom('Ahmed Él-Hariri')).toBe('ahmed.el.hariri')
-  expect(handleFrom('someone@mail.test')).toBe('someone')
-  expect(handleFrom('李')).toBe('')
-  expect(HANDLE_RE.test(handleFrom('__Yanis__ le Grand Bonhomme'))).toBe(true)
 })

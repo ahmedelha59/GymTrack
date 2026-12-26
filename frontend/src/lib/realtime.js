@@ -11,10 +11,11 @@ export function socketUrl(base, key) {
   return `${u}/realtime/v1/websocket?apikey=${encodeURIComponent(key)}&vsn=1.0.0`
 }
 
+// Private: only a signed-in account may join (gt_chat_feed_read in 0012_security.sql).
 export const joinMsg = (topic, table, token, ref) => ({
   topic, event: 'phx_join', ref, join_ref: ref,
   payload: {
-    config: { broadcast: { self: false }, presence: { key: '' }, postgres_changes: [{ event: '*', schema: 'public', table }], private: false },
+    config: { broadcast: { self: false }, presence: { key: '' }, postgres_changes: [{ event: '*', schema: 'public', table }], private: true },
     access_token: token
   }
 })

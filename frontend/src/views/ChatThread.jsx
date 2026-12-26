@@ -8,13 +8,14 @@ import PersonFace from '../components/PersonFace.jsx'
 import ChatInput from '../components/ChatInput.jsx'
 import { menuSheet, confirmSheet } from '../sheets.jsx'
 import { PerfCard, ProposalCard, proposeSheet, sharePerfSheet, shareRecordSheet, reactSheet } from '../components/ChatCards.jsx'
+import { FollowButton, stopAsk } from '../components/Gymbro.jsx'
 import { LiveInviteMsg } from '../components/DuoStart.jsx'
 import { topicLabel } from '../components/SupportPage.jsx'
-import { useChat, loadConvs, loadMessages, setOpen, sendText, resend, leaveGroup, convTitle, startLive, typed } from '../lib/chat.js'
+import { useChat, loadConvs, loadMessages, setOpen, sendText, resend, leaveGroup, convTitle, startLive, typed, chatError } from '../lib/chat.js'
 import { fmtChatTimestamp } from '../lib/format.ts'
 import { t } from '../lib/i18n.js'
 
-const fail = e => useUI.getState().toast(e?.message || t('Something went wrong. Try again.'))
+const fail = e => useUI.getState().toast(chatError(e))
 
 /** The reactions under a message, grouped: [['🔥', 2], ['💪', 1]]. */
 export function reactionCounts(reactions) {
@@ -59,6 +60,7 @@ export default function ChatThread() {
   useLayoutEffect(() => { end.current?.scrollIntoView({ block: 'end' }) }, [count, typingOn])
 
   const members = conv?.members || []
+  const peer = conv?.kind === 'dm' ? members[0] : null
   // On screen at once and the box emptied; a failure leaves the message marked, to send again.
   const send = () => {
     const v = text.trim()
@@ -79,8 +81,9 @@ export default function ChatThread() {
     title: convTitle(conv),
     subtitle: members.map(m => m.name).join(', '),
     items: [
-      ...(conv?.kind === 'dm' && members[0] ? [{ icon: 'chartLine', accent: true, label: t('Our history together'), sub: t('Sessions, battles and records'), onClick: () => nav('/duo/' + members[0].id) }] : []),
-      { icon: 'people', label: t('Gymbros'), onClick: () => nav('/settings/gymbros') },
+      ...(peer ? [{ icon: 'chartLine', accent: true, label: t('Our history together'), sub: t('Sessions, battles and records'), onClick: () => nav('/duo/' + peer.id) }] : []),
+      ...(peer?.profile ? [{ icon: 'person', label: t('See their profile'), onClick: () => nav('/u/' + peer.id) }] : []),
+      ...(peer && !conv.shut ? [{ icon: 'xmark', danger: true, label: t('Unfollow'), onClick: () => stopAsk({ id: peer.id, handle: peer.name, rel: 'ok', back: true }, loadConvs) }] : []),
       ...(conv?.kind === 'group' ? [{ icon: 'trash', danger: true, label: t('Leave the group'), onClick: () => confirmSheet({
         title: t('Leave {0}?', convTitle(conv)), confirmText: t('Leave'), danger: true,
         onConfirm: async () => { try { await leaveGroup(id); await loadConvs(); nav('/chat') } catch (e) { fail(e) } }
@@ -96,7 +99,7 @@ export default function ChatThread() {
         <h1>{convTitle(conv) || t('Messages')}</h1>
         {conv?.kind === 'group' && <div className="chat-st">{members.map(m => m.name).join(', ')}</div>}
       </div>
-      <button className="iconbtn" onClick={more_} aria-label={t('More')}><Icon name="more" /></button>
+      {conv?.kind !== 'support' && <button className="iconbtn" onClick={more_} aria-label={t('More')}><Icon name="more" /></button>}
     </div>
     <div className="msgs">
       {more && <button type="button" className="qchip" style={{ alignSelf: 'center' }} onClick={() => loadMessages(id, { older: true }).catch(fail)}>{t('Older messages')}</button>}
@@ -126,12 +129,17 @@ export default function ChatThread() {
       </div>}
       <div ref={end} />
     </div>
-    <div className="composer">
+    {/* Not gymbros any more: what was said stays, nothing new is written. */}
+    {conv?.shut ? <div className="composer chat-shut">
+      <Icon name="lock" />
+      <p>{conv.rel === 'ok' ? t('As soon as they follow you back, you are gymbros.') : t('Read only: you do not follow each other any more')}</p>
+      {peer && conv.rel !== 'ok' && <FollowButton key={conv.rel} p={{ id: peer.id, handle: peer.name, av: peer.av, rel: conv.rel, bare: !peer.profile }} nav={nav} onDone={() => loadConvs().catch(() => {})} />}
+    </div> : <div className="composer">
       <div className={'composer-in' + (expanded ? ' tall' : '')}>
         <button className="send chat-plus" onClick={plus} aria-label={t('Suggest a workout or share one')}><Icon name="plus" /></button>
         <ChatInput value={text} onChange={onType} onSend={send} placeholder={t('Message')} maxLength={2000} expanded={expanded} setExpanded={setExpanded} />
         <button className="send" onClick={send} disabled={!text.trim()} aria-label={t('Send')}><Icon name="arrowUp" /></button>
       </div>
-    </div>
+    </div>}
   </div>
 }

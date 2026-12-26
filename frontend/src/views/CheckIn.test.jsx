@@ -224,10 +224,10 @@ describe('CheckIn — the rail reopens where you left it', () => {
     expect(host.querySelector('.ci-value').textContent).toBe('MEMBER-9931')
   })
 
-  it('the back button goes home', async () => {
+  it('the back button goes to the profile', async () => {
     mount()
-    await tap(byLabel(host, 'Home')[0])
-    expect(mocks.nav).toHaveBeenCalledWith('/home')
+    await tap(byLabel(host, 'Profile')[0])
+    expect(mocks.nav).toHaveBeenCalledWith('/profile')
   })
 })
 

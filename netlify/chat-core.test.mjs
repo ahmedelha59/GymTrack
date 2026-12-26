@@ -19,7 +19,7 @@ const USERS = [
 const FRIENDS = { [A]: [B, C], [B]: [A, C], [C]: [A, B], [X]: [] }
 
 function fakeRest() {
-  const tables = { chat_conversations: [], chat_members: [], chat_messages: [], support_requests: [] }
+  const tables = { follows: [], chat_conversations: [], chat_members: [], chat_messages: [], support_requests: [] }
   let seq = 0
   let clock = Date.parse('2026-12-18T10:00:00Z')
   const tick = () => new Date(clock += 1000).toISOString()
@@ -354,15 +354,30 @@ test('support: nobody to answer without SUPPORT_EMAIL, and the support account c
   assert.equal((await call(on.chat, 'POST /api/support', S, { topic: 'idea', body: 'x' })).body.code, 'self')
 })
 
-test('a private chat stops once either blocked the other; a group goes on', async () => {
-  let blocked = false
-  const { chat } = setup(undefined, '', { isBlocked: async () => blocked })
+test('a private chat is only to read once the two are not gymbros any more; a group goes on', async () => {
+  let apart = false
+  const { chat, tables } = setup(undefined, '', { friendIds: async uid => (FRIENDS[uid] || []).filter(x => !apart || ![A, B].includes(uid) || ![A, B].includes(x)) })
   const { id } = (await call(chat, 'POST /api/chat/dm', A, { to: B })).body
   assert.equal((await call(chat, 'POST /api/chat/send', A, { c: id, body: 'salut' })).status, 200)
-  blocked = true
-  assert.equal((await call(chat, 'POST /api/chat/send', B, { c: id, body: 'salut' })).body.code, 'blocked')
-  const g = (await call(chat, 'POST /api/chat/group', A, { name: 'Team', members: [B, C] })).body.id
-  assert.equal((await call(chat, 'POST /api/chat/send', A, { c: g, body: 'salut' })).status, 200)
+  const asked = (await call(chat, 'POST /api/chat/send', A, { c: id, kind: 'proposal', at: '2026-12-20T18:00:00Z', data: { date: '2026-12-20', time: '18:00', title: 'Upper' } })).body.message
+  assert.equal('shut' in (await call(chat, 'GET /api/chat', A)).body.convs[0], false)
+  apart = true
+  tables.follows.push({ follower: A, followee: B, status: 'ok' })
+  // Each side is told, with what they are to the other: A still follows B, B stopped.
+  const conv = async who => (({ shut, rel, last }) => [shut, rel, !!last])((await call(chat, 'GET /api/chat', who)).body.convs.find(c => c.id === id))
+  assert.deepEqual([await conv(A), await conv(B)], [[true, 'ok', true], [true, '', true]])
+  assert.equal((await call(chat, 'GET /api/chat/messages', B, {}, 'http://x/api?c=' + id)).body.messages.length, 2)
+  assert.equal((await call(chat, 'POST /api/chat/send', B, { c: id, body: 'salut' })).body.code, 'not-gymbros')
+  // Nor by answering, reacting or editing: each of those reaches the other too.
+  for (const [route, body] of [['answer', { id: asked.id, action: 'counter', at: '2026-12-20T19:00:00Z', data: { time: '19:00' } }], ['answer', { id: asked.id, action: 'accept' }], ['react', { id: asked.id, emoji: '🔥' }], ['plan', { id: asked.id, rev: 0, plan: [] }], ['result', { id: asked.id, result: {} }]]) {
+    assert.equal((await call(chat, 'POST /api/chat/' + route, B, body)).body.code, 'not-gymbros', route)
+  }
+  const g = (await call(chat, 'POST /api/chat/group', A, { name: 'Team', members: [B, C] })).body
+  assert.equal(g.code, 'too-few')
+  apart = false
+  const { id: team } = (await call(chat, 'POST /api/chat/group', A, { name: 'Team', members: [B, C] })).body
+  apart = true
+  assert.equal((await call(chat, 'POST /api/chat/send', A, { c: team, body: 'salut' })).status, 200)
 })
 
 test('a report lands with support: a message to the account that answers, and a kept row', async () => {

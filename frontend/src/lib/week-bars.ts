@@ -1,4 +1,4 @@
-// GymTrack: the Home week block's little chart (views/Home.jsx): how many days you trained in
+// GymTrack: the Home week block's little chart (views/MySpace.jsx): how many days you trained in
 // each of the last weeks, oldest first, this week last. Several sessions on one day count once,
 // like the streak and "2/3 this week".
 import { weekKey, startOfWeek, isoOf } from './format.ts'

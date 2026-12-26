@@ -65,6 +65,7 @@ import Modals from './components/Modals.jsx'
 import Toast from './components/Toast.jsx'
 import SyncBanner from './components/SyncBanner.jsx'
 import GymbrosLive from './components/GymbrosLive.jsx'
+import HandleGate, { useNeedsHandle } from './components/Handle.jsx'
 import RestTimer from './components/RestTimer.jsx'
 import TimerFlash from './components/TimerFlash.jsx'
 import { SeasonalLayer } from './components/Seasonal.jsx'
@@ -76,7 +77,7 @@ import { useRoutineLinks } from './components/RoutineShare.jsx'
 import Login from './views/Login.jsx'
 import MobileOnboarding from './views/MobileOnboarding.jsx'
 import PermissionSteps from './views/PermissionSteps.jsx'
-import Home from './views/Home.jsx'
+import Feed from './views/Feed.jsx'
 import { tintCss } from './lib/streak-icons.js'
 import Plan from './views/Plan.jsx'
 import PlanImportRoute from './views/PlanImportRoute.jsx'
@@ -102,6 +103,8 @@ const DuoHistory = lazyView(() => import('./views/DuoHistory.jsx'))
 const Profile = lazyView(() => import('./views/Profile.jsx'))
 const Person = lazyView(() => import('./views/Person.jsx'))
 const People = lazyView(() => import('./views/People.jsx'))
+const Post = lazyView(() => import('./views/Post.jsx'))
+const ActivityList = lazyView(() => import('./views/Activity.jsx'))
 const GtProgram = lazyView(() => import('./views/GtProgram.jsx'))
 const Connect = lazyView(() => import('./views/Connect.jsx'))
 const Measurements = lazyView(() => import('./views/Measurements.jsx'))
@@ -421,7 +424,9 @@ function Shell() {
   }, [inWorkout])
   // The chat owns the bottom of the screen as well: its composer sits where the tabs would be.
   // The first-launch card has no tabs either: they changed the route behind it.
-  const noTabs = inWorkout || loc.pathname === '/coach' || loc.pathname.startsWith('/chat/') || needsMobileOnboarding || permSteps
+  // GymTrack: an account without a username chooses one before anything else.
+  const needsHandle = useNeedsHandle()
+  const noTabs = needsHandle || inWorkout || loc.pathname === '/coach' || loc.pathname.startsWith('/chat/') || loc.pathname.startsWith('/p/') || needsMobileOnboarding || permSteps
 
   const authed = user || isGuest
   // The first setup is through (sign-in or "Use on this device", and the phone's permission
@@ -430,7 +435,7 @@ function Shell() {
   // screen settles (lib/tour-offer.js): never over a sheet, a dialog or a workout, never right
   // after a tap, and only once the copy is the account's own.
   const tour = useTour()
-  const setupDone = authed && ready && !needsMobileOnboarding && !permSteps
+  const setupDone = authed && ready && !needsMobileOnboarding && !permSteps && !needsHandle
   // Google Play: the one-time offer of sharper animations, once set up and not mid-workout.
   useAnimOffer(setupDone && !inWorkout)
   // A tapped NFC sticker (components/Nfc.jsx): one that opened the app waits for the setup.
@@ -448,9 +453,9 @@ function Shell() {
     </div>
   )
 
-  const view = l => (!authed ? <Login /> : needsMobileOnboarding ? <MobileOnboarding /> : permSteps ? <PermissionSteps /> : (
+  const view = l => (!authed ? <Login /> : needsMobileOnboarding ? <MobileOnboarding /> : permSteps ? <PermissionSteps /> : needsHandle ? <HandleGate /> : (
     <Routes location={l}>
-      <Route path="/home" element={<Home />} />
+      <Route path="/home" element={<Feed />} />
       {/* A module switched off (Settings → Modules, lib/modules.js) takes its screens with it: the
           route falls through to the catch-all redirect below. The data stays where it is. */}
       {isOn(S, 'checkin') && <Route path="/checkin" element={<CheckIn />} />}
@@ -494,6 +499,8 @@ function Shell() {
       <Route path="/profile" element={<Profile />} />
       {user && !MOBILE && <Route path="/people" element={<People />} />}
       {user && !MOBILE && <Route path="/u/:id" element={<Person />} />}
+      {user && !MOBILE && <Route path="/p/:id" element={<Post />} />}
+      {user && !MOBILE && <Route path="/activity" element={<ActivityList />} />}
       {user && <Route path="/trainer" element={<Trainer />} />}
       {user && <Route path="/trainer/m/:id" element={<Trainer />} />}
       <Route path="*" element={<Navigate to="/home" replace />} />

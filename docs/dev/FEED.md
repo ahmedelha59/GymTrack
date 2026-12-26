@@ -1,7 +1,9 @@
-# GymTrack: the news feed on Home (next project)
+# GymTrack: the news feed on Home
 
 Asked for on 2026-12-24. Home becomes the feed; what Home shows today moves to the Profile tab.
-Nothing here is built yet. The open points at the end are the owner's to settle.
+Built, except photos: `views/Feed.jsx`, `views/Post.jsx`, `views/Activity.jsx`, `views/MySpace.jsx`
+(the former Home), `lib/feed.ts`, `lib/social.js`, `netlify/social-core.mjs`. Needs the migration
+`supabase/migrations/0011_feed.sql` before the code is deployed.
 
 ## Screens
 
@@ -14,8 +16,8 @@ Nothing here is built yet. The open points at the end are the owner's to settle.
 5. End of the feed: "You are up to date", then Find people. No endless scroll of strangers.
 
 **Profile, two parts**
-- *My day* (only me): week, today's session, food, weight, Spotify, shortcuts: today's Home, as is.
-- *Showcase* (what others see): lifts, activity, posts, records.
+- *Mon espace*, marked "Privé" (only me): week, today's session, food, weight, Spotify, shortcuts: today's Home, as is.
+- *Vitrine*, marked "Public", or "Abonnés" on a private account (what others see): lifts, activity, posts, records.
 
 **A post on its own** (`/p/:id`): what a notification or a shared link opens, comments unfolded.
 
@@ -37,19 +39,25 @@ grouped ("Mehdi and 2 others"). Unread ones carry a dot.
 
 - `GET /api/social/feed?before=` : posts of followed people, gymbros and mine, with author cards,
   reaction and comment counts. The tables exist (0010); an index on `posts (created_at)` may help.
-- `GET /api/social/activity` and a "seen at" date. `post_reactions` has no date today, so this needs
-  a migration.
+- `GET /api/social/activity` and a "seen at" date (`POST /api/social/seen`); reactions are dated since 0011.
+- `POST /api/social/hide`: out of my feed, or out of my suggestions.
 - `GET /api/social/post?id=`.
 
-## Order of work
+## Speed
 
-1. Post page, activity bell, notifications that open the right post.
-2. Feed and its empty states, people cards.
-3. Home moves into the profile; tour, shortcuts, default screen and tests follow.
-4. Photos in a post: storage, resizing on the phone, a report button, deletion with the account.
+The database is in Ireland, Netlify runs the function in Ohio (choosing the region needs its Pro
+plan). Measured 2026-12-25: two calls in a row from the function take 0.8 s. So:
+
+- A route asks everything it can at once (`Promise.all`); `social-core.test.mjs` counts the waits.
+- What was read is kept on the device and shown first (`kept` in `lib/social.js`, `gt_feed:`), then
+  brought up to date. Signing out clears both.
+
+## Left to do
+
+- Better suggestions, from who follows whom.
+- Photos in a post: storage, resizing on the phone, a report button, deletion with the account.
 
 ## To settle
 
-- Names of the two parts of the profile.
-- Whether the app opens on the feed, or on *My day* for those who prefer it.
-- Whether a finished workout is still published by hand only (today's rule) once the feed exists.
+- (Settled 2026-12-24: the two parts are "Mon espace" and "Vitrine", with who sees them on the button.)
+- (Settled with the mock-up, 2026-12-24: the app opens on the feed, and nothing is published by itself.)

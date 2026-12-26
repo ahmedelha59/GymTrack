@@ -1,18 +1,25 @@
 // GymTrack: the parts a social profile is made of (docs/dev/SOCIAL_PROFILES.md), shared by mine
 // (views/Profile.jsx) and someone else's (views/Person.jsx).
-import { useEffect, useState } from 'react'
+import { useMemo, useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { Button, Segmented, TextField } from './ui.jsx'
 import Icon from './Icon.jsx'
 import PersonFace from './PersonFace.jsx'
-import { menuSheet, confirmSheet } from '../sheets.jsx'
-import { POST_REACTIONS, useSocial, react, loadComments, comment, deleteComment, deletePost, report, socialError, loadPeople } from '../lib/social.js'
+import LineChart from './LineChart.jsx'
+import { AvatarFace } from './Avatar.jsx'
+import { menuSheet, confirmSheet, workoutDetailSheet } from '../sheets.jsx'
+import { POST_REACTIONS, useSocial, react, comment, deleteComment, deletePost, patchPost, report, block, hide, isGymbro, socialError, loadPeople } from '../lib/social.js'
+import { FollowButton, GymbroTag, writeTo } from './Gymbro.jsx'
+import { liftHistory, workoutOfLift, routineFromPost } from '../lib/feed.ts'
+import { bestSet } from '../lib/chat-perf.js'
 import { liftFigure, liftText, GRID_WEEKS } from '../lib/social-stats.ts'
 import { LEVEL_NAME } from '../lib/strength-level.js'
 import { exName } from '../lib/wrapped-cards.js'
-import { fmtChatTimestamp, fmtDate } from '../lib/format.ts'
-import { t, tn } from '../lib/i18n.js'
+import { fmtAgo, fmtDate } from '../lib/format.ts'
+import { FounderTag, founder } from './Handle.jsx'
+import { t, tn, dateLocale } from '../lib/i18n.js'
 
 export const fail = e => useUI.getState().toast(socialError(e))
 export const liftName = l => l.n || exName(l.id, l.id)
@@ -21,31 +28,61 @@ export const liftLine = l => liftText(l, reps)
 const n = v => Number(v || 0).toLocaleString()
 
 /** Picture, counts, bio, and the two badges. */
-export function ProfileHead({ face, name, counts, bio, streak, level }) {
+export function ProfileHead({ face, name, counts, bio, streak, level, tag }) {
   return <>
     <div className="pf-who">
       {face}
       <div className="pf-counts">{counts.map(c => {
-        const body = <><b>{n(c.n)}</b><span>{c.label}</span></>
+        const body = <><b>{c.n === undefined ? '–' : n(c.n)}</b><span>{c.label}</span></>
         return c.onClick ? <button key={c.label} type="button" onClick={c.onClick}>{body}</button> : <div key={c.label}>{body}</div>
       })}</div>
     </div>
     {name && <div className="pf-name">{name}</div>}
     {bio && <p className="pf-bio">{bio}</p>}
-    {(streak > 0 || level) && <div className="pf-tags">
+    {(streak > 0 || level || tag) && <div className="pf-tags">
+      {tag}
       {streak > 0 && <span className="pf-tag"><Icon name="flame" className="fl" />{tn('{0} week', '{0} weeks', streak)}</span>}
       {level && <span className="pf-tag"><Icon name="medal" className="md" />{t(LEVEL_NAME[level])}</span>}
     </div>}
   </>
 }
 
-/** The three lifts, big. */
-export function LiftsBand({ lifts }) {
+/** The three lifts, big. A tap opens where each comes from. */
+export function LiftsBand({ lifts, onOpen }) {
   if (!lifts?.length) return null
   return <div className="pf-lifts" style={{ '--n': lifts.length }}>{lifts.map(l => {
     const f = liftFigure(l)
-    return <div key={l.id}><b>{f.big}<small>{f.unit === 'reps' ? t('reps') : f.unit}</small></b><span>{liftName(l)}</span></div>
+    return <button key={l.id} type="button" onClick={() => onOpen(l)}><b>{f.big}<small>{f.unit === 'reps' ? t('reps') : f.unit}</small></b><span>{liftName(l)}</span></button>
   })}</div>
+}
+
+const gain = l => (l.up ? `+${n(l.up)} ${l.u}` : l.upr ? '+' + reps(l.upr) : '')
+
+/** One lift: how it grew, for mine; next to mine, for someone else's. */
+export const liftSheet = o => useUI.getState().openSheet(close => <Lift {...o} close={close} />)
+function Lift({ lift: l, who, post, nav, close }) {
+  const S = useStore(s => s.S)
+  const points = useMemo(() => liftHistory(S, l.id), [S.workouts, l.id])   // eslint-disable-line react-hooks/exhaustive-deps
+  const w = who ? null : workoutOfLift(S, l)
+  const mine = useMemo(() => {
+    let best = null
+    if (who) for (const x of S.workouts || []) {
+      const b = bestSet((x.entries || []).find(e => e.id === l.id))
+      if (b && (!best || b.w > best.w || (b.w === best.w && (b.r || 0) > (best.r || 0)))) best = b
+    }
+    return best && liftLine({ ...l, w: best.w, r: best.r || undefined, sec: best.r ? undefined : best.sec || undefined, u: S.unit === 'lb' ? 'lb' : 'kg' })
+  }, [who, S.workouts, l])   // eslint-disable-line react-hooks/exhaustive-deps
+  return <>
+    <h3>{liftName(l)}</h3>
+    <div className="pf-big">{liftLine(l)}</div>
+    <div className="muted small">{[who, l.d && fmtDate(l.d, true), gain(l)].filter(Boolean).join(' · ')}</div>
+    {who && <div className="pf-mine"><span>{t('Your best')}</span><b>{mine || t('Not done yet')}</b></div>}
+    {points.length > 1 && <>
+      {who && <div className="lbl2 pf-mine-t">{t('Your progress')}</div>}
+      <LineChart points={points} h={140} unit={l.w > 0 ? l.u : l.r ? t('reps') : 's'} ariaLabel={t('Your progress')} />
+    </>}
+    {(w || post) && <div className="pf-acts"><Button variant="primary" onClick={() => { close(); if (w) workoutDetailSheet(w); else nav('/p/' + post) }}>{t('See the workout')}</Button></div>}
+  </>
 }
 
 const hours = min => (min >= 60 ? `${Math.floor(min / 60)} h${min % 60 ? ' ' + String(min % 60).padStart(2, '0') : ''}` : `${min} min`)
@@ -69,13 +106,13 @@ export function ActivityCard({ stats }) {
   </div>
 }
 
-export function RecordRows({ recs }) {
+export function RecordRows({ recs, onOpen }) {
   if (!recs?.length) return <div className="empty">{t('No records yet.')}</div>
-  return <div className="list">{recs.map(l => <div key={l.id} className="item pf-rec">
+  return <div className="list">{recs.map(l => <button key={l.id} type="button" className="item pf-rec" onClick={() => onOpen(l)}>
     <Icon name="trophy" className="gold" />
-    <div className="grow"><div className="tt">{liftName(l)}</div>{l.d && <div className="muted small">{fmtDate(l.d, true)}</div>}</div>
-    <b>{liftLine(l)}</b>
-  </div>)}</div>
+    <span className="grow"><span className="tt">{liftName(l)}</span>{l.d && <span className="muted small">{fmtDate(l.d, true)}</span>}</span>
+    <b>{liftLine(l)}</b><Icon name="chevronRight" className="chev" />
+  </button>)}</div>
 }
 
 const REASONS = [['spam', () => t('Spam')], ['abuse', () => t('Insults or harassment')], ['fake', () => t('Fake profile or fake lifts')], ['other', () => t('Something else')]]
@@ -89,92 +126,149 @@ export function reportSheet(what) {
   })
 }
 
-function Comments({ post, onCount }) {
+/** The comments of a post, and the field that stays under the thumb. `reload` reads them again. */
+export function Comments({ post, list, reload }) {
   const nav = useNavigate()
-  const [list, setList] = useState(null)
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
-  const load = () => loadComments(post.id).then(l => { setList(l); onCount(l.length) })
-  useEffect(() => { load().catch(e => { setList([]); fail(e) }) }, [post.id])   // eslint-disable-line react-hooks/exhaustive-deps
   const send = async ev => {
     ev.preventDefault()
     const v = text.trim()
     if (!v || busy) return
     setBusy(true)
-    try { await comment(post.id, v); setText(''); await load() } catch (e) { fail(e) } finally { setBusy(false) }
+    try { await comment(post.id, v); setText(''); await reload() } catch (e) { fail(e) } finally { setBusy(false) }
   }
-  const me = useSocial(s => s.uid)
+  const me = useStore(s => s.user?.id)
+  const known = useSocial(s => s.me)
   const menu = c => menuSheet({ title: c.by.handle, items: [
-    c.del && { icon: 'trash', danger: true, label: t('Delete the comment'), onClick: () => deleteComment(c.id).then(load).catch(fail) },
+    c.del && { icon: 'trash', danger: true, label: t('Delete the comment'), onClick: () => deleteComment(c.id).then(reload).catch(fail) },
     c.by.id !== me && { icon: 'flag', label: t('Report'), onClick: () => reportSheet({ uid: c.by.id, comment: c.id }) },
   ] })
-  return <div className="pf-com">
-    {list == null ? <div className="muted small">{t('Loading…')}</div> : list.map(c => <div key={c.id} className="pf-com-r">
-      <PersonFace id={c.by.id} name={c.by.handle} av={c.by.av} className="chat-face sm" />
-      <div className="grow"><button type="button" className="pf-com-n" onClick={() => c.by.id !== me && nav('/u/' + c.by.id)}>{c.by.handle}</button> <bdi>{c.body}</bdi></div>
-      <button type="button" className="pf-com-m" aria-label={t('More')} onClick={() => menu(c)}><Icon name="more" /></button>
-    </div>)}
-    <form className="pf-com-f" onSubmit={send}>
-      <TextField value={text} maxLength={500} onChange={e => setText(e.target.value)} placeholder={t('Write a comment…')} aria-label={t('Comment')} />
-      <button type="submit" className="iconbtn" disabled={busy || !text.trim()} aria-label={t('Send')}><Icon name="arrowUp" /></button>
-    </form>
-  </div>
+  return <>
+    <div className="pf-com">
+      {!list.length ? <p className="muted small">{t('No comments yet. Say something.')}</p> : list.map(c => <div key={c.id} className="pf-com-r">
+        <PersonFace id={c.by.id} name={c.by.handle} av={c.by.av} className="chat-face sm" />
+        <div className="grow"><button type="button" className="pf-com-n" onClick={() => nav(c.by.id === me ? '/profile?part=show' : '/u/' + c.by.id)}>{c.by.handle}</button> <bdi>{c.body}</bdi><div className="muted small">{fmtAgo(c.at)}</div></div>
+        <button type="button" className="pf-com-m" aria-label={t('More')} onClick={() => menu(c)}><Icon name="more" /></button>
+      </div>)}
+    </div>
+    <div className="pf-com-bar">{known === null
+      ? <Button variant="primary" onClick={() => profileEditSheet()}>{t('Create your profile to comment')}</Button>
+      : <form className="pf-com-f" onSubmit={send}>
+        <TextField id="pf-com-t" value={text} maxLength={500} onChange={e => setText(e.target.value)} placeholder={t('Write a comment…')} aria-label={t('Comment')} />
+        <button type="submit" className="iconbtn" disabled={busy || !text.trim()} aria-label={t('Send')}><Icon name="arrowUp" /></button>
+      </form>}</div>
+  </>
 }
 
-/** One published workout. */
-export function PostCard({ post, who, face, mine, onGone }) {
-  const d = post.data || {}
-  const [re, setRe] = useState(post.re || {})
-  const [my, setMy] = useState(post.my || [])
-  const [open, setOpen] = useState(false)
-  const [all, setAll] = useState(false)
-  const [com, setCom] = useState(post.com || 0)
-  const tap = async e => {
-    const on = !my.includes(e)
-    const apply = v => { setMy(m => (v ? [...m, e] : m.filter(x => x !== e))); setRe(r => ({ ...r, [e]: Math.max(0, (r[e] || 0) + (v ? 1 : -1)) })) }
-    apply(on)
-    try { await react(post.id, e, on) } catch (x) { apply(!on); fail(x) }
+/** Copies someone's workout into my routines, with my own weights. */
+function CopyWorkout({ post, handle }) {
+  const nav = useNavigate()
+  const [id, setId] = useState('')
+  const copy = () => {
+    const { S, update } = useStore.getState()
+    const { routine, missing } = routineFromPost(S, post.data, (post.data.title || t('Workout')) + ' · ' + handle)
+    if (!routine) { useUI.getState().toast(t('None of these exercises are in your library.')); return }
+    update(s => { s.routines.push(routine) })
+    setId(routine.id)
+    useUI.getState().toast(missing ? t('Added to your routines. Left out, not in your library: {0}', missing) : t('Added to your routines, with your own weights.'))
   }
-  const menu = () => menuSheet({ title: d.title || t('Workout'), items: mine
+  return id ? <Button className="grey pf-copy" icon="check" onClick={() => nav('/plan/r/' + id)}>{t('Open the routine')}</Button>
+    : <Button className="grey pf-copy" icon="plus" onClick={copy}>{t('Add to my routines')}</Button>
+}
+
+/** One published workout. `page`: on its own screen, everything open. `inFeed`: its author can be
+ *  put aside. `by`: { id, handle, av }. */
+export function PostCard({ post, by, mine, page, inFeed, onGone, onComment }) {
+  const nav = useNavigate()
+  const d = post.data || {}
+  const re = post.re || {}, my = post.my || []
+  const [local, setLocal] = useState(null)
+  const cur = local || { re, my }
+  useEffect(() => setLocal(null), [post])
+  const tap = async e => {
+    const on = !cur.my.includes(e), was = cur
+    const next = { re: { ...cur.re, [e]: Math.max(0, (cur.re[e] || 0) + (on ? 1 : -1)) }, my: on ? [...cur.my, e] : cur.my.filter(x => x !== e) }
+    setLocal(next); patchPost(post.id, next)
+    try { await react(post.id, e, on) } catch (x) { setLocal(was); patchPost(post.id, was); fail(x) }
+  }
+  const gone = () => onGone?.(post.id)
+  const menu = () => menuSheet({ title: mine ? d.title || t('Workout') : by.handle, items: mine
     ? [{ icon: 'trash', danger: true, label: t('Remove from my profile'), onClick: () => confirmSheet({
         title: t('Remove this post?'), message: t('Its reactions and comments go with it. The workout stays in your history.'), confirmText: t('Remove'), danger: true,
-        onConfirm: () => deletePost(post.id).then(() => onGone?.(post.id)).catch(fail) }) }]
-    : [{ icon: 'flag', label: t('Report'), onClick: () => reportSheet({ uid: post.uid, post: post.id }) }] })
+        onConfirm: () => deletePost(post.id).then(gone).catch(fail) }) }]
+    : [
+      inFeed && { icon: 'bellSlash', label: t('Hide their posts from my feed'), sub: t('You still follow them. They are not told.'), onClick: () => hide(by.id, 'feed').then(() =>
+        useUI.getState().toast(t('{0} is out of your feed.', by.handle), { action: t('Undo'), onAction: () => hide(by.id, 'feed', false).then(() => onGone?.('', true)).catch(fail) })).catch(fail) },
+      { icon: 'flag', label: t('Report'), onClick: () => reportSheet({ uid: post.uid, post: post.id }) },
+      { icon: 'xmark', danger: true, label: t('Block'), onClick: () => blockAsk(by, gone) },
+    ] })
+  const prs = d.prs || [], ex = d.ex || []
+  const shown = page ? ex : ex.slice(0, 3)
   return <article className="pf-post">
     <div className="pf-by">
-      {face}
-      <div className="grow"><b>{who}</b><div className="muted small">{fmtChatTimestamp(post.at)}{d.title ? ' · ' + d.title : ''}{post.audience === 'gymbros' ? ' · ' + t('Gymbros only') : ''}</div></div>
+      <button type="button" className="pf-by-m" onClick={() => nav(mine ? '/profile?part=show' : '/u/' + by.id)}>
+        {mine ? <AvatarFace name={by.handle} className="chat-face lg pf-face-s" /> : <PersonFace id={by.id} name={by.handle} av={by.av} className="chat-face lg" />}
+        <span className="grow"><span className="pf-nm"><b>{by.handle}</b>{founder(by) && <FounderTag />}</span><span className="muted small">{fmtAgo(post.at)}{d.title ? ' · ' + d.title : ''}{post.audience === 'gymbros' ? ' · ' + t('Gymbros only') : ''}</span></span>
+      </button>
       <button type="button" className="iconbtn plain" aria-label={t('More')} onClick={menu}><Icon name="more" /></button>
     </div>
     {post.body && <p dir="auto">{post.body}</p>}
-    {(d.prs || []).map(l => <div key={l.id} className="pf-pr">
-      <Icon name="trophy" className="gold" />
-      <div className="grow"><span>{liftName(l)}</span><b>{liftLine(l)}</b></div>
-      {(l.up || l.upr) && <em>+{l.up ? `${n(l.up)} ${l.u}` : reps(l.upr)}</em>}
-    </div>)}
+    {prs.length > 0 && <div className={'pf-prs' + (prs.length > 1 ? ' many' : '')}>{prs.map(l => <button key={l.id} type="button" onClick={() => liftSheet({ lift: mine ? { ...l, d: d.d } : l, who: mine ? '' : by.handle, post: mine || page ? '' : post.id, nav })}>
+      <span>{liftName(l)}</span><b>{liftLine(l)}</b>{gain(l) && <em>{gain(l)}</em>}
+    </button>)}</div>}
+    {ex.length > 0 && <>
+      <ul className="pf-ex">{shown.map((l, i) => <li key={l.id + i}><span>{liftName(l)}</span><b>{l.sets} × </b><span>{liftLine(l)}</span></li>)}</ul>
+      {ex.length > shown.length && <button type="button" className="pf-more" onClick={() => nav('/p/' + post.id)}>{tn('and {0} other exercise', 'and {0} other exercises', ex.length - shown.length)}</button>}
+      {!mine && <CopyWorkout post={post} handle={by.handle} />}
+    </>}
     <div className="pf-nums">
       {d.dur > 0 && <span>{t('Duration')} <b>{hours(d.dur)}</b></span>}
       {d.vol > 0 && <span>{t('Volume')} <b>{n(d.vol)} {d.unit}</b></span>}
       <span>{t('Sets')} <b>{n(d.sets)}</b></span>
     </div>
-    {!!d.ex?.length && <>
-      <button type="button" className="pf-more" aria-expanded={all} onClick={() => setAll(v => !v)}>{t('Exercises')} ({d.ex.length})<Icon name={all ? 'chevronUp' : 'chevronDown'} /></button>
-      {all && <ul className="pf-ex">{d.ex.map((l, i) => <li key={l.id + i}><span>{liftName(l)}</span><b>{l.sets} × </b><span>{liftLine(l)}</span></li>)}</ul>}
-    </>}
     <div className="pf-re">
-      {POST_REACTIONS.map(e => <button key={e} type="button" aria-pressed={my.includes(e)} aria-label={t('React {0}', e)} onClick={() => tap(e)}>{e}{re[e] > 0 && <span>{re[e]}</span>}</button>)}
-      <button type="button" aria-expanded={open} aria-label={t('Comments')} onClick={() => setOpen(v => !v)}><Icon name="chat" />{com > 0 && <span>{com}</span>}</button>
+      {POST_REACTIONS.map(e => <button key={e} type="button" aria-pressed={cur.my.includes(e)} aria-label={t('React {0}', e)} onClick={() => tap(e)}>{e}{cur.re[e] > 0 && <span>{cur.re[e]}</span>}</button>)}
+      <button type="button" aria-label={t('Comments')} onClick={() => (page ? onComment?.() : nav('/p/' + post.id))}><Icon name="chat" />{post.com > 0 && <span>{post.com}</span>}</button>
     </div>
-    {open && <Comments post={post} onCount={setCom} />}
   </article>
+}
+
+export const blockAsk = (p, done) => confirmSheet({
+  title: t('Block {0}?', p.handle), message: t('Neither of you will see the other’s profile, posts or comments, and your private chat stops. They are not told.'), confirmText: t('Block'), danger: true,
+  onConfirm: () => block(p.id).then(done).catch(fail) })
+
+/** Why someone is proposed (netlify/social-core.mjs suggest). */
+export function whyText(w) {
+  if (!w) return ''
+  if (w.k === 'follows') return t('Follows you')
+  if (w.k !== 'via' || !w.by?.length) return t('Public profile')
+  if (w.n > w.by.length) return t('Followed by {0}', tn('{1} and {0} other', '{1} and {0} others', w.n - w.by.length, w.by.join(', ')))
+  return t('Followed by {0}', new Intl.ListFormat(dateLocale(), { type: 'conjunction' }).format(w.by))
+}
+
+/** People I may know, to swipe through. */
+export function PeopleCards({ people, title, onFollow }) {
+  const nav = useNavigate()
+  if (!people?.length) return null
+  return <section className="fd-ppl" aria-label={title}>
+    <div className="fd-ppl-h"><h2>{title}</h2><button type="button" className="pf-more" onClick={() => nav('/people')}>{t('Show all')}</button></div>
+    <div className="fd-cards">{people.map(p => <div key={p.id} className="fd-pc">
+      <button type="button" className="fd-x" aria-label={t('Do not suggest {0} again', p.handle)} onClick={() => hide(p.id, 'suggest').catch(fail)}><Icon name="xmark" /></button>
+      <button type="button" className="fd-pc-m" onClick={() => nav('/u/' + p.id)}>
+        <PersonFace id={p.id} name={p.handle} av={p.av} className="chat-face fd-face" /><b>{p.handle}</b><span>{whyText(p.why)}</span>
+      </button>
+      <FollowButton p={p} nav={nav} onDone={onFollow} />
+    </div>)}</div>
+  </section>
 }
 
 /** A person in a list: the face and handle open the profile; `children` is what can be done. */
 export function PersonRow({ p, sub, onOpen, children }) {
   return <div className="item pf-person">
     <button type="button" className="pf-person-m" onClick={onOpen}>
-      <PersonFace id={p.id} name={p.handle} av={p.av} className="chat-face lg" />
-      <span className="grow"><b>{p.handle}</b>{(sub || p.bio) && <span className="muted small">{sub || p.bio}</span>}</span>
+      <PersonFace id={p.id} name={p.handle} av={p.av} className={'chat-face lg' + (founder(p) ? ' hd-gold' : '')} />
+      <span className="grow"><span className="pf-nm"><b>{p.handle}</b>{founder(p) ? <FounderTag /> : isGymbro(p) && <GymbroTag />}</span>{(sub || p.bio) && <span className="muted small">{sub || p.bio}</span>}</span>
     </button>
     {children}
   </div>
@@ -182,16 +276,21 @@ export function PersonRow({ p, sub, onOpen, children }) {
 
 /** Followers, or whom someone follows. */
 export function peopleSheet({ kind, uid, nav }) {
-  useUI.getState().openSheet(close => <People kind={kind} uid={uid} go={id => { close(); nav(id === useSocial.getState().uid ? '/profile' : '/u/' + id) }} />)
+  useUI.getState().openSheet(close => <People kind={kind} uid={uid} nav={x => { close(); nav(x) }} />)
 }
-function People({ kind, uid, go }) {
+function People({ kind, uid, nav }) {
+  const me = useStore(s => s.user?.id)
   const [list, setList] = useState(null)
   useEffect(() => { loadPeople(kind, uid).then(setList).catch(e => { setList([]); fail(e) }) }, [kind, uid])
   return <>
     <h3>{kind === 'following' ? t('Following') : t('Followers')}</h3>
     {list == null ? <div className="empty">{t('Loading…')}</div>
       : !list.length ? <div className="empty">{t('Nobody yet.')}</div>
-      : <div className="list">{list.map(p => <PersonRow key={p.id} p={p} onOpen={() => go(p.id)} />)}</div>}
+      : <div className="list">{list.map(p => <PersonRow key={p.id} p={p}
+        sub={isGymbro(p) ? '' : p.back ? t('Follows you') : uid === me && kind === 'following' ? t('Does not follow you yet') : ''}
+        onOpen={() => (p.bare ? writeTo(p.id, nav) : nav(p.id === me ? '/profile?part=show' : '/u/' + p.id))}>
+        {p.id !== me && <FollowButton p={p} nav={nav} />}
+      </PersonRow>)}</div>}
   </>
 }
 

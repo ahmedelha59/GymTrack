@@ -4306,9 +4306,7 @@ function Calendar({ start, close, help = false }) {
       aria-label={missed ? fmtDate(iso, true) + ': ' + t('Missed plan') : undefined} onClick={() => {
       // With the streak shown, a missed planned day first says what it meant; its line has the way in.
       if (missed && weeks) { setSelWkRaw(null); setSelDay(selDay === iso ? null : iso); return }
-      if (!ws) { close(); dayOverrideSheet(iso); return }
-      if (ws.length === 1) { close(); workoutDetailSheet(ws[0]); return }
-      close(); ui().openSheet(c2 => <><h3>{fmtDate(iso, true)}</h3><div className="list">{ws.map(w => <WorkoutRow key={w.id} w={w} onClick={() => { c2(); workoutDetailSheet(w) }} />)}</div></>)
+      close(); daySheet(iso)
     }}><span>{d}</span><i className={dotCls} /></button>)
     // The week's mark closes its row (the last row too, short as it may be: it sits in column 8).
     if (weeks && ((startOffset + d) % 7 === 0 || d === daysIn)) {
@@ -4341,6 +4339,14 @@ function Calendar({ start, close, help = false }) {
       onOpenDay={iso => { close(); dayOverrideSheet(iso) }} /></>}
     <div className="small dim" style={{ textAlign: 'center', marginTop: 10 }}>{t('Tap a trained day for details · tap any other day to plan a session')}</div>
   </>
+}
+/** What a tapped calendar day opens (the month calendar, the week strip): the session trained that
+    day, the list when there were several, and the day's plan when there was none. */
+export function daySheet(iso) {
+  const ws = S().workouts.filter(w => workoutDay(w) === iso)
+  if (!ws.length) return dayOverrideSheet(iso)
+  if (ws.length === 1) return workoutDetailSheet(ws[0])
+  return ui().openSheet(close => <><h3>{fmtDate(iso, true)}</h3><div className="list">{ws.map(w => <WorkoutRow key={w.id} w={w} onClick={() => { close(); workoutDetailSheet(w) }} />)}</div></>)
 }
 // `help` opens the streak's how-to even after "Got it" (Stats → the streak card's link).
 export const calendarSheet = (start, { help = false } = {}) => ui().openSheet(close => <Calendar start={start} close={close} help={help} />)

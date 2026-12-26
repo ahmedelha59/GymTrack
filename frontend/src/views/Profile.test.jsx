@@ -13,7 +13,7 @@ vi.mock('../lib/api.js', async original => ({ ...(await original()), api: vi.fn(
 }) }))
 import { DEF, useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
-import { useSocial } from '../lib/social.js'
+import { useSocial, warmMe, forgetFeed } from '../lib/social.js'
 import Profile from './Profile.jsx'
 import Person from './Person.jsx'
 import People from './People.jsx'
@@ -53,31 +53,72 @@ afterEach(async () => { await act(async () => root.unmount()); host.remove(); us
 describe('my profile', () => {
   it('signed out: my lifts and no call to the server', async () => {
     useStore.setState({ user: null })
-    await open('/profile')
+    await open('/profile?part=show')
     expect(host.querySelector('.pf-lifts').textContent).toContain('120')
     expect(btn('Create an account')).toBeTruthy()
     expect(server.calls).toEqual([])
   })
 
   it('making one: private or public has to be chosen, then it is sent without my body weight', async () => {
-    server.answer = (m, p, b) => (m === 'PUT' && p === '/api/social/me' ? { profile: { ...ME, ...b, stats: undefined } } : { profile: null })
-    await open('/profile')
+    server.answer = (m, p, b) => (m === 'PUT' && p === '/api/social/me' ? { profile: { ...ME, ...b, stats: undefined } } : p.startsWith('/api/handle') ? { ok: true } : { profile: null })
+    await open('/profile?part=show')
     await click(btn('Create my profile'))
+    const field = document.querySelector('#pf-handle')
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, 'Ahmed.Lift'); field.dispatchEvent(new Event('input', { bubbles: true })) })
+    await act(async () => { await new Promise(r => setTimeout(r, 450)) })
     await click(btn('Create my profile'))
     expect(document.querySelector('[role=alert]')).toBeTruthy()
     expect(sent('/api/social/me')).toEqual([])
     await click([...document.querySelectorAll('[role=radio]')][0])
     await click(btn('Create my profile'))
     const [b] = sent('/api/social/me')
-    expect(b).toMatchObject({ handle: 'ahmed', visibility: 'private' })
+    expect(b).toMatchObject({ handle: 'ahmed.lift', visibility: 'private' })
     expect(b.stats.best[0]).toMatchObject({ id: '0025', w: 120 })
     expect(JSON.stringify(b)).not.toContain('bodyweight')
-    expect(host.querySelector('h1').textContent).toBe('ahmed')
+    expect(host.querySelector('h1').textContent).toBe('ahmed.lift')
+    expect(host.querySelector('.hd-founder')).toBe(null)
   })
 
+  it('the founder’s says so', async () => {
+    server.answer = () => ({ profile: { ...ME, handle: 'CEO' } })
+    await open('/profile?part=show')
+    expect(host.querySelector('.hd-founder').textContent).toBe('Founder')
+  })
+
+  it('opens at once as last seen, then follows the server; signing out forgets it', async () => {
+    const answer = n => ({ profile: { ...ME, bio: 'Upper Lower', lifts: ['0025'] }, posts: [], followers: n, following: 10, requests: 0 })
+    const counts = () => [...host.querySelectorAll('.pf-counts b')].map(b => b.textContent)
+    let reply; server.answer = () => new Promise(r => { reply = () => r(answer(10)) })
+    // The very first time: dashes hold the place, and no other name shows meanwhile.
+    await open('/profile?part=show')
+    expect(counts()).toEqual(['2', '–', '–'])
+    expect(host.querySelector('h1').textContent.trim()).toBe('')
+    reply(); await settle(); expect(counts()).toEqual(['2', '10', '10'])
+    // The app started again: the server has not answered, and all is there.
+    await act(async () => root.render(<i />))
+    useSocial.setState({ uid: '', me: undefined, posts: null, followers: undefined, following: undefined })
+    expect(warmMe('me')).toBe(true)
+    server.answer = () => new Promise(r => { reply = () => r(answer(11)) })
+    await open('/profile?part=show')
+    expect(counts()).toEqual(['2', '10', '10'])
+    expect(host.querySelector('h1').textContent).toBe('ahmed')
+    expect(host.querySelector('.pf-bio').textContent).toBe('Upper Lower')
+    reply(); await settle(); expect(counts()[1]).toBe('11')
+    expect(warmMe('someone else')).toBe(false); expect(useSocial.getState().me).toBe(undefined)
+    await act(async () => forgetFeed()); expect(warmMe('me')).toBe(false)
+  })
+
+  it('a tap on my face opens the picture sheet', async () => {
+    await open('/profile?part=show')
+    await act(async () => host.querySelector('.pf-who .av-edit-face').click())
+    const sheet = [...document.querySelectorAll('.sheet')].at(-1)
+    expect(sheet.textContent).toContain('Choose a photo')
+    expect(sheet.textContent).toContain('Pick an icon')
+    expect(sheet.querySelector('input[type=file]').accept).toBe('image/*')
+  })
   it('offline: my numbers stay, with a word about the rest', async () => {
     server.answer = () => { throw new Error('down') }
-    await open('/profile')
+    await open('/profile?part=show')
     expect(host.querySelector('.pf-lifts')).toBeTruthy()
     expect(host.querySelector('.pf-off')).toBeTruthy()
     expect(btn('Create my profile')).toBeFalsy()
@@ -85,7 +126,7 @@ describe('my profile', () => {
 
   it('publishes a workout with its records, and nothing else unless asked', async () => {
     server.answer = (m, p, b) => (p === '/api/social/post' ? { post: { id: 'p', uid: 'me', body: b.body, data: b.data, audience: b.audience, at: new Date().toISOString(), re: {}, my: [], com: 0 } } : { profile: ME, posts: [], followers: 3, following: 2, requests: 0 })
-    await open('/profile')
+    await open('/profile?part=show')
     await act(async () => { await publishSheet('b') })
     await settle()
     await click([...document.querySelectorAll('.sheet button')].find(b => b.textContent === 'Publish'))
@@ -97,7 +138,7 @@ describe('my profile', () => {
 })
 
 describe('someone else', () => {
-  const card = { id: 'u2', handle: 'yanis', bio: '', rel: '', gymbro: false, n: 10, followers: 1, following: 1 }
+  const card = { id: 'u2', handle: 'yanis', bio: '', rel: '', n: 10, followers: 1, following: 1 }
   it('private: only the card, and a follow is a request', async () => {
     let rel = ''
     server.answer = (m, p) => { if (p === '/api/social/follow') { rel = 'pending'; return { rel } } return p.startsWith('/api/social/profile') ? { ...card, rel, priv: true, full: false } : { profile: ME } }
@@ -108,14 +149,39 @@ describe('someone else', () => {
     expect(btn('Requested')).toBeTruthy()
   })
 
-  it('public: our lifts side by side; challenging only between gymbros', async () => {
+  it('public: our lifts side by side', async () => {
     const act8 = Array(8).fill(0)
     const stats = { n: 10, streak: 0, unit: 'kg', best: [{ id: '0025', w: 130, u: 'kg', r: 1 }], recs: [], act: { dur: act8, vol: act8, reps: act8 }, days: '0'.repeat(126) }
-    let gymbro = false
-    server.answer = (m, p) => (p.startsWith('/api/social/profile') ? { ...card, gymbro, full: true, stats, lifts: [], posts: [] } : { profile: ME })
+    server.answer = (m, p) => (p.startsWith('/api/social/profile') ? { ...card, full: true, stats, lifts: [], posts: [] } : { profile: ME })
     await open('/u/u2')
     expect([...host.querySelectorAll('.pf-vs-r b')].map(b => [b.textContent, b.className])).toEqual([['120 kg × 1', ''], ['130 kg × 1', 'w']])
     expect(btn('Challenge')).toBeFalsy()
+  })
+
+  it('following back makes us gymbros: said once, then we can write, train and challenge', async () => {
+    let rel = ''
+    server.answer = (m, p) => {
+      if (p === '/api/social/follow') { rel = 'ok'; return { rel, gymbro: true } }
+      if (p === '/api/social/unfollow') { rel = ''; return { rel } }
+      if (p === '/api/gymbros') return { gymbros: [] }
+      return p.startsWith('/api/social/profile') ? { ...card, rel, back: true, full: true, posts: [] } : { profile: ME }
+    }
+    await open('/u/u2')
+    expect(host.querySelector('.pf-tags').textContent).toBe('Follows you')
+    expect(host.querySelector('.gb-hint')).toBeTruthy()
+    await click(btn('Follow back'))
+    expect(document.querySelector('.gb-join h3').textContent).toBe('You are gymbros')
+    await click(btn('Later'))
+    expect(document.querySelector('.gb-join')).toBeFalsy()
+    expect(host.querySelector('.pf-tags').textContent).toBe('Gymbro')
+    expect(['Message', 'Train', 'Challenge'].map(x => !!btn(x))).toEqual([true, true, true])
+    // Stopping says what it ends before it does.
+    await click(btn('More')); await click([...document.querySelectorAll('.menu-item')].find(x => x.textContent.includes('Unfollow')))
+    expect(document.body.textContent).toContain('You will not be gymbros any more.')
+    expect(sent('/api/social/unfollow')).toEqual([])
+    await click(btn('Unfollow'))
+    expect(sent('/api/social/unfollow')).toEqual([{ id: 'u2' }])
+    expect(btn('Message')).toBeFalsy()
   })
 })
 
@@ -125,4 +191,15 @@ it('finding people: accepting a request takes it off the list', async () => {
   await click(btn('Accept'))
   expect(sent('/api/social/accept')).toEqual([{ id: 'r' }])
   expect(host.textContent).not.toContain('mehdi')
+})
+
+it('my followers: a gymbro gets a message, someone I do not follow a follow back', async () => {
+  const people = [{ id: 'g', handle: 'sarah', bio: 'Upper lower', rel: 'ok', back: true }, { id: 'n', handle: 'Karim', bare: true, rel: 'ok', back: true }, { id: 'f', handle: 'lucas', rel: '', back: true }]
+  server.answer = (m, p) => (p.startsWith('/api/social/people') ? { people } : p === '/api/chat/dm' ? { id: 'c1' } : { profile: ME, posts: [], followers: 3, following: 2, requests: 0 })
+  await open('/profile?part=show')
+  await click([...host.querySelectorAll('.pf-counts button')][1])
+  const rows = [...document.querySelectorAll('.sheet .pf-person')].map(r => [r.querySelector('b').textContent, !!r.querySelector('.gb-tag'), r.querySelector('.pf-follow').textContent])
+  expect(rows).toEqual([['sarah', true, 'Message'], ['Karim', true, 'Message'], ['lucas', false, 'Follow back']])
+  await click(document.querySelector('.sheet .pf-follow'))
+  expect(sent('/api/chat/dm')).toEqual([{ to: 'g' }])
 })

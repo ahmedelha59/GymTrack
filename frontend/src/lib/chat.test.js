@@ -54,6 +54,7 @@ describe('realtime protocol', () => {
     const j = joinMsg('realtime:chat_messages', 'chat_messages', 'tok', '1')
     expect(j.event).toBe('phx_join')
     expect(j.payload.access_token).toBe('tok')
+    expect(j.payload.config.private).toBe(true)
     expect(j.payload.config.postgres_changes).toEqual([{ event: '*', schema: 'public', table: 'chat_messages' }])
   })
   it('reads a change out of a frame, and nothing out of others', () => {
@@ -134,7 +135,10 @@ describe('a workout to share', () => {
 })
 
 // GymTrack: messages shown at once, and the live channel.
-const { onBroadcast } = await import('./chat.js')
+const { onBroadcast, dropUnsaved, UNSAVED_MS } = await import('./chat.js')
+const DM = [{ id: 'c1', kind: 'dm', members: [{ id: 'bro' }] }]
+const GROUP = [{ id: 'c1', kind: 'group', members: [{ id: 'bro' }, { id: 'sis' }] }]
+const T0 = Date.parse('2026-12-22T10:00:00.000Z')
 describe('a message on its way', () => {
   it('the saved one takes the place of the pending one, same author and text', () => {
     const tmp = { id: 'tmp-1', c: 'c1', uid: 'me', kind: 'text', body: 'Salut', created: '2026-12-22T10:00:00.000Z', pending: true }
@@ -143,20 +147,34 @@ describe('a message on its way', () => {
     expect(mergeMsg([tmp], { ...saved, body: 'Autre' }).map(x => x.id)).toEqual(['tmp-1', 'm1'])
   })
   it('a broadcast message shows at once, and not again once the saved one is here', () => {
-    const st = { me: 'me', msgs: { c1: [] }, typing: { c1: { uid: 'bro', until: 1 } } }
+    const st = { me: 'me', convs: DM, msgs: { c1: [] }, typing: { c1: { uid: 'bro', until: 1 } } }
     const b = { event: 'msg', payload: { cid: 'x', uid: 'bro', body: 'On y va ?', created: '2026-12-22T10:00:00.000Z' } }
-    const next = onBroadcast(st, 'c1', b, 0)
+    const next = onBroadcast(st, 'c1', b, T0)
     expect(next.msgs.c1).toHaveLength(1)
     expect(next.msgs.c1[0]).toMatchObject({ uid: 'bro', body: 'On y va ?', pending: true })
     expect(next.typing.c1).toBeUndefined()
     const saved = { id: 'm1', c: 'c1', uid: 'bro', kind: 'text', body: 'On y va ?', created: '2026-12-22T10:00:00.300Z' }
-    expect(onBroadcast({ ...st, msgs: { c1: [saved] } }, 'c1', b, 0)).toBeNull()
+    expect(onBroadcast({ ...st, msgs: { c1: [saved] } }, 'c1', b, T0)).toBeNull()
     expect(mergeMsg(next.msgs.c1, saved)).toEqual([saved])
   })
   it('typing from someone else is kept a few seconds; my own echo is ignored', () => {
-    const st = { me: 'me', msgs: {}, typing: {} }
+    const st = { me: 'me', convs: GROUP, msgs: {}, typing: {} }
     expect(onBroadcast(st, 'c1', { event: 'typing', payload: { uid: 'bro' } }, 1000).typing.c1).toEqual({ uid: 'bro', until: 5000 })
     expect(onBroadcast(st, 'c1', { event: 'typing', payload: { uid: 'me' } }, 1000)).toBeNull()
+  })
+  it('nobody can speak as someone else: a private chat has one other person, a group waits for the saved message', () => {
+    const msg = uid => ({ event: 'msg', payload: { cid: 'x', uid, body: 'Envoie-moi ton code', created: '2026-12-22T10:00:00.000Z' } })
+    const dm = { me: 'me', convs: DM, msgs: { c1: [] }, typing: {} }
+    expect(onBroadcast(dm, 'c1', msg('support'), T0).msgs.c1[0].uid).toBe('bro')
+    expect(onBroadcast({ ...dm, convs: GROUP }, 'c1', msg('sis'), T0)).toBeNull()
+    expect(onBroadcast({ ...dm, convs: GROUP }, 'c1', { event: 'typing', payload: { uid: 'stranger' } }, T0)).toBeNull()
+    expect(onBroadcast({ ...dm, convs: null }, 'c1', msg('bro'), T0)).toBeNull()
+  })
+  it('a message announced but never saved goes away', () => {
+    const st = { me: 'me', convs: DM, msgs: { c1: [] }, typing: {} }
+    const next = { ...st, ...onBroadcast(st, 'c1', { event: 'msg', payload: { cid: 'x', body: 'yo', created: '2026-12-22T10:00:00.000Z' } }, T0) }
+    expect(dropUnsaved(next, 'c1', T0 + 1000)).toBeNull()
+    expect(dropUnsaved(next, 'c1', T0 + UNSAVED_MS).msgs.c1).toEqual([])
   })
 })
 

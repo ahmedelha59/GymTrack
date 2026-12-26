@@ -1,9 +1,9 @@
 // node --test duo-core.test.mjs   (a tiny PostgREST in memory: no network, no keys)
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { makeDuo, cleanLive, cleanInviteCode, newInviteCode, pairOf } from './duo-core.mjs'
+import { makeDuo, cleanLive, cleanInviteCode, newInviteCode } from './duo-core.mjs'
 
-const PK = { gymbro_invites: ['code'], gymbros: ['a', 'b'], live_sessions: ['uid'] }
+const PK = { gymbro_invites: ['code'], follows: ['follower', 'followee'], live_sessions: ['uid'], social_profiles: ['uid'] }
 const USERS = [
   { id: '1aaa', email: 'ahmed@x.test', user_metadata: { name: 'Ahmed' } },
   { id: '2bbb', email: 'karim@x.test', user_metadata: { name: 'Karim' } },
@@ -11,7 +11,7 @@ const USERS = [
 ]
 
 function fakeRest(users = USERS) {
-  const tables = { gymbro_invites: [], gymbros: [], live_sessions: [] }
+  const tables = { gymbro_invites: [], follows: [], live_sessions: [], social_profiles: [] }
   const keyOf = (t, row) => PK[t].map(k => row[k] ?? '').join('|')
   const test1 = (row, col, op, val) => {
     const v = row[col]
@@ -31,6 +31,10 @@ function fakeRest(users = USERS) {
     const u = new URL('http://x' + path)
     if (u.pathname === '/auth/v1/admin/users') return { ok: true, status: 200, body: { users } }
     const t = u.pathname.replace('/rest/v1/', '')
+    if (t === 'rpc/gymbro_ids') {
+      const me = JSON.parse(init.body).u, on = (a, b) => tables.follows.some(f => f.follower === a && f.followee === b && f.status === 'ok')
+      return { ok: true, status: 200, body: users.map(x => x.id).filter(x => on(me, x) && on(x, me)) }
+    }
     const rows = tables[t]
     const params = [...u.searchParams]
     const method = init.method || 'GET'
@@ -55,7 +59,9 @@ function fakeRest(users = USERS) {
       return { ok: true, status: 200, body: [] }
     }
   }
-  return { tables, sbJson }
+  // Two who follow each other.
+  const pals = (a, b) => tables.follows.push({ follower: a, followee: b, status: 'ok' }, { follower: b, followee: a, status: 'ok' })
+  return { tables, sbJson, pals }
 }
 
 const json = (status, body) => ({ status, body })
@@ -66,34 +72,20 @@ test('invite codes: eight letters and digits, without the ones that look alike',
   const c = newInviteCode()
   assert.match(c, /^[A-HJ-NP-Z2-9]{8}$/)
   assert.equal(cleanInviteCode(' abcd-efgh '), 'ABCDEFGH')
-  assert.deepEqual(pairOf('b', 'a'), ['a', 'b'])
 })
 
-test('add by name asks, the other accepts, and both see each other as gymbros', async () => {
-  const { sbJson, tables } = fakeRest()
-  const duo = makeDuo({ sbJson })
-  const asked = await call(duo, 'POST /api/gymbros/add', '1aaa', { who: 'karim' })
-  assert.equal(asked.status, 200)
-  assert.deepEqual(asked.body.gymbro, { id: '2bbb', name: 'Karim', status: 'outgoing' })
-  assert.equal(tables.gymbros[0].status, 'pending')
-  assert.deepEqual((await call(duo, 'GET /api/gymbros', '2bbb')).body.gymbros, [{ id: '1aaa', name: 'Ahmed', status: 'incoming' }])
-  // Asking again from the same side changes nothing.
-  assert.equal((await call(duo, 'POST /api/gymbros/add', '1aaa', { who: 'Karim' })).body.gymbro.status, 'outgoing')
-  // The one who asked cannot accept for the other.
-  assert.equal((await call(duo, 'POST /api/gymbros/accept', '1aaa', { id: '2bbb' })).status, 404)
-  assert.equal((await call(duo, 'POST /api/gymbros/accept', '2bbb', { id: '1aaa' })).status, 200)
-  assert.deepEqual((await call(duo, 'GET /api/gymbros', '1aaa')).body.gymbros, [{ id: '2bbb', name: 'Karim', status: 'ok' }])
-})
-
-test('add by e-mail; asking someone who already asked you accepts; nobody and yourself are refused', async () => {
-  const { sbJson } = fakeRest()
-  const duo = makeDuo({ sbJson })
-  await call(duo, 'POST /api/gymbros/add', '3ccc', { who: 'AHMED@x.test' })
-  assert.equal((await call(duo, 'POST /api/gymbros/add', '1aaa', { who: 'yanis' })).body.gymbro.status, 'ok')
-  assert.equal((await call(duo, 'POST /api/gymbros/add', '1aaa', { who: 'nobody' })).body.code, 'not-found')
-  assert.equal((await call(duo, 'POST /api/gymbros/add', '1aaa', { who: 'Ahmed' })).body.code, 'self')
-  assert.equal((await call(duo, 'POST /api/gymbros/add', null, { who: 'Karim' })).status, 401)
-  // A friend's e-mail is never in the answers.
+test('gymbros are two who follow each other, by the handle they chose or their sign-up name', async () => {
+  const { sbJson, tables, pals } = fakeRest()
+  const duo = makeDuo({ sbJson, avatarsOf: async () => new Map([['3ccc', 'flame']]), avOf: a => a })
+  assert.deepEqual((await call(duo, 'GET /api/gymbros', '1aaa')).body.gymbros, [])
+  tables.follows.push({ follower: '1aaa', followee: '2bbb', status: 'ok' }, { follower: '2bbb', followee: '1aaa', status: 'pending' })
+  assert.deepEqual((await call(duo, 'GET /api/gymbros', '1aaa')).body.gymbros, [])
+  tables.follows[1].status = 'ok'
+  pals('1aaa', '3ccc')
+  tables.social_profiles.push({ uid: '2bbb', handle: 'krm.lift' })
+  assert.deepEqual((await call(duo, 'GET /api/gymbros', '1aaa')).body.gymbros, [{ id: '2bbb', name: 'krm.lift', handle: 'krm.lift' }, { id: '3ccc', name: 'Yanis', av: 'flame' }])
+  assert.deepEqual((await call(duo, 'GET /api/gymbros', '2bbb')).body.gymbros, [{ id: '1aaa', name: 'Ahmed' }])
+  assert.equal((await call(duo, 'GET /api/gymbros', null)).status, 401)
   assert.doesNotMatch(JSON.stringify((await call(duo, 'GET /api/gymbros', '1aaa')).body), /@/)
 })
 
@@ -105,7 +97,7 @@ test('an invite is used once and links the new account to whoever made it', asyn
   const inv = await duo.openInvite(code.toLowerCase())
   assert.equal(inv.from_uid, '1aaa')
   assert.equal(await duo.useInvite(inv, '2bbb'), true)
-  assert.equal(tables.gymbros[0].status, 'ok')
+  assert.deepEqual(tables.follows.map(f => [f.follower, f.followee, f.status]), [['1aaa', '2bbb', 'ok'], ['2bbb', '1aaa', 'ok']])
   assert.equal(await duo.openInvite(code), null)
   assert.equal(await duo.useInvite(inv, '3ccc'), false)
   assert.equal(await duo.openInvite('NOPE'), null)
@@ -124,7 +116,7 @@ test('invites: as many as wanted, each named, listed with who used it, cancelled
   const inv = await duo.openInvite(mehdi.code)
   await duo.useInvite(inv, '2bbb')
   const list = (await call(duo, 'GET /api/gymbros/invites', '1aaa')).body.invites
-  assert.deepEqual(list.map(x => [x.name, x.used, x.by || '']), [['Sam', false, ''], ['Mehdi', true, 'Karim']])
+  assert.deepEqual(list.map(x => [x.name, !!x.used, x.by || '', x.uid || '']), [['Sam', false, '', ''], ['Mehdi', true, 'Karim', '2bbb']])
   // Someone else sees none of them, and cannot cancel them.
   assert.deepEqual((await call(duo, 'GET /api/gymbros/invites', '3ccc')).body.invites, [])
   await call(duo, 'POST /api/gymbros/invite/cancel', '3ccc', { code: sam.code })
@@ -144,11 +136,10 @@ test('open invites are capped at thirty', async () => {
 })
 
 test('live sessions: only gymbros see them, stale ones disappear, finishing removes it', async () => {
-  const { sbJson } = fakeRest()
+  const { sbJson, tables, pals } = fakeRest()
   let now = Date.parse('2026-12-17T18:00:00Z')
   const duo = makeDuo({ sbJson, now: () => now })
-  await call(duo, 'POST /api/gymbros/add', '1aaa', { who: 'Karim' })
-  await call(duo, 'POST /api/gymbros/accept', '2bbb', { id: '1aaa' })
+  pals('1aaa', '2bbb')
   const data = { name: 'Lower 2', start: now, unit: 'kg', cur: '0032', ex: [{ id: '0032', sets: [{ w: 140, r: 6 }, { junk: 1 }] }], extra: 'x' }
   assert.equal((await call(duo, 'PUT /api/live', '2bbb', { data })).status, 200)
   const seen = (await call(duo, 'GET /api/live/gymbros', '1aaa')).body.live
@@ -163,9 +154,9 @@ test('live sessions: only gymbros see them, stale ones disappear, finishing remo
   now -= 4 * 60 * 60 * 1000
   await call(duo, 'DELETE /api/live', '2bbb')
   assert.deepEqual((await call(duo, 'GET /api/live/gymbros', '1aaa')).body.live, [])
-  // Removing the gymbro ends the sharing.
+  // One of them stops following: nothing is shared any more, either way.
   await call(duo, 'PUT /api/live', '2bbb', { data })
-  await call(duo, 'POST /api/gymbros/remove', '1aaa', { id: '2bbb' })
+  tables.follows = tables.follows.filter(f => f.follower !== '2bbb')
   assert.deepEqual((await call(duo, 'GET /api/live/gymbros', '1aaa')).body.live, [])
 })
 
@@ -181,11 +172,7 @@ test('a session together: the invite reaches only that gymbro, with a push, and 
   const db = fakeRest()
   const sent = []
   const duo = makeDuo({ sbJson: db.sbJson, notify: async (uid, p) => { sent.push([uid, p]); return 1 }, langOf: async () => 'fr' })
-  for (const who of ['Karim', 'Yanis']) {
-    const other = USERS.find(u => u.user_metadata.name === who).id
-    await call(duo, 'POST /api/gymbros/add', '1aaa', { who })
-    await call(duo, 'POST /api/gymbros/accept', other, { id: '1aaa' })
-  }
+  db.pals('1aaa', '2bbb'); db.pals('1aaa', '3ccc')
   const plan = [{ id: '2289', sets: 3, reps: 10, rest: 90, junk: 'x' }, { nope: 1 }]
   const r = await call(duo, 'POST /api/live/invite', '1aaa', { to: '2bbb', title: 'Upper 3', plan })
   assert.equal(r.status, 200)
@@ -213,8 +200,7 @@ test('a session together: the invite reaches only that gymbro, with a push, and 
 test('a session together asked for while mine already runs keeps my sets and the invitation', async () => {
   const db = fakeRest()
   const duo = makeDuo({ sbJson: db.sbJson, notify: async () => 1, langOf: async () => 'fr' })
-  await call(duo, 'POST /api/gymbros/add', '1aaa', { who: 'Karim' })
-  await call(duo, 'POST /api/gymbros/accept', '2bbb', { id: '1aaa' })
+  db.pals('1aaa', '2bbb')
   const session = { name: 'Lower 2', start: 5, unit: 'kg', cur: '0251', ex: [{ id: '0251', sets: [{ w: 30, r: 8 }] }] }
   const plan = [{ id: '0251', sets: 3, reps: 8 }]
   const r = await call(duo, 'POST /api/live/invite', '1aaa', { to: '2bbb', title: 'Lower 2', plan, session })
@@ -237,8 +223,7 @@ test('a session together: the invitation is also written into our chat, and its 
     onInvite: async (...a) => { posted.push(a); return 'c0nv' }
   })
   const other = USERS.find(u => u.user_metadata.name === 'Karim').id
-  await call(duo, 'POST /api/gymbros/add', '1aaa', { who: 'Karim' })
-  await call(duo, 'POST /api/gymbros/accept', other, { id: '1aaa' })
+  db.pals('1aaa', other)
   const r = await call(duo, 'POST /api/live/invite', '1aaa', { to: other, title: 'Lower 2', plan: [{ id: '2289', sets: 3, reps: 10 }] })
   assert.equal(r.status, 200)
   assert.equal(r.body.conv, 'c0nv')
@@ -251,22 +236,4 @@ test('a session together: the invitation is also written into our chat, and its 
   const r2 = await call(duo2, 'POST /api/live/invite', '1aaa', { to: other, title: 'Lower 2', plan: [{ id: '2289', sets: 3, reps: 10 }] })
   assert.equal(r2.status, 200)
   assert.equal(sent.at(-1)[1].url, '#/home')
-})
-
-test('asked from a profile, by id: only between two who follow each other', async () => {
-  const { sbJson, tables } = fakeRest()
-  let mutual = false
-  const duo = makeDuo({ sbJson, isMutual: async () => mutual })
-  assert.equal((await call(duo, 'POST /api/gymbros/add', '1aaa', { id: '2bbb' })).status, 404)
-  mutual = true
-  assert.equal((await call(duo, 'POST /api/gymbros/add', '1aaa', { id: '2bbb' })).body.gymbro.status, 'outgoing')
-  assert.equal(tables.gymbros.length, 1)
-})
-
-test('someone blocked is nobody when added by name', async () => {
-  const { sbJson, tables } = fakeRest()
-  const duo = makeDuo({ sbJson, isBlocked: async (a, b) => [a, b].sort().join() === '1aaa,2bbb' })
-  assert.equal((await call(duo, 'POST /api/gymbros/add', '1aaa', { who: 'karim' })).status, 404)
-  assert.equal((await call(duo, 'POST /api/gymbros/add', '1aaa', { who: 'yanis' })).status, 200)
-  assert.equal(tables.gymbros.length, 1)
 })

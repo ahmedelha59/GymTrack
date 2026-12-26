@@ -29,7 +29,7 @@ export default function PlannedTogether() {
   const start = s => {
     const plan = (s.plan || []).filter(c => exerciseOf(c.id))
     if (!plan.length) { useUI.getState().toast(t('None of these exercises are in your library.')); return }
-    const to = s.with?.[0]?.id
+    const to = s.with?.[0]
     const extra = { duo: { pid: s.id, ...(s.battle ? { battle: s.battle.rule } : {}) } }
     const go = () => startBuiltSession(plan, s.title, null, extra)
     if (to) duoStartSheet({ title: s.title, plan, go, to, pid: s.id }); else go()

@@ -6,7 +6,7 @@ import { useUI } from '../store/useUI.js'
 import { Button, TextField, Switch, Segmented } from './ui.jsx'
 import Icon from './Icon.jsx'
 import Glyph from './Glyph.jsx'
-import { useChat, answer, cancelProposal, sendProposal, sendPerf, react, REACTIONS } from '../lib/chat.js'
+import { useChat, answer, cancelProposal, sendProposal, sendPerf, react, chatError, REACTIONS } from '../lib/chat.js'
 import { perfFromWorkout, recordsFromWorkouts, perfFromRecord } from '../lib/chat-perf.js'
 import { duoPlan } from '../lib/gymbros.ts'
 import { BattleLine, planEditorSheet, editable, peopleOf, ruleLabel } from './DuoDraft.jsx'
@@ -15,7 +15,7 @@ import { fmtDate, todayISO } from '../lib/format.ts'
 import { t } from '../lib/i18n.js'
 
 export { REACTIONS }
-const fail = e => useUI.getState().toast(e?.message || t('Something went wrong. Try again.'))
+const fail = e => useUI.getState().toast(chatError(e))
 
 const nameOf = (members, id, me) => (id === me ? t('You') : members.find(m => m.id === id)?.name || '')
 

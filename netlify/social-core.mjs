@@ -1,16 +1,24 @@
 // GymTrack: social profiles (supabase/migrations/0010_social.sql, docs/dev/SOCIAL_PROFILES.md).
-// Someone makes a profile (a handle of their own, never the sign-in name), private or public;
+// Everyone has a profile: a username of their own (../frontend/src/lib/handle.js), private or public;
 // others follow them, see what they publish, react and comment. Only this function touches the
 // tables, with the service key, so who may see what is decided here and nowhere else:
 //
-//   - no profile made: that person cannot be found, opened or followed;
+//   - no username chosen yet: that person cannot be found, opened or followed;
 //   - a handle, picture, bio and counts show to anyone signed in to GymTrack;
 //   - lifts, activity, records and posts show to the person, to everyone when the profile is
-//     public, else to accepted followers and gymbros;
-//   - a post for gymbros only shows to gymbros, whatever the profile is;
+//     public, else to accepted followers;
+//   - two people who follow each other are gymbros: they can write and train together (duo-core.mjs,
+//     chat-core.mjs), and a post for gymbros shows to them only, whatever the profile is;
 //   - someone who blocked, or was blocked, gets the same answer as for nobody.
 //
+// The feed (docs/dev/FEED.md) is what the people I follow, my gymbros and I published, newest
+// first, under the same rules, checked again at every read. Activity is worked out from the rows
+// themselves (followers, comments, reactions), so there is no second copy to keep right.
+//
 // Body weight and measurements are never sent here: cleanStats drops anything not listed.
+
+import { nameOf } from './duo-core.mjs'
+import { cleanHandle, handleProblem, otherHandles, showHandle, FOUNDER } from '../frontend/src/lib/handle.js'
 
 const enc = encodeURIComponent
 const PAGE = 20
@@ -21,8 +29,13 @@ const POSTS_PER_DAY = 20
 const COMMENTS_PER_DAY = 200
 const REPORTS_PER_DAY = 20
 const FOLLOWS_PER_DAY = 100
+const DAY = 24 * 3600 * 1000
+const ACTIVITY_DAYS = 30
+const PASSED_DAYS = 14
+const REACT_PUSH_EVERY = 3600 * 1000
+// How many people a query names at most: the ids travel in its address.
+const MAX_AUTHORS = 300
 export const POST_REACTIONS = ['💪', '🔥', '👏']
-export const HANDLE_RE = /^[a-z0-9][a-z0-9._]{2,19}$/
 export const REPORT_REASONS = ['spam', 'abuse', 'fake', 'other']
 const LEVELS = ['beginner', 'novice', 'intermediate', 'advanced', 'elite']
 
@@ -31,8 +44,6 @@ const isDay = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
 const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '')
 const num = (v, max) => { const x = Number(v); return Number.isFinite(x) && x > 0 ? Math.min(Math.round(x * 100) / 100, max) : 0 }
 const rows = r => (r?.ok && Array.isArray(r.body) ? r.body : [])
-
-export const cleanHandle = v => (typeof v === 'string' ? v.trim().toLowerCase().replace(/^@/, '') : '')
 
 // One lift: the exercise (its id, and the name its owner gives it when it is their own), the set.
 export function cleanLift(l) {
@@ -87,14 +98,27 @@ export function cleanPost(d) {
   return out
 }
 
+const kg = (w, u) => (u === 'lb' ? w * 0.45359237 : w)
+/** The records of `prs` that went past one of my lifts: under it (or level) before, over it now. */
+export function passedBy(prs, best) {
+  const mine = new Map((best || []).map(l => [l.id, l]))
+  return (prs || []).filter(l => {
+    const m = mine.get(l.id)
+    return !!m && !!l.up && m.w > 0 && !!m.bw === !!l.bw && kg(l.w, l.u) > kg(m.w, m.u) + 0.05 && kg(l.w - l.up, l.u) <= kg(m.w, m.u) + 0.05
+  })
+}
+
 /** The words of a push, in the reader's language (French or English). */
-export function socialPush(lang, kind, who, text = '') {
+export function socialPush(lang, kind, who, text = '', more = 0) {
   const fr = String(lang || '').startsWith('fr')
+  const all = !more ? who : fr ? `${who} et ${more} ${more > 1 ? 'autres' : 'autre'}` : `${who} and ${more} ${more > 1 ? 'others' : 'other'}`
   const W = {
     request: fr ? ['Demande d\'abonnement', `${who} veut te suivre`] : ['Follow request', `${who} wants to follow you`],
     follow: fr ? ['Nouvel abonné', `${who} te suit maintenant`] : ['New follower', `${who} follows you now`],
     accept: fr ? ['Demande acceptée', `Tu suis maintenant ${who}`] : ['Request accepted', `You now follow ${who}`],
+    gymbro: fr ? ['Vous êtes gymbros', `${who} et toi, vous vous suivez. Écris-lui ou entraînez-vous ensemble`] : ['You are gymbros', `You and ${who} follow each other. Write or train together`],
     comment: fr ? [`${who} a commenté ta séance`, text] : [`${who} commented on your workout`, text],
+    react: fr ? [`${all} ${more ? 'ont' : 'a'} réagi à ta séance`, text] : [`${all} reacted to your workout`, text],
   }[kind]
   return { title: W[0], body: String(W[1]).slice(0, 180), tag: 'gymtrack-social' }
 }
@@ -102,13 +126,14 @@ export function socialPush(lang, kind, who, text = '') {
 /**
  * @param {object} o
  * @param {Function} o.sbJson      Supabase call with the service key
- * @param {Function} o.friendIds   uid => the uids of their accepted gymbros
+ * @param {Function} o.friendIds   uid => the uids of their gymbros
+ * @param {Function} [o.users]     () => every account (for gymbros who made no profile)
  * @param {Function} o.avatarsOf   uids => Map(uid => picture)   (profile-core.mjs)
  * @param {Function} o.avOf        picture => what the app gets
- * @param {Function} [o.unfriend]  (a, b) => ends their gymbro link
+ * @param {Function} [o.isOwner]   uid => whether it is the account support writes to (its username may be FOUNDER)
  * @param {Function} [o.report]    ({ uid, text, info }) => hands a report to support
  */
-export function makeSocial({ sbJson, friendIds, avatarsOf, avOf, now = () => Date.now(), notify = async () => 0, langOf = async () => '', unfriend = async () => {}, report = async () => {} }) {
+export function makeSocial({ sbJson, friendIds, avatarsOf, avOf, now = () => Date.now(), notify = async () => 0, langOf = async () => '', users = async () => [], report = async () => {}, isOwner = async () => false }) {
   const get = async path => {
     const r = await sbJson('/rest/v1/' + path)
     if (!r.ok) throw new Error('social read failed: ' + r.status)
@@ -120,11 +145,32 @@ export function makeSocial({ sbJson, friendIds, avatarsOf, avOf, now = () => Dat
     return rows(r)
   }
   const iso = t => new Date(t).toISOString()
-  const dayAgo = () => enc(iso(now() - 24 * 3600 * 1000))
+  const dayAgo = () => enc(iso(now() - DAY))
+  const ms = v => Date.parse(v) || 0
   const inList = ids => `in.(${ids.map(enc).join(',')})`
 
   const CARD = 'uid,handle,bio,visibility'
-  const profileOf = async uid => (await get(`social_profiles?uid=eq.${enc(uid)}&select=*`))[0] || null
+  const profileOf = async uid => {
+    const p = (await get(`social_profiles?uid=eq.${enc(uid)}&select=*`))[0]
+    return p ? { ...p, handle: showHandle(p.handle) } : null
+  }
+  const ownerOf = async handle => (await get(`social_profiles?handle=eq.${enc(handle)}&select=uid`))[0]?.uid || ''
+
+  /** Whether `me` ('' when signing up) may have this username: null, or why not with others that are free. */
+  async function refuseHandle(handle, me = '') {
+    // The founder's: the account that has it, or the one support writes to.
+    const why = handle === FOUNDER && me ? '' : handleProblem(handle)
+    if (why) return { code: why === 'reserved' ? 'reserved' : 'handle' }
+    const owner = await ownerOf(handle)
+    if (owner && owner !== me) {
+      const others = otherHandles(handle)
+      const gone = others.length ? (await get(`social_profiles?handle=${inList(others)}&select=handle`)).map(x => x.handle) : []
+      return { code: 'taken', free: others.filter(x => !gone.includes(x)).slice(0, 3) }
+    }
+    return handle === FOUNDER && !owner && !await isOwner(me) ? { code: 'handle' } : null
+  }
+  /** A new account's first profile: the username only, private until its owner says otherwise. */
+  const firstProfile = (uid, handle) => must('social_profiles', { method: 'POST', body: JSON.stringify({ uid, handle, bio: '', visibility: 'private', lifts: [], stats: {}, updated_at: iso(now()) }) })
 
   /** The uids this person blocked, or was blocked by. */
   async function blockedOf(uid) {
@@ -142,12 +188,11 @@ export function makeSocial({ sbJson, friendIds, avatarsOf, avOf, now = () => Dat
   /** Someone's profile as `me` may see it: null when there is none, or a block stands between. */
   async function open(me, uid) {
     if (!isId(uid)) return null
-    const p = await profileOf(uid)
-    if (!p) return null
-    if (me !== uid && await isBlocked(me, uid)) return null
-    const rel = await relation(me, uid)
-    const gymbro = me !== uid && (await friendIds(me)).includes(uid)
-    return { p, rel, gymbro, full: rel === 'me' || rel === 'ok' || gymbro || p.visibility === 'public' }
+    // All asked at once: the database is an ocean away from the function (docs/dev/FEED.md, Speed).
+    const [p, hidden, rel, theirs] = await Promise.all([profileOf(uid), blockedOf(me), relation(me, uid), relation(uid, me)])
+    if (!p || hidden.has(uid)) return null
+    const back = theirs === 'ok'
+    return { p, hidden, rel, back, gymbro: rel === 'ok' && back, full: rel === 'me' || rel === 'ok' || p.visibility === 'public' }
   }
   const mayRead = (a, post) => a.rel === 'me' || (a.full && (post.audience === 'all' || a.gymbro))
 
@@ -155,7 +200,7 @@ export function makeSocial({ sbJson, friendIds, avatarsOf, avOf, now = () => Dat
     const avs = await avatarsOf(list.map(p => p.uid)).catch(() => new Map())
     return list.map(p => {
       const av = avOf(avs.get(p.uid))
-      return { id: p.uid, handle: p.handle, bio: p.bio, ...(p.visibility === 'private' ? { priv: true } : {}), ...(av !== undefined ? { av } : {}) }
+      return { id: p.uid, handle: showHandle(p.handle), bio: p.bio, ...(p.visibility === 'private' ? { priv: true } : {}), ...(av !== undefined ? { av } : {}) }
     })
   }
   async function cardsOf(uids, hidden = new Set()) {
@@ -176,7 +221,7 @@ export function makeSocial({ sbJson, friendIds, avatarsOf, avOf, now = () => Dat
       const count = {}
       for (const r of mine) count[r.emoji] = (count[r.emoji] || 0) + 1
       return {
-        id: p.id, uid: p.uid, body: p.body, data: p.data, audience: p.audience, at: Date.parse(p.created_at) || 0,
+        id: p.id, uid: p.uid, ...(p.uid === me ? { wid: p.wid } : {}), body: p.body, data: p.data, audience: p.audience, at: Date.parse(p.created_at) || 0,
         re: count, my: mine.filter(r => r.uid === me).map(r => r.emoji),
         com: com.filter(c => c.post_id === p.id && !hidden.has(c.uid)).length,
       }
@@ -185,9 +230,130 @@ export function makeSocial({ sbJson, friendIds, avatarsOf, avOf, now = () => Dat
   async function postsOf(me, a, before) {
     const only = a.rel === 'me' || a.gymbro ? '' : '&audience=eq.all'
     const until = before ? `&created_at=lt.${enc(iso(before))}` : ''
-    const list = await get(`posts?uid=eq.${enc(a.p.uid)}${only}${until}&select=*&order=created_at.desc&limit=${PAGE}`)
-    return dress(me, list, await blockedOf(me))
+    const [list, hidden] = await Promise.all([get(`posts?uid=eq.${enc(a.p.uid)}${only}${until}&select=*&order=created_at.desc&limit=${PAGE}`), a.hidden || blockedOf(me)])
+    return dress(me, list, hidden)
   }
+
+  // Everyone I follow or asked to, and everyone who follows me or asks to.
+  const followsOf = me => get(`follows?or=(follower.eq.${enc(me)},followee.eq.${enc(me)})&select=follower,followee,status,created_at`)
+  // The people I put aside: 'feed' (their posts), 'suggest' (never propose them again).
+  async function asideOf(me) {
+    const all = await get(`social_hidden?uid=eq.${enc(me)}&select=other,kind`)
+    const of = kind => new Set(all.filter(x => x.kind === kind).map(x => x.other))
+    return { feed: of('feed'), suggest: of('suggest') }
+  }
+
+  // What I am to each of these people (`rel`), and whether they follow me (`back`): with 'ok' and
+  // `back` they are my gymbro.
+  function withRel(list, me, fl) {
+    const rel = new Map(fl.filter(f => f.follower === me).map(f => [f.followee, f.status]))
+    const back = new Set(fl.filter(f => f.followee === me && f.status === 'ok').map(f => f.follower))
+    return list.map(c => ({ ...c, rel: rel.get(c.id) || '', ...(back.has(c.id) ? { back: true } : {}) }))
+  }
+
+  /** People I may know and do not follow, each with why: they follow me, people I follow follow them, or, while that makes fewer than `few`, their profile is public. */
+  async function suggest(me, { fl, hidden, aside, max = 20, few = 6 }) {
+    const rel = new Map(fl.filter(f => f.follower === me).map(f => [f.followee, f.status]))
+    const no = id => id === me || rel.has(id) || hidden.has(id) || aside.suggest.has(id)
+    const why = new Map()
+    const add = (id, w) => { if (!no(id) && !why.has(id)) why.set(id, w) }
+    for (const f of fl) if (f.followee === me && f.status === 'ok') add(f.follower, { k: 'follows' })
+    const following = [...rel].filter(([id, s]) => s === 'ok' && !hidden.has(id)).map(([id]) => id).slice(0, 50)
+    const via = new Map()
+    if (following.length) {
+      for (const f of await get(`follows?follower=${inList(following)}&status=eq.ok&select=follower,followee&limit=500`)) {
+        if (!no(f.followee)) via.set(f.followee, [...(via.get(f.followee) || []), f.follower])
+      }
+    }
+    // Known by most of the people I follow first.
+    for (const [id, by] of [...via].sort((a, b) => b[1].length - a[1].length)) add(id, { k: 'via', by: by.slice(0, 2), n: by.length })
+    let people = await cardsOf([...why.keys()].slice(0, max * 2))
+    if (people.length < few) {
+      const pub = (await get(`social_profiles?visibility=eq.public&select=${CARD}&order=updated_at.desc&limit=60`)).filter(p => !no(p.uid) && !why.has(p.uid)).slice(0, few - people.length)
+      for (const p of pub) why.set(p.uid, { k: 'public' })
+      people = [...people, ...await cards(pub)]
+    }
+    const order = [...why.keys()]
+    people = people.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)).slice(0, max)
+    const names = new Map((await cardsOf(people.flatMap(p => why.get(p.id).by || []))).map(c => [c.id, c.handle]))
+    return people.map(p => {
+      const w = why.get(p.id)
+      return { ...p, rel: '', ...(w.k === 'follows' ? { back: true } : {}), why: w.by ? { k: 'via', n: w.n, by: w.by.map(id => names.get(id)).filter(Boolean) } : w }
+    })
+  }
+
+  // Whose posts I may read: everything of mine and my gymbros', what is for all from the others I
+  // follow. A post exists only while its author has a profile.
+  function authors(me, { fl, friends, hidden, aside }) {
+    const ok = id => !hidden.has(id) && !aside.feed.has(id)
+    const near = [me, ...friends.filter(ok)]
+    const far = fl.filter(f => f.follower === me && f.status === 'ok' && ok(f.followee) && !near.includes(f.followee)).map(f => f.followee)
+    return { near: near.slice(0, MAX_AUTHORS), far: far.slice(0, MAX_AUTHORS) }
+  }
+  async function postsBy({ near, far }, more, limit) {
+    const tail = `${more}&select=*&order=created_at.desc&limit=${limit}`
+    const [a, b] = await Promise.all([
+      near.length ? get(`posts?uid=${inList(near)}${tail}`) : [],
+      far.length ? get(`posts?uid=${inList(far)}&audience=eq.all${tail}`) : [],
+    ])
+    return [...a, ...b].sort((x, y) => ms(y.created_at) - ms(x.created_at)).slice(0, limit)
+  }
+
+  /** What happened to me lately, newest first: { k, at, uids, post?, ... }. Reactions to one post
+   *  are one entry; a request stays until it is answered. */
+  async function events(me, p, ctx) {
+    const since = now() - ACTIVITY_DAYS * DAY
+    const out = []
+    for (const f of ctx.fl) {
+      if (f.followee !== me || ctx.hidden.has(f.follower)) continue
+      if (f.status === 'pending') out.push({ k: 'request', at: ms(f.created_at), uids: [f.follower] })
+      else if (ms(f.created_at) > since) out.push({ k: 'follow', at: ms(f.created_at), uids: [f.follower], ...(ctx.friends.includes(f.follower) ? { gymbro: true } : {}) })
+    }
+    const others = authors(me, ctx)
+    others.near = others.near.filter(id => id !== me)
+    const [mine, theirs] = await Promise.all([
+      get(`posts?uid=eq.${enc(me)}&select=id,data&order=created_at.desc&limit=50`),
+      postsBy(others, `&created_at=gt.${enc(iso(now() - PASSED_DAYS * DAY))}`, 50),
+    ])
+    const byId = new Map(mine.map(x => [x.id, x]))
+    if (mine.length) {
+      const ids = inList(mine.map(x => x.id)), from = enc(iso(since))
+      const [re, com] = await Promise.all([
+        get(`post_reactions?post_id=${ids}&created_at=gt.${from}&select=post_id,uid,emoji,created_at&order=created_at.desc&limit=300`),
+        get(`post_comments?post_id=${ids}&created_at=gt.${from}&select=post_id,uid,body,created_at&order=created_at.desc&limit=100`),
+      ])
+      const seen = u => u !== me && !ctx.hidden.has(u)
+      const what = id => ({ id, title: byId.get(id).data?.title || '', ...(byId.get(id).data?.prs?.[0] ? { lift: byId.get(id).data.prs[0] } : {}) })
+      const groups = new Map()
+      for (const r of re) if (seen(r.uid)) {
+        const g = groups.get(r.post_id) || { k: 'react', at: ms(r.created_at), uids: [], emoji: r.emoji, post: what(r.post_id) }
+        if (!g.uids.includes(r.uid)) g.uids.push(r.uid)
+        groups.set(r.post_id, g)
+      }
+      out.push(...groups.values())
+      for (const c of com) if (seen(c.uid)) out.push({ k: 'comment', at: ms(c.created_at), uids: [c.uid], text: c.body.slice(0, 140), post: what(c.post_id) })
+    }
+    for (const x of theirs) for (const lift of passedBy(x.data?.prs, p.stats?.best)) {
+      out.push({ k: 'passed', at: ms(x.created_at), uids: [x.uid], lift, post: { id: x.id }, ...(ctx.friends.includes(x.uid) ? { gymbro: true } : {}) })
+    }
+    return out.sort((a, b) => b.at - a.at).slice(0, 60)
+  }
+  async function context(me) {
+    const [fl, friends, hidden, aside, p] = await Promise.all([followsOf(me), friendIds(me), blockedOf(me), asideOf(me), profileOf(me)])
+    return { fl, friends, hidden, aside, p }
+  }
+
+  // The people who left a word under a post, and what they wrote.
+  async function commentsOf(me, post, hidden) {
+    const list = (await get(`post_comments?post_id=eq.${enc(post.id)}&select=id,uid,body,created_at&order=created_at.asc&limit=200`)).filter(c => !hidden.has(c.uid))
+    const who = new Map((await cardsOf(list.map(c => c.uid))).map(c => [c.id, c]))
+    return list.filter(c => who.has(c.uid)).map(c => ({
+      id: c.id, body: c.body, at: ms(c.created_at), by: { id: c.uid, handle: who.get(c.uid).handle, av: who.get(c.uid).av },
+      // Its writer and the post's owner can take it away.
+      ...(c.uid === me || post.uid === me ? { del: true } : {}),
+    }))
+  }
+  const author = c => ({ id: c.id, handle: c.handle, ...(c.av !== undefined ? { av: c.av } : {}) })
 
   // A post this person may read, with its author's access. Null hides it.
   async function openPost(me, id) {
@@ -198,25 +364,38 @@ export function makeSocial({ sbJson, friendIds, avatarsOf, avOf, now = () => Dat
     return a && mayRead(a, post) ? { post, a } : null
   }
 
-  async function tell(to, from, kind, text) {
+  async function tell(to, from, kind, text, { post = '', more = 0 } = {}) {
     try {
       const who = (await profileOf(from))?.handle
-      if (who) await notify(to, { ...socialPush(await langOf(to), kind, who, text), url: kind === 'request' ? '#/people' : kind === 'comment' ? '#/profile' : `#/u/${from}` })
+      if (who) await notify(to, { ...socialPush(await langOf(to), kind, who, text, more), url: post ? `#/p/${post}` : kind === 'request' ? '#/activity' : `#/u/${from}` })
+    } catch (e) { console.error('social push failed', e?.message) }
+  }
+
+  // Reactions are told once an hour at most, whatever the post: the rest waits under the bell.
+  async function tellReaction(post, from) {
+    if (post.uid === from) return
+    try {
+      const last = (await get(`social_profiles?uid=eq.${enc(post.uid)}&select=react_push_at`))[0]
+      if (!last || now() - ms(last.react_push_at) < REACT_PUSH_EVERY || !await profileOf(from)) return
+      await must(`social_profiles?uid=eq.${enc(post.uid)}`, { method: 'PATCH', body: JSON.stringify({ react_push_at: iso(now()) }) })
+      const hidden = await blockedOf(post.uid)
+      const others = new Set((await get(`post_reactions?post_id=eq.${enc(post.id)}&select=uid`)).map(r => r.uid).filter(u => u !== from && u !== post.uid && !hidden.has(u)))
+      await tell(post.uid, from, 'react', post.data?.title || '', { post: post.id, more: others.size })
     } catch (e) { console.error('social push failed', e?.message) }
   }
 
   const signed = fn => async (req, s, h) => (s.user ? fn(req, s.user.id, h) : h.json(401, { error: 'not signed in' }))
   const gone = json => json(404, { error: 'not found', code: 'not-found' })
   const tooMany = json => json(429, { error: 'too many today', code: 'too-many' })
-  const mineView = p => ({ handle: p.handle, bio: p.bio, visibility: p.visibility, lifts: Array.isArray(p.lifts) ? p.lifts : [] })
+  const mineView = p => ({ handle: showHandle(p.handle), bio: p.bio, visibility: p.visibility, lifts: Array.isArray(p.lifts) ? p.lifts : [] })
 
   const routes = {
     // Mine: the profile (null until made), how many follow, how many ask.
     'GET /api/social/me': signed(async (req, me, { json }) => {
-      const p = await profileOf(me)
+      const [p, f, posts] = await Promise.all([
+        profileOf(me), get(`follows?or=(follower.eq.${enc(me)},followee.eq.${enc(me)})&select=follower,status`), postsOf(me, { p: { uid: me }, rel: 'me' }),
+      ])
       if (!p) return json(200, { profile: null })
-      const f = await get(`follows?or=(follower.eq.${enc(me)},followee.eq.${enc(me)})&select=follower,status`)
-      const posts = await postsOf(me, { p, rel: 'me' })
       return json(200, {
         profile: mineView(p), posts,
         followers: f.filter(x => x.follower !== me && x.status === 'ok').length,
@@ -228,8 +407,9 @@ export function makeSocial({ sbJson, friendIds, avatarsOf, avOf, now = () => Dat
     // Makes or changes it. Going public lets in whoever was waiting.
     'PUT /api/social/me': signed(async (req, me, { json, readBody }) => {
       const b = await readBody(req)
-      const handle = cleanHandle(b.handle)
-      if (!HANDLE_RE.test(handle)) return json(400, { error: 'invalid handle', code: 'handle' })
+      const handle = cleanHandle(String(b.handle || '').trim())
+      const no = await refuseHandle(handle, me)
+      if (no) return json(no.code === 'taken' ? 409 : 400, { error: 'this username cannot be used', ...no })
       if (b.visibility !== 'private' && b.visibility !== 'public') return json(400, { error: 'choose private or public', code: 'visibility' })
       const picks = (Array.isArray(b.lifts) ? b.lifts : []).map(x => str(x, 60)).filter(Boolean).slice(0, 3)
       const row = { handle, bio: str(b.bio, MAX_BIO), visibility: b.visibility, lifts: [...new Set(picks)], updated_at: iso(now()) }
@@ -243,16 +423,6 @@ export function makeSocial({ sbJson, friendIds, avatarsOf, avOf, now = () => Dat
       return json(200, { profile: mineView(row) })
     }),
 
-    // Takes the profile down: posts, followers and all. The workouts are not touched.
-    'DELETE /api/social/me': signed(async (req, me, { json }) => {
-      await must(`posts?uid=eq.${enc(me)}`, { method: 'DELETE' })
-      await must(`follows?or=(follower.eq.${enc(me)},followee.eq.${enc(me)})`, { method: 'DELETE' })
-      await must(`post_comments?uid=eq.${enc(me)}`, { method: 'DELETE' })
-      await must(`post_reactions?uid=eq.${enc(me)}`, { method: 'DELETE' })
-      await must(`social_profiles?uid=eq.${enc(me)}`, { method: 'DELETE' })
-      return json(200, { ok: true })
-    }),
-
     'PUT /api/social/stats': signed(async (req, me, { json, readBody }) => {
       const stats = cleanStats((await readBody(req)).stats)
       await must(`social_profiles?uid=eq.${enc(me)}`, { method: 'PATCH', body: JSON.stringify({ stats, updated_at: iso(now()) }) })
@@ -263,15 +433,15 @@ export function makeSocial({ sbJson, friendIds, avatarsOf, avOf, now = () => Dat
       const u = new URL(req.url).searchParams.get('u') || ''
       const a = await open(me, u)
       if (!a) return gone(json)
-      const [card] = await cards([a.p])
-      const f = await get(`follows?or=(follower.eq.${enc(u)},followee.eq.${enc(u)})&status=eq.ok&select=follower,followee`)
+      const [[card], f, aside, posts] = await Promise.all([
+        cards([a.p]), get(`follows?or=(follower.eq.${enc(u)},followee.eq.${enc(u)})&status=eq.ok&select=follower,followee`), asideOf(me), a.full ? postsOf(me, a) : [],
+      ])
       const stats = cleanStats(a.p.stats)
       return json(200, {
-        ...card, rel: a.rel, gymbro: a.gymbro, full: a.full, n: stats.n,
-        // Each follows the other: they may be asked to be gymbros from here.
-        ...(a.rel === 'ok' && f.some(x => x.follower === u && x.followee === me) ? { mutual: true } : {}),
+        ...card, rel: a.rel, ...(a.back ? { back: true } : {}), full: a.full, n: stats.n,
+        ...(aside.feed.has(u) ? { muted: true } : {}),
         followers: f.filter(x => x.follower !== u).length, following: f.filter(x => x.follower === u).length,
-        ...(a.full ? { stats, lifts: Array.isArray(a.p.lifts) ? a.p.lifts : [], posts: await postsOf(me, a) } : {}),
+        ...(a.full ? { stats, lifts: Array.isArray(a.p.lifts) ? a.p.lifts : [], posts } : {}),
       })
     }),
 
@@ -287,48 +457,111 @@ export function makeSocial({ sbJson, friendIds, avatarsOf, avOf, now = () => Dat
     'GET /api/social/people': signed(async (req, me, { json }) => {
       const q = new URL(req.url).searchParams
       const u = q.get('u') || me
-      const a = await open(me, u)
-      if (!a?.full) return gone(json)
+      if (u !== me && !(await open(me, u))?.full) return gone(json)
       const mine = q.get('kind') === 'following'
       const list = await get(`follows?${mine ? 'follower' : 'followee'}=eq.${enc(u)}&status=eq.ok&select=follower,followee&order=created_at.desc&limit=200`)
-      return json(200, { people: await cardsOf(list.map(f => (mine ? f.followee : f.follower)), await blockedOf(me)) })
+      const ids = list.map(f => (mine ? f.followee : f.follower))
+      const { fl, friends, hidden } = await context(me)
+      const people = await cardsOf(ids, hidden)
+      // My gymbros who have not chosen a handle yet are in my own lists too, by the name they gave.
+      const bare = u === me ? ids.filter(id => friends.includes(id) && !people.some(p => p.id === id)) : []
+      if (bare.length) for (const x of await users()) if (bare.includes(x.id)) people.push({ id: x.id, handle: nameOf(x), bare: true })
+      return json(200, { people: withRel(people.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)), me, fl) })
     }),
 
-    // The Find screen: who asks to follow me, a search by handle, and people I may know (my
-    // gymbros who made a profile, then whom the people I follow follow).
+    // The Find screen: who asks to follow me, a search by handle, and people I may know.
     'GET /api/social/find': signed(async (req, me, { json }) => {
-      const q = cleanHandle(new URL(req.url).searchParams.get('q') || '').replace(/[^a-z0-9._]/g, '')
-      const hidden = await blockedOf(me)
-      hidden.add(me)
-      const mine = await get(`follows?or=(follower.eq.${enc(me)},followee.eq.${enc(me)})&select=follower,followee,status`)
-      const rel = new Map(mine.filter(f => f.follower === me).map(f => [f.followee, f.status]))
-      const withRel = list => list.map(c => ({ ...c, rel: rel.get(c.id) || '' }))
+      const q = cleanHandle((new URL(req.url).searchParams.get('q') || '').trim()).replace(/[^a-z0-9._]/g, '')
+      const ctx = await context(me)
+      const { fl, hidden } = ctx
       if (q) {
         const found = q.length < 2 ? [] : await get(`social_profiles?handle=like.${enc(q.replace(/_/g, '\\_') + '*')}&select=${CARD}&order=handle&limit=30`)
-        return json(200, { people: withRel(await cards(found.filter(p => !hidden.has(p.uid)))) })
+        return json(200, { people: withRel(await cards(found.filter(p => p.uid !== me && !hidden.has(p.uid))), me, fl) })
       }
-      const asks = mine.filter(f => f.followee === me && f.status === 'pending').map(f => f.follower)
-      const following = [...rel].filter(([, s]) => s === 'ok').map(([id]) => id)
-      const near = await friendIds(me)
-      if (following.length) near.push(...(await get(`follows?follower=${inList(following.slice(0, 50))}&status=eq.ok&select=followee&limit=100`)).map(f => f.followee))
+      const asks = fl.filter(f => f.followee === me && f.status === 'pending').map(f => f.follower)
+      return json(200, { requests: await cardsOf(asks, hidden), people: await suggest(me, ctx) })
+    }),
+
+    // Home: posts, and on the first page what stands around them. One call per opening.
+    'GET /api/social/feed': signed(async (req, me, { json }) => {
+      const at = Number(new URL(req.url).searchParams.get('before'))
+      const before = Number.isFinite(at) && at > 0 && at < 8e15 ? at : 0
+      const ctx = await context(me)
+      const { p, fl, hidden } = ctx
+      const [posts, people, ev] = await Promise.all([
+        postsBy(authors(me, ctx), before ? `&created_at=lt.${enc(iso(before))}` : '', PAGE).then(l => dress(me, l, hidden)),
+        before ? null : suggest(me, { ...ctx, max: 10 }),
+        before || !p ? [] : events(me, p, ctx),
+      ])
+      const by = await cardsOf(posts.map(x => x.uid))
+      const out = { posts: posts.filter(x => by.some(c => c.id === x.uid)), by: by.map(author), more: posts.length >= PAGE }
+      if (before) return json(200, out)
       return json(200, {
-        requests: await cardsOf(asks, hidden),
-        people: withRel(await cardsOf(near.filter(id => !rel.has(id)).slice(0, 60), hidden)).slice(0, 20),
+        ...out, people, me: p ? mineView(p) : null, unread: ev.filter(e => e.at > ms(p.activity_seen)).length,
+        following: fl.filter(f => f.follower === me && f.status === 'ok').length,
+        followers: fl.filter(f => f.followee === me && f.status === 'ok').length,
+        requests: fl.filter(f => f.followee === me && f.status === 'pending' && !hidden.has(f.follower)).length,
       })
+    }),
+
+    // One post with its comments and who reacted: what a notification or a shared link opens.
+    'GET /api/social/post': signed(async (req, me, { json }) => {
+      const o = await openPost(me, new URL(req.url).searchParams.get('id') || '')
+      if (!o) return gone(json)
+      const hidden = await blockedOf(me)
+      const [[post], [by], comments, re] = await Promise.all([
+        dress(me, [o.post], hidden), cards([o.a.p]), commentsOf(me, o.post, hidden),
+        get(`post_reactions?post_id=eq.${enc(o.post.id)}&select=uid,emoji,created_at&order=created_at.desc&limit=500`),
+      ])
+      const em = new Map()
+      for (const r of re) if (!hidden.has(r.uid)) em.set(r.uid, [...(em.get(r.uid) || []), r.emoji])
+      const faces = new Map((await cardsOf([...em.keys()].slice(0, 100))).map(c => [c.id, author(c)]))
+      return json(200, { post, by: author(by), comments, n: em.size, who: [...em].filter(([id]) => faces.has(id)).map(([id, emoji]) => ({ ...faces.get(id), emoji })) })
+    }),
+
+    // The bell. What is newer than the last visit is marked; POST seen moves that mark.
+    'GET /api/social/activity': signed(async (req, me, { json }) => {
+      const ctx = await context(me)
+      if (!ctx.p) return json(200, { items: [] })
+      const ev = await events(me, ctx.p, ctx)
+      const seen = ms(ctx.p.activity_seen)
+      const cs = await cardsOf(ev.flatMap(e => e.uids.slice(0, 3)))
+      const who = new Map(withRel(cs.map(c => ({ ...author(c), ...(c.priv ? { priv: true } : {}) })), me, ctx.fl).map(c => [c.id, c]))
+      return json(200, { items: ev.map(({ uids, ...e }) => ({
+        ...e, n: uids.length, by: uids.slice(0, 3).map(u => who.get(u)).filter(Boolean), ...(e.at > seen ? { nw: true } : {}),
+      })).filter(e => e.by.length) })
+    }),
+    'POST /api/social/seen': signed(async (req, me, { json }) => {
+      await must(`social_profiles?uid=eq.${enc(me)}`, { method: 'PATCH', body: JSON.stringify({ activity_seen: iso(now()) }) })
+      return json(200, { ok: true })
+    }),
+    // Someone's posts out of my feed, or someone out of the suggestions. They are not told.
+    'POST /api/social/hide': signed(async (req, me, { json, readBody }) => {
+      const b = await readBody(req)
+      if (!isId(b.id) || b.id === me || !['feed', 'suggest'].includes(b.kind)) return gone(json)
+      if (b.on === false) await must(`social_hidden?uid=eq.${enc(me)}&other=eq.${enc(b.id)}&kind=eq.${b.kind}`, { method: 'DELETE' })
+      else {
+        if (!await profileOf(b.id)) return gone(json)
+        await must('social_hidden', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates' }, body: JSON.stringify({ uid: me, other: b.id, kind: b.kind }) })
+      }
+      return json(200, { ok: true })
     }),
 
     'POST /api/social/follow': signed(async (req, me, { json, readBody }) => {
       const id = (await readBody(req)).id
       const a = await open(me, id)
-      if (!a || a.rel === 'me') return gone(json)
-      if (!await profileOf(me)) return json(400, { error: 'make your profile first', code: 'no-profile' })
-      if (a.rel) return json(200, { rel: a.rel })
+      // A gymbro who made no profile can be followed again: they follow me already.
+      const bare = !a && isId(id) && id !== me && await relation(id, me) === 'ok' && !await profileOf(id) && !await isBlocked(me, id)
+      if (!bare && (!a || a.rel === 'me')) return gone(json)
+      if (!bare && !await profileOf(me)) return json(400, { error: 'make your profile first', code: 'no-profile' })
+      if (a?.rel) return json(200, { rel: a.rel, ...(a.gymbro ? { gymbro: true } : {}) })
       const today = await get(`follows?follower=eq.${enc(me)}&created_at=gt.${dayAgo()}&select=followee&limit=${FOLLOWS_PER_DAY}`)
       if (today.length >= FOLLOWS_PER_DAY) return tooMany(json)
-      const status = a.p.visibility === 'public' ? 'ok' : 'pending'
+      const status = bare || a.p.visibility === 'public' ? 'ok' : 'pending'
+      const gymbro = status === 'ok' && (bare || a.back)
       await must('follows', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates' }, body: JSON.stringify({ follower: me, followee: id, status, created_at: iso(now()) }) })
-      await tell(id, me, status === 'ok' ? 'follow' : 'request')
-      return json(200, { rel: status })
+      await tell(id, me, gymbro ? 'gymbro' : status === 'ok' ? 'follow' : 'request')
+      return json(200, { rel: status, ...(gymbro ? { gymbro: true } : {}) })
     }),
     // Stops following, or takes the request back.
     'POST /api/social/unfollow': signed(async (req, me, { json, readBody }) => {
@@ -342,8 +575,9 @@ export function makeSocial({ sbJson, friendIds, avatarsOf, avOf, now = () => Dat
       if (!isId(id)) return gone(json)
       const hit = await must(`follows?follower=eq.${enc(id)}&followee=eq.${enc(me)}&status=eq.pending`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ status: 'ok' }) })
       if (!hit.length) return gone(json)
-      await tell(id, me, 'accept')
-      return json(200, { ok: true })
+      const gymbro = await relation(me, id) === 'ok'
+      await tell(id, me, gymbro ? 'gymbro' : 'accept')
+      return json(200, { ok: true, ...(gymbro ? { gymbro: true } : {}) })
     }),
     // Refuses a request, or drops a follower.
     'POST /api/social/refuse': signed(async (req, me, { json, readBody }) => {
@@ -385,21 +619,15 @@ export function makeSocial({ sbJson, friendIds, avatarsOf, avOf, now = () => Dat
       if (!o) return gone(json)
       const at = `post_reactions?post_id=eq.${enc(b.id)}&uid=eq.${enc(me)}&emoji=eq.${enc(b.emoji)}`
       if (b.on === false) await must(at, { method: 'DELETE' })
-      else await must('post_reactions', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates' }, body: JSON.stringify({ post_id: b.id, uid: me, emoji: b.emoji }) })
+      else await must('post_reactions', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates' }, body: JSON.stringify({ post_id: b.id, uid: me, emoji: b.emoji, created_at: iso(now()) }) })
+      if (b.on !== false) await tellReaction(o.post, me)
       return json(200, { ok: true })
     }),
 
     'GET /api/social/comments': signed(async (req, me, { json }) => {
       const o = await openPost(me, new URL(req.url).searchParams.get('id') || '')
       if (!o) return gone(json)
-      const hidden = await blockedOf(me)
-      const list = (await get(`post_comments?post_id=eq.${enc(o.post.id)}&select=id,uid,body,created_at&order=created_at.asc&limit=200`)).filter(c => !hidden.has(c.uid))
-      const who = new Map((await cardsOf(list.map(c => c.uid))).map(c => [c.id, c]))
-      return json(200, { comments: list.filter(c => who.has(c.uid)).map(c => ({
-        id: c.id, body: c.body, at: Date.parse(c.created_at) || 0, by: { id: c.uid, handle: who.get(c.uid).handle, av: who.get(c.uid).av },
-        // Its writer and the post's owner can take it away.
-        ...(c.uid === me || o.post.uid === me ? { del: true } : {}),
-      })) })
+      return json(200, { comments: await commentsOf(me, o.post, await blockedOf(me)) })
     }),
     'POST /api/social/comment': signed(async (req, me, { json, readBody }) => {
       const b = await readBody(req)
@@ -411,7 +639,7 @@ export function makeSocial({ sbJson, friendIds, avatarsOf, avOf, now = () => Dat
       const today = await get(`post_comments?uid=eq.${enc(me)}&created_at=gt.${dayAgo()}&select=id&limit=${COMMENTS_PER_DAY}`)
       if (today.length >= COMMENTS_PER_DAY) return tooMany(json)
       const c = (await must('post_comments', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ post_id: b.id, uid: me, body: text, created_at: iso(now()) }) }))[0]
-      if (o.post.uid !== me) await tell(o.post.uid, me, 'comment', text)
+      if (o.post.uid !== me) await tell(o.post.uid, me, 'comment', text, { post: o.post.id })
       return json(200, { id: c?.id || '' })
     }),
     'POST /api/social/comment/delete': signed(async (req, me, { json, readBody }) => {
@@ -425,14 +653,13 @@ export function makeSocial({ sbJson, friendIds, avatarsOf, avOf, now = () => Dat
       return json(200, { ok: true })
     }),
 
-    // Neither sees the other any more: follows both ways and the gymbro link end.
+    // Neither sees the other any more: they stop following each other, so they are not gymbros.
     'POST /api/social/block': signed(async (req, me, { json, readBody }) => {
       const id = (await readBody(req)).id
       if (!isId(id) || id === me) return gone(json)
       await must('user_blocks', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates' }, body: JSON.stringify({ uid: me, other: id }) })
       await must(`follows?follower=eq.${enc(me)}&followee=eq.${enc(id)}`, { method: 'DELETE' })
       await must(`follows?follower=eq.${enc(id)}&followee=eq.${enc(me)}`, { method: 'DELETE' })
-      await unfriend(me, id)
       return json(200, { ok: true })
     }),
     'POST /api/social/unblock': signed(async (req, me, { json, readBody }) => {
@@ -473,10 +700,5 @@ export function makeSocial({ sbJson, friendIds, avatarsOf, avOf, now = () => Dat
     try { return !!(await profileOf(them)) && !(await isBlocked(me, them)) } catch { return false }
   }
 
-  /** Each follows the other. */
-  async function mutual(a, b) {
-    return isId(a) && isId(b) && (await relation(a, b)) === 'ok' && (await relation(b, a)) === 'ok'
-  }
-
-  return { routes, isBlocked, mayViewFace, mutual }
+  return { routes, isBlocked, mayViewFace, refuseHandle, firstProfile, ownerOf }
 }

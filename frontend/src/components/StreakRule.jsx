@@ -90,5 +90,5 @@ export function StreakRuleWelcome ({ close = null }) {
   </div>
 }
 
-/** GymTrack: the same question in a sheet, from Home (views/Home.jsx StreakAsk). */
+/** GymTrack: the same question in a sheet, from Home (views/MySpace.jsx StreakAsk). */
 export const streakWelcomeSheet = () => useUI.getState().openSheet(close => <StreakRuleWelcome close={close} />)

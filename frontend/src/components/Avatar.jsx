@@ -15,6 +15,8 @@ import { mediaErrorText } from './CustomMediaField.jsx'
 import Glyph from './Glyph.jsx'
 import Icon from './Icon.jsx'
 import { Section, Row, Button } from './ui.jsx'
+import { appBase } from '../lib/api.js'
+import { MOBILE } from '../lib/mobile.js'
 
 const toast = m => useUI.getState().toast(m)
 const VIEW = 264   // px, the crop viewport: fits a 320 px phone inside the sheet's padding
@@ -38,10 +40,15 @@ export function AvatarFace({ name = null, className = 'sp-avatar' }) {
   const S = useStore(s => s.S)
   const a = avatarOf(S)
   const photo = a?.type === 'photo' ? a.m : null
-  const { url, status } = useMediaUrl(photo)
+  const { url: local, status } = useMediaUrl(photo)
   const [broken, setBroken] = useState(null)
+  const uid = useStore(s => s.user?.id)
   const initial = initialOf(name)
-  const showPhoto = photo && status === 'ready' && url && broken !== url
+  // GymTrack: on a device that does not have the file, the copy the server keeps for the others
+  // (lib/avatar-sync.js) stands in for it.
+  const url = local && status === 'ready' ? local
+    : photo && uid && !MOBILE && status === 'missing' ? appBase().replace(/\/$/, '') + `/api/avatar?u=${encodeURIComponent(uid)}&v=${photo.hash.slice(0, 12)}` : null
+  const showPhoto = photo && url && broken !== url
   const kind = showPhoto ? 'photo' : a?.type === 'preset' ? 'preset' : initial ? 'letter' : 'none'
   return <span className={className + (kind !== 'none' ? ' on' : '') + ' av-' + kind} aria-hidden="true" data-avatar={kind}>
     {showPhoto ? <img src={url} alt="" draggable="false" decoding="async" onError={() => setBroken(url)} />
@@ -50,26 +57,27 @@ export function AvatarFace({ name = null, className = 'sp-avatar' }) {
   </span>
 }
 
-/** The editor on the Account page: the face, then choose, icons, remove. */
-export function AvatarSection({ name, signedIn }) {
+// GymTrack: signed in, a copy goes to the server for the others (lib/avatar-sync.js), and the
+// words under it say so.
+const whoSees = signedIn => (signedIn && !MOBILE ? t('Your gymbros see it, and everyone on GymTrack once you have made your profile.') : t('Only you see it, and it stays on this device.'))
+
+/** The face, then choose, icons, remove. `onPick` runs once a photo is chosen, before the crop. */
+function AvatarRows({ name, onPick }) {
   const S = useStore(s => s.S)
   const update = useStore(s => s.update)
   const a = avatarOf(S)
-  // It goes to the other devices only through a server that says it keeps it (media.avatar).
-  const synced = useStore(s => !!(signedIn && s.config?.media?.avatar))
   const file = useRef(null)
   const pick = () => file.current?.click()
   const onFile = ev => {
     const f = ev.target.files && ev.target.files[0]
     ev.target.value = ''
-    if (f) openCrop(f)
+    if (f) { onPick?.(); openCrop(f) }
   }
   const remove = () => {
     update(s => { clearAvatar(s) })
     toast(t('Picture removed. Back to the letter.'))
   }
-  return <Section title={t('Profile picture')}
-    footer={synced ? t('Only you see it, here and on your other devices. Not even an admin can.') : t('Only you see it, and it stays on this device.')}>
+  return <>
     <div className="lrow av-edit">
       <button type="button" className="av-edit-face" onClick={pick} aria-label={t('Choose a photo')}>
         <AvatarFace name={name} className="sp-avatar av-lg" />
@@ -79,13 +87,39 @@ export function AvatarSection({ name, signedIn }) {
     <Row icon="image" iconTint="var(--acc)" title={t('Choose a photo')} accessory="chevron" onClick={pick} />
     <Row icon="smile" iconTint="var(--orange)" title={t('Pick an icon')} accessory="chevron"
       onClick={() => useUI.getState().openSheet(close => <AvatarPresetSheet close={close} />)} />
-    {/* Badges pinned beside the picture (lib/levels.js); the same sheet as Stats → Week streak → Level. */}
-    {isOn(S, 'motivation') && <Row icon="medal" iconTint="var(--yellow)" title={t('Badges on your profile')} accessory="chevron"
-      value={<PinnedBadges />} onClick={() => profileBadgesSheet(streakInfo(S))} />}
     {a && <Row icon="trash" iconTint="var(--red)" title={t('Remove picture')} danger onClick={remove} />}
     {/* accept image/*: the phone's own chooser offers the camera and the library. */}
     <input ref={file} type="file" accept="image/*" hidden onChange={onFile} data-avatar-input />
+  </>
+}
+
+/** The editor on the Account page. */
+export function AvatarSection({ name, signedIn }) {
+  const S = useStore(s => s.S)
+  return <Section title={t('Profile picture')} footer={whoSees(signedIn)}>
+    <AvatarRows name={name} />
+    {/* Badges pinned beside the picture (lib/levels.js); the same sheet as Stats → Week streak → Level. */}
+    {isOn(S, 'motivation') && <Row icon="medal" iconTint="var(--yellow)" title={t('Badges on your profile')} accessory="chevron"
+      value={<PinnedBadges />} onClick={() => profileBadgesSheet(streakInfo(S))} />}
   </Section>
+}
+
+/** GymTrack: the same, over the profile. */
+export const avatarSheet = name => useUI.getState().openSheet(close => <AvatarSheet name={name} close={close} />)
+function AvatarSheet({ name, close }) {
+  const signedIn = useStore(s => !!s.user)
+  return <>
+    <h3>{t('Profile picture')}</h3>
+    <Section footer={whoSees(signedIn)}><AvatarRows name={name} onPick={close} /></Section>
+    <Button variant="ghost" className="dim" onClick={close}>{t('Done')}</Button>
+  </>
+}
+
+/** My own face as a button: a tap changes the picture. */
+export function MyFace({ name, className = 'sp-avatar pf-face' }) {
+  return <button type="button" className="av-edit-face" onClick={() => avatarSheet(name)} aria-label={t('Profile picture')}>
+    <AvatarFace name={name} className={className} /><span className="av-edit-badge" aria-hidden="true"><Icon name="camera" /></span>
+  </button>
 }
 
 export function openCrop(file) {

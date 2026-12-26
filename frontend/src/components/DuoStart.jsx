@@ -3,6 +3,7 @@ import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { Button } from './ui.jsx'
 import Icon from './Icon.jsx'
+import PersonFace from './PersonFace.jsx'
 import { startFlow, startBuiltSession } from '../sheets.jsx'
 import { useGymbros, loadGymbros, loadLive, inviteLive, putLive, endLive, gymbroError } from '../lib/gymbros-api.js'
 import { duoPlan, activePlan, liveSummary, openDuoInvite, DUO_INVITE_MS } from '../lib/gymbros.ts'
@@ -12,15 +13,13 @@ import { exerciseOf } from '../lib/exercises.ts'
 import { t } from '../lib/i18n.js'
 
 // A session together (GymTrack, netlify/duo-core.mjs). I pick a gymbro (on Home, in a running
-// session's menu, or on their row in Settings → Gymbros); they get a notification and a card on
+// session's menu, or on their profile); they get a notification and a card on
 // their Home; once they say yes, their phone starts the same exercises from their own numbers, and
 // mine starts too, or simply goes on when it already runs. The yes and the time-out are watched by
 // GymbrosLive.jsx, so they land wherever I am in the app.
 
-const okFriends = list => (list || []).filter(f => f.status === 'ok')
-
 /** Ask a gymbro to train together. `plan` is what they get (duoPlan, activePlan); `go` starts mine
- *  on their yes, none when mine already runs. With `to` the gymbro is already picked. */
+ *  on their yes, none when mine already runs. `to`: the gymbro already picked, { id, name }. */
 export function duoStartSheet({ title, plan, go = null, to = null, pid = '' }) {
   useUI.getState().openSheet(close => <DuoStart close={close} title={title} plan={plan} go={go} to={to} pid={pid} />)
 }
@@ -35,6 +34,13 @@ export function duoToday() {
   const plan = duoPlan(routines)
   if (!plan.length) return null
   return { title: routines.map(r => r.name).join(' + '), plan, go: () => startFlow(ids) }
+}
+
+/** From a gymbro's profile: my running session or today's plan, sent to them at once. */
+export function trainWith(p) {
+  const d = duoToday()
+  if (!d) { useUI.getState().toast(t('No workout planned today. Start one, then invite {0} from its ⋯ menu.', p.handle)); return }
+  duoStartSheet({ ...d, to: { id: p.id, name: p.handle } })
 }
 
 function DuoStart({ close, title, plan, go, to, pid }) {
@@ -59,12 +65,9 @@ function DuoStart({ close, title, plan, go, to, pid }) {
       if (!go) { toast(t('Invitation sent to {0}. You will see their sets as soon as they join.', f.name)); close() }
     } catch (e) { toast(gymbroError(e)) } finally { setBusy(false) }
   }
-  // Picked from their row: ask at once.
-  useEffect(() => {
-    if (!to || !list || asked.current || busy) return
-    const f = okFriends(list).find(x => x.id === to)
-    if (f) ask(f)
-  }, [to, list])   // eslint-disable-line react-hooks/exhaustive-deps
+  // Already picked: ask at once.
+  const sent = useRef(false)
+  useEffect(() => { if (to && !sent.current) { sent.current = true; ask(to) } }, [to])   // eslint-disable-line react-hooks/exhaustive-deps
 
   const cancel = () => { useGymbros.setState({ waiting: null }); endLive().catch(() => {}); close() }
   const alone = () => { useGymbros.setState({ waiting: null }); endLive().catch(() => {}); close(); go?.() }
@@ -79,15 +82,15 @@ function DuoStart({ close, title, plan, go, to, pid }) {
     </div>
   </>
 
-  const friends = okFriends(list)
+  const friends = list || []
   return <>
     <h3>{t('Train with a gymbro')}</h3>
     <p className="muted" style={{ marginTop: 0 }}>{t('Pick who trains with you. They get {0} and start it from their own numbers.', title)}</p>
     {list == null || (to && busy) ? <div className="empty">{t('Loading…')}</div>
-      : !friends.length ? <div className="empty">{t('No gymbros yet. Add one in Settings → Gymbros.')}</div>
+      : !friends.length ? <div className="empty">{t('No gymbros yet. Follow someone who follows you, or invite a friend.')}</div>
       : <div className="list">
         {friends.map(f => <button key={f.id} type="button" className="item" disabled={busy} onClick={() => ask(f)}>
-          <span className="lrow-i"><Icon name="person" /></span>
+          <PersonFace id={f.id} name={f.name} av={f.av} className="chat-face md" />
           <div className="grow"><div className="tt">{f.name}</div></div>
           <Icon name="chevronRight" className="chev" />
         </button>)}
@@ -158,4 +161,4 @@ export function LiveInviteMsg({ m, mine }) {
 }
 
 /** Whether Home offers "With a gymbro": signed in, with at least one gymbro. */
-export const hasGymbros = list => okFriends(list).length > 0
+export const hasGymbros = list => !!list?.length

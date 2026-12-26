@@ -19,3 +19,18 @@
 
 [build.environment]
   NODE_VERSION = "22"
+
+# Sent with the page and every file (the /api function sets its own, netlify/security-core.mjs).
+# Scripts run only from this site, plus the one inline script of frontend/index.html by its hash
+# (src/lib/csp.test.js keeps them in step): nothing injected into the page can run. The only frame
+# is YouTube's player, and no other site may show GymTrack in a frame. https: stays open for
+# pictures and requests: a member's own exercise photos, Open Food Facts, Spotify, Hevy.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self' 'sha256-MW67cRGw9uiNuq7ZRGUhLx0bgSWkxvTYWd7LtNqFeg8='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; font-src 'self' data:; connect-src 'self' https: wss://cmscczkphslwbtteykeb.supabase.co; worker-src 'self'; manifest-src 'self'; frame-src https://www.youtube-nocookie.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    X-Frame-Options = "DENY"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Cross-Origin-Opener-Policy = "same-origin-allow-popups"
+    Permissions-Policy = "camera=(self), microphone=(self), geolocation=(self), payment=(), usb=(), serial=(), midi=(), display-capture=()"

@@ -26,8 +26,8 @@ export const PAGES = {
   guide: { title: 'Install the app', icon: 'share', tint: 'var(--blue)', kw: 'install app home screen add safari chrome iphone android notifications turn on enable tutorial help how to pwa' },
   // GymTrack: a message to the support account, answered in Messages (components/SupportPage.jsx).
   support: { title: 'Contact support', icon: 'help', tint: 'var(--green)', kw: 'support help contact bug problem issue question idea suggestion feedback thanks report message' },
-  // GymTrack: friends who see each other's sessions live (components/GymbrosPage.jsx).
-  gymbros: { title: 'Gymbros', icon: 'person', tint: 'var(--acc)', kw: 'gymbro gymbros friend friends buddy partner together duo invite invites code pending accepted share live session' },
+  // GymTrack: invitation links, and who signed up with one (components/InvitePage.jsx).
+  invites: { title: 'Refer a friend', icon: 'gift', tint: 'var(--acc)', kw: 'gymbro gymbros friend friends buddy partner together invite invites invitation referral refer link code pending accepted' },
   reminders: { title: 'Reminders', icon: 'bell', tint: 'var(--red)', kw: 'reminder notification sound tone ringtone' },
   plan: { title: 'Plan & schedule', icon: 'calendar', tint: 'var(--orange)' },
   units: { title: 'Units & language', icon: 'ruler', tint: 'var(--teal)' },
@@ -75,8 +75,9 @@ export const PAGE_IDS = Object.keys(PAGES)
 // The root, top to bottom, under headings (#1105): what you change week to week, what you set once,
 // what openGym talks to, then housekeeping. Whether a row shows is onRoot's call.
 export const ROOT_GROUPS = [
+  { ids: ['invites'] },
   { ids: ['guide', 'support'] },
-  { title: 'Training', ids: ['workout', 'music', 'gymbros', 'alerts', 'plan', 'reminders'] },
+  { title: 'Training', ids: ['workout', 'music', 'alerts', 'plan', 'reminders'] },
   { title: 'Set once', ids: ['units', 'equipment', 'look', 'modules'] },
   { title: 'Connections', ids: ['watches', 'zepp', 'integrations', 'coach'] },
   { ids: ['data', 'about'] },
@@ -96,8 +97,8 @@ export function pageVisible(page, ctx) {
   // A page of a module that is off (ctx.mod answers isOn for this profile; absent: all on).
   if (PAGES[page]?.mod && ctx.mod && !ctx.mod(PAGES[page].mod)) return false
   if (page === 'reminders') return !!(ctx.user || ctx.mobile)
-  // Gymbros live on the server: signed in only.
-  if (page === 'gymbros') return !!ctx.user && !ctx.offline && !ctx.demo
+  // Invites live on the server: signed in only.
+  if (page === 'invites') return !!ctx.user && !ctx.offline && !ctx.demo
   if (page === 'coach') return !!ctx.mobile && !ctx.offline
   // The phone app's network log: there only (a browser has its own developer tools for that).
   if (page === 'network') return !!ctx.mobile
@@ -194,7 +195,6 @@ export const SEARCH = [
   // GymTrack: the Spotify page (lib/spotify.ts). Its other rows show once a link reads.
   { page: 'music', title: 'Spotify playlist', icon: 'music', tint: 'var(--green)', kw: 'spotify playlist music songs link album podcast warm up warmup' },
   { page: 'music', title: 'Connect Spotify', icon: 'music', tint: 'var(--green)', kw: 'spotify account sign in login premium play pause skip now playing' },
-  { page: 'gymbros', title: 'Share my sessions live', icon: 'person', tint: 'var(--acc)', kw: 'gymbro friend buddy partner together duo live share session' },
   { page: 'workout', title: 'Daily check-in', icon: 'moon', tint: 'var(--indigo)', mod: 'health', kw: 'check in checkin daily form readiness sleep energy soreness sore stress mood lighter deload tired how do you feel watch wrist' },
   { page: 'workout', title: 'Weigh in before workouts', icon: 'scale', tint: 'var(--green)', mod: 'body', kw: 'body weight weigh scale start' },
   { page: 'workout', title: 'Keep screen awake', icon: 'phoneScreen', tint: 'var(--yellow)', kw: 'wake lock screen sleep display on', when: c => c.wakeOK || !c.mobile },

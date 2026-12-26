@@ -1,7 +1,7 @@
 // node --test push-core.test.mjs   (a tiny PostgREST in memory: no network, no keys)
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { makePush, userNow } from './push-core.mjs'
+import { makePush, userNow, endpointError } from './push-core.mjs'
 
 const KEYS = { primary: { push_subs: 'endpoint', push_timers: ['uid', 'device_id'], push_log: 'uid' } }
 
@@ -63,7 +63,7 @@ function fakeRest() {
 
 const req = (method, path, body, headers = {}) => new Request('http://localhost' + path, { method, headers, ...(body ? { body: JSON.stringify(body) } : {}) })
 const h = { json: (status, body) => ({ status, body }), readBody: async r => { const t = await r.text(); return t ? JSON.parse(t) : {} } }
-const SUB = { endpoint: 'https://push.example.com/abc', keys: { p256dh: 'B'.repeat(40), auth: 'A'.repeat(20) } }
+const SUB = { endpoint: 'https://web.push.apple.com/abc', keys: { p256dh: 'B'.repeat(40), auth: 'A'.repeat(20) } }
 
 function setup(state = {}, extra = {}) {
   const db = fakeRest()
@@ -161,4 +161,10 @@ test('a push service that says the subscription is gone removes it', async () =>
   await push.routes['POST /api/push/subscribe'](req('POST', '/x', { subscription: SUB }), { user: { id: 'u1' } }, h)
   await push.routes['POST /api/push/test'](req('POST', '/x'), { user: { id: 'u1' } }, h)
   assert.equal(db.tables.push_subs.length, 0)
+})
+
+test('only the push services browsers really use may be an address, never a private network', () => {
+  for (const ok of ['https://web.push.apple.com/QA', 'https://fcm.googleapis.com/fcm/send/x', 'https://updates.push.services.mozilla.com/wpush/v2/x', 'https://wns2-par02p.notify.windows.com/w/?token=x', 'https://jmt17.google.com/fcm/send/x']) assert.equal(endpointError(ok), null, ok)
+  for (const no of ['http://web.push.apple.com/x', 'https://127.0.0.1/x', 'https://169.254.169.254/latest', 'https://100.64.0.1/x', 'https://[::1]/x', 'https://2130706433/x', 'https://evil.example/x',
+    'https://web.push.apple.com.evil.example/x', 'https://web.push.apple.com@evil.example/x', 'https://web.push.apple.com:8443/x', 'https://evil-web.push.apple.com.x/', 'https://notify.windows.com.evil/x', 'file:///etc/passwd', '']) assert.ok(endpointError(no), no)
 })

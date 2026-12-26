@@ -8,10 +8,10 @@ import { Button } from './ui.jsx'
 import Icon from './Icon.jsx'
 import { nutritionSheet } from './NutritionCard.jsx'
 import { weekSheet } from './WeekCard.jsx'
-import { useChat, unreadTotal } from '../lib/chat.js'
 import { t } from '../lib/i18n.js'
 import { NEWS } from '../lib/gt-news.js'
 import { foodScanSheet } from './FoodScan.jsx'
+import { isOn } from '../lib/modules.js'
 
 // GymTrack: what the app does beyond openGym, shown once on Home to a profile that had the app
 // before (S.newsSeen below NEWS). A new profile gets the tour instead, which shows the same things
@@ -21,20 +21,30 @@ export { NEWS }
 
 // `go` is a screen, `open` a sheet; an item with neither (max tests) lives inside the coach.
 const ITEMS = [
-  { icon: 'person', tint: 'var(--acc)', go: '/settings/gymbros', short: () => t('Gymbros'), title: () => t('Train together'), text: () => t('Invite your friends. You see each other’s sets live, exercise by exercise.') },
+  { icon: 'person', tint: 'var(--acc)', go: '/settings/invites', short: () => t('Gymbros'), title: () => t('Train together'), text: () => t('Invite your friends. You see each other’s sets live, exercise by exercise.') },
   { icon: 'chat', tint: 'var(--blue)', go: '/coach', short: () => t('Coach'), title: () => t('AI coach'), text: () => t('Ask about your training. It knows your programme and your numbers, and can change your sessions.') },
   { icon: 'target', tint: 'var(--orange)', go: '/coach', title: () => t('Max tests'), text: () => t('The coach suggests a real max at the right moment. Your result sets your next weights.') },
-  { icon: 'apple', tint: 'var(--green)', open: nutritionSheet, title: () => t('Nutrition'), text: () => t('Calorie and protein targets on Home. Log a meal, the coach estimates it.') },
+  { icon: 'apple', tint: 'var(--green)', open: nutritionSheet, title: () => t('Nutrition'), text: () => t('Your calorie and protein targets. Log a meal, the coach estimates it.') },
   { icon: 'calendar', tint: 'var(--teal)', open: weekSheet, title: () => t('My week'), text: () => t('Your last 7 days in one card: workouts, fatigue, food. Share it with the coach.') },
-  { icon: 'music', tint: 'var(--green)', go: '/settings/music', short: () => t('Spotify'), title: () => t('Spotify'), text: () => t('Your playlist on Home, one tap before the warm-up.') },
+  { icon: 'music', tint: 'var(--green)', go: '/settings/music', short: () => t('Spotify'), title: () => t('Spotify'), text: () => t('Your playlist, one tap before the warm-up.') },
   { icon: 'bell', tint: 'var(--red)', go: '/settings/guide', short: () => t('Install'), title: () => t('Install the app'), text: () => t('On your home screen, with reminders and gymbro invitations as notifications.') },
 ]
 
 // GymTrack: what each release brought, newest first. The sheet opens on the newest, once.
 const RELEASES = [
+  { v: 4, items: [
+    { icon: 'people', tint: 'var(--acc)', go: '/people', title: () => t('You follow each other? You are gymbros'), text: () => t('Messages, live sessions and battles open as soon as you follow each other. Your current gymbros stay.') },
+    { icon: 'crown', tint: 'var(--blue)', go: '/people', title: () => t('A username for everyone'), text: () => t('Yours alone. Your friends find you with it, and you can sign in with it.') },
+    { icon: 'gift', tint: 'var(--orange)', go: '/settings/invites', title: () => t('Refer a friend'), text: () => t('With your link, your friend makes an account and you are gymbros right away.') },
+    { icon: 'house', tint: 'var(--acc)', go: '/home', title: () => t('Your friends’ feed'), text: () => t('Home shows their workouts and records. React and comment.') },
+    { icon: 'lock', tint: 'var(--blue)', go: '/profile', title: () => t('My space'), text: () => t('Your week, your food and your weight are now in your Profile, visible only to you.') },
+    { icon: 'bell', tint: 'var(--orange)', go: '/activity', title: () => t('The bell'), text: () => t('Who follows you, who reacted, who went past your record.') },
+    { icon: 'plus', tint: 'var(--green)', go: '/home', title: () => t('Take a friend’s workout'), text: () => t('One tap adds it to your routines, without their weights.') },
+    { icon: 'person', tint: 'var(--blue)', go: '/profile?part=show', title: () => t('Your profile photo'), text: () => t('Tap the circle on your profile to choose it.') },
+  ] },
   { v: 3, items: [
-    { icon: 'person', tint: 'var(--acc)', go: '/profile', title: () => t('Your profile'), text: () => t('Your 3 best lifts, your weekly streak, your level and your activity on one screen. Choose private or public.') },
-    { icon: 'trophy', tint: 'var(--yellow, #ffd60a)', go: '/profile', title: () => t('Publish your records'), text: () => t('At the end of a workout, tap Publish. Nothing goes out without your say.') },
+    { icon: 'person', tint: 'var(--acc)', go: '/profile?part=show', title: () => t('Your profile'), text: () => t('Your 3 best lifts, your weekly streak, your level and your activity on one screen. Choose private or public.') },
+    { icon: 'trophy', tint: 'var(--yellow, #ffd60a)', go: '/profile?part=show', title: () => t('Publish your records'), text: () => t('At the end of a workout, tap Publish. Nothing goes out without your say.') },
     { icon: 'magnifier', tint: 'var(--blue)', go: '/people', title: () => t('Follow your friends'), text: () => t('Find them by username, compare your lifts, react and comment.') },
     { icon: 'stopwatch', tint: 'var(--orange)', go: '/plan', title: () => t('Tempo as a curve'), text: () => t('Launch your set and follow the ball on screen to keep the right pace.') },
     { icon: 'dumbbell', tint: 'var(--teal)', go: '/library', title: () => t('Where are the exercises?'), text: () => t('The list now opens from your profile, or with the dumbbell at the top of Programme.') },
@@ -80,29 +90,25 @@ function NewsSheet({ close }) {
 
 export const openNews = () => useUI.getState().openSheet(close => <NewsSheet close={close} />)
 
-/** Home, under the greeting: one tap to each new feature, and to the sheet itself. */
+/** My space, at the end: one tap to what has no card there. Messages sit on top of the feed. */
 export function ShortcutsRow() {
   const nav = useNavigate()
-  // GymTrack (design audit 2026-12): Nutrition and My week have their place on Home itself, the
-  // install shortcut goes once the app is installed. What's new is back last, with a dot until seen.
-  const items = ITEMS.filter(it => it.short && !(it.go === '/settings/guide' && isInstalled()))
-  const user = useStore(s => s.user)
-  const unread = useChat(s => unreadTotal(s.convs))
-  const fresh = useStore(s => (s.S.newsSeen || 0) < NEWS)
-  return <div className="shortcuts" data-tour="home-shortcuts">
-    {user && <button type="button" className="shortcut" onClick={() => nav('/chat')}>
-      <span className="shortcut-i" style={{ color: 'var(--acc)' }}><Icon name="chat" />{unread > 0 && <span className="shortcut-badge">{unread > 9 ? '9+' : unread}</span>}</span>
-      <span className="shortcut-l">{t('Messages')}</span>
-    </button>}
-    {items.map(it => <button key={it.icon} type="button" className="shortcut" onClick={() => it.go ? nav(it.go) : it.open()}>
-      <span className="shortcut-i" style={{ color: it.tint }}><Icon name={it.icon} /></span>
-      <span className="shortcut-l">{it.short()}</span>
-    </button>)}
-    <button type="button" className="shortcut" onClick={openNews}>
-      <span className="shortcut-i" style={{ color: 'var(--yellow, #ffd60a)' }}><Icon name="sparkles" />{fresh && <span className="shortcut-dot" aria-label={t('New')} />}</span>
-      <span className="shortcut-l">{t('What’s new')}</span>
-    </button>
-  </div>
+  const S = useStore(s => s.S)
+  const fresh = (S.newsSeen || 0) < NEWS
+  const items = [
+    ['chat', t('Coach'), () => nav('/coach')],
+    ['gift', t('Invite'), () => nav('/settings/invites')],
+    ['dumbbell', t('Exercises'), () => nav('/library')],
+    isOn(S, 'body') && ['ruler', t('Measurements'), () => nav('/measurements')],
+    ['calendar', t('Calendar'), () => import('../sheets.jsx').then(m => m.calendarSheet())],
+    ['music', t('Spotify'), () => nav('/settings/music')],
+    // The install guide goes once the app is installed.
+    !isInstalled() && ['phoneScreen', t('Install'), () => nav('/settings/guide')],
+    ['sparkles', t('What’s new'), openNews],
+  ].filter(Boolean)
+  return <div className="pf-go" style={{ '--n': 4 }} data-tour="home-shortcuts">{items.map(([icon, label, on]) => <button key={label} type="button" onClick={on}>
+    <Icon name={icon} />{label}{icon === 'sparkles' && fresh && <span className="fd-dot" aria-label={t('New')} />}
+  </button>)}</div>
 }
 
 /** On Home: opens the sheet once, when nothing else is in the way (a workout, the tour). */

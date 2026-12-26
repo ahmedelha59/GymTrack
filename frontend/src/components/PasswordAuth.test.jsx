@@ -92,11 +92,11 @@ afterEach(() => { act(() => { mounted.splice(0).forEach(({ root, host }) => { ro
 
 describe('passwordError', () => {
   it('words each server code in the UI language, and a pause with how long it lasts', () => {
-    expect(passwordError(fail(401, { code: 'bad-credentials' }))).toBe('Wrong name, e-mail or password.')
+    expect(passwordError(fail(401, { code: 'bad-credentials' }))).toBe('Wrong username, e-mail or password.')
     expect(passwordError(fail(400, { code: 'email-invalid' }))).toBe('That is not an e-mail address.')
     expect(passwordError(fail(409, { code: 'email-taken' }))).toBe('Another profile already uses this e-mail address.')
     expect(passwordError(fail(400, { code: 'too-common' }))).toMatch(/too easy to guess/)
-    expect(passwordError(fail(400, { code: 'too-short' }))).toBe('Use at least 10 characters.')
+    expect(passwordError(fail(400, { code: 'too-short' }))).toBe('Use at least 12 characters.')
     expect(passwordError(fail(409, { code: 'last-way-in' }))).toMatch(/only way into your profile/)
     expect(passwordError(fail(429, { code: 'locked', retryAfter: 120 }))).toBe('Too many attempts. Try again in 2 minutes.')
     expect(passwordError(fail(429, { code: 'locked', retryAfter: 30 }))).toBe('Too many attempts. Try again in 30 seconds.')
@@ -110,7 +110,7 @@ describe('PasswordSignInSheet', () => {
     mocks.passwordLogin.mockResolvedValue({ id: 'u1', name: 'Ana' })
     const close = vi.fn()
     const host = mount(<PasswordSignInSheet close={close} />)
-    const name = byPlaceholder(host, 'Name or e-mail')
+    const name = byPlaceholder(host, 'Username or e-mail')
     const pw = byPlaceholder(host, 'Password')
     // What password managers look for.
     expect(name.getAttribute('autocomplete')).toBe('username')
@@ -129,9 +129,9 @@ describe('PasswordSignInSheet', () => {
     mocks.passwordLogin.mockRejectedValue(fail(401, { error: 'wrong name or password', code: 'bad-credentials' }))
     const close = vi.fn()
     const host = mount(<PasswordSignInSheet close={close} />)
-    type(byPlaceholder(host, 'Name or e-mail'), 'Ana'); type(byPlaceholder(host, 'Password'), 'nope nope nope')
+    type(byPlaceholder(host, 'Username or e-mail'), 'Ana'); type(byPlaceholder(host, 'Password'), 'nope nope nope')
     await submit(host)
-    expect(alertText(host)).toBe('Wrong name, e-mail or password.')
+    expect(alertText(host)).toBe('Wrong username, e-mail or password.')
     expect(mocks.setUser).not.toHaveBeenCalled()
     expect(close).not.toHaveBeenCalled()
   })
@@ -141,11 +141,11 @@ describe('PasswordSignInSheet', () => {
     const host = mount(<PasswordSignInSheet close={() => {}} />)
     act(() => button(host, 'Have a reset code from your admin?').click())
     expect(host.querySelector('h3').textContent).toBe('Reset your password')
-    type(byPlaceholder(host, 'Name or e-mail'), 'Ana')
+    type(byPlaceholder(host, 'Username or e-mail'), 'Ana')
     type(byPlaceholder(host, 'Reset code'), 'k7wq-2mzp-4hxa')
     type(byPlaceholder(host, 'New password'), 'short')
     await submit(host)
-    expect(alertText(host)).toBe('Use at least 10 characters.')
+    expect(alertText(host)).toBe('Use at least 12 characters.')
     expect(mocks.passwordResetRedeem).not.toHaveBeenCalled()
     // A typo would only show at the next sign-in, and cost another code from the admin.
     const again = byPlaceholder(host, 'Repeat the password')
@@ -164,14 +164,14 @@ describe('PasswordSignInSheet', () => {
   it('the one field takes an e-mail as well as a name, long enough for either, and sends it as typed', async () => {
     mocks.passwordLogin.mockResolvedValue({ id: 'u1', name: 'Ana' })
     const host = mount(<PasswordSignInSheet close={() => {}} />)
-    expect(host.textContent).toContain('Use your profile name (or the e-mail you added to it) and your password.')
-    const field = byPlaceholder(host, 'Name or e-mail')
+    expect(host.textContent).toContain('Use your username or your e-mail, and your password.')
+    const field = byPlaceholder(host, 'Username or e-mail')
     // Not type="email": that would refuse a plain name.
     expect(field.type).toBe('text')
     expect(field.getAttribute('autocomplete')).toBe('username')
     expect(+field.getAttribute('maxlength')).toBe(254)
     await submit(host)
-    expect(alertText(host)).toBe('Enter your name or e-mail.')
+    expect(alertText(host)).toBe('Enter your username or e-mail.')
     expect(mocks.passwordLogin).not.toHaveBeenCalled()
     type(field, ' Ana@Example.com '); type(byPlaceholder(host, 'Password'), 'correct horse battery')
     await submit(host)
@@ -183,7 +183,7 @@ describe('PasswordSignInSheet', () => {
     mocks.passwordResetRedeem.mockResolvedValue({ id: 'u1', name: 'Ana' })
     const host = mount(<PasswordSignInSheet close={() => {}} />)
     act(() => button(host, 'Have a reset code from your admin?').click())
-    type(byPlaceholder(host, 'Name or e-mail'), 'ana@example.com')
+    type(byPlaceholder(host, 'Username or e-mail'), 'ana@example.com')
     type(byPlaceholder(host, 'Reset code'), 'K7WQ-2MZP-4HXA')
     type(byPlaceholder(host, 'New password'), 'a brand new passphrase')
     type(byPlaceholder(host, 'Repeat the password'), 'a brand new passphrase')
@@ -204,6 +204,12 @@ describe('PasswordSignInSheet', () => {
 })
 
 describe('PasswordRegisterForm', () => {
+  // Typed, then found free by the server (Handle.jsx asks once typing stops).
+  const username = async (host, v) => {
+    mocks.answers['GET /api/handle?h=' + v] = { ok: true }
+    type(byPlaceholder(host, 'Username'), v)
+    await act(async () => { await new Promise(r => setTimeout(r, 400)) })
+  }
   function Harness({ inviteOnly }) {
     const [name, setName] = React.useState('')
     const [code, setCode] = React.useState('')
@@ -212,7 +218,7 @@ describe('PasswordRegisterForm', () => {
   it('checks the invite and the repeated password here, then creates the profile', async () => {
     mocks.passwordRegister.mockResolvedValue({ id: 'u9', name: 'Cleo' })
     const host = mount(<Harness inviteOnly />)
-    type(byPlaceholder(host, 'Your name'), 'Cleo')
+    await username(host, 'cleo.lift')
     type(byPlaceholder(host, 'E-mail'), 'cleo@example.com')
     type(byPlaceholder(host, 'Password'), 'correct horse battery')
     type(byPlaceholder(host, 'Repeat the password'), 'correct horse battery')
@@ -225,7 +231,7 @@ describe('PasswordRegisterForm', () => {
     expect(mocks.passwordRegister).not.toHaveBeenCalled()
     type(byPlaceholder(host, 'Repeat the password'), 'correct horse battery')
     await submit(host)
-    expect(mocks.passwordRegister).toHaveBeenCalledWith('Cleo', 'correct horse battery', 'ABC123', 'cleo@example.com')
+    expect(mocks.passwordRegister).toHaveBeenCalledWith('cleo.lift', 'correct horse battery', 'ABC123', 'cleo@example.com')
     expect(mocks.setUser).toHaveBeenCalledWith({ id: 'u9', name: 'Cleo' })
     expect(mocks.pullState).toHaveBeenCalled()
     expect(mocks.toast).toHaveBeenCalledWith('Welcome, Cleo')
@@ -237,8 +243,8 @@ describe('PasswordRegisterForm', () => {
     const mail = byPlaceholder(host, 'E-mail')
     expect(mail.type).toBe('email')
     expect(mail.getAttribute('autocomplete')).toBe('email')
-    expect(host.textContent).toContain('You can sign in with it or with your name. Nothing is ever sent to it.')
-    type(byPlaceholder(host, 'Your name'), 'Cleo')
+    expect(host.textContent).toContain('You can sign in with it or with your username. Nothing is ever sent to it.')
+    await username(host, 'cleo.lift')
     type(mail, 'cleo at example')
     type(byPlaceholder(host, 'Password'), 'correct horse battery')
     type(byPlaceholder(host, 'Repeat the password'), 'correct horse battery')
@@ -248,21 +254,21 @@ describe('PasswordRegisterForm', () => {
     mocks.passwordRegister.mockRejectedValueOnce(fail(409, { code: 'email-taken' }))
     type(mail, ' cleo@example.com ')
     await submit(host)
-    expect(mocks.passwordRegister).toHaveBeenLastCalledWith('Cleo', 'correct horse battery', '', 'cleo@example.com')
+    expect(mocks.passwordRegister).toHaveBeenLastCalledWith('cleo.lift', 'correct horse battery', '', 'cleo@example.com')
     expect(alertText(host)).toBe('Another profile already uses this e-mail address.')
     await submit(host)
     expect(mocks.setUser).toHaveBeenCalledWith({ id: 'u9', name: 'Cleo' })
   })
 
-  it('a name already taken by a password profile is said in words', async () => {
-    mocks.passwordRegister.mockRejectedValue(fail(409, { code: 'name-taken' }))
+  it('a username someone took in the meantime is said in words', async () => {
+    mocks.passwordRegister.mockRejectedValue(fail(409, { code: 'taken' }))
     const host = mount(<Harness />)
-    type(byPlaceholder(host, 'Your name'), 'Ana')
+    await username(host, 'ana.lifts')
     type(byPlaceholder(host, 'E-mail'), 'ana@example.com')
     type(byPlaceholder(host, 'Password'), 'correct horse battery')
     type(byPlaceholder(host, 'Repeat the password'), 'correct horse battery')
     await submit(host)
-    expect(alertText(host)).toBe('Another profile already signs in with this name.')
+    expect(alertText(host)).toBe('This username is taken.')
   })
 })
 
