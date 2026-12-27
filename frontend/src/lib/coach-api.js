@@ -10,6 +10,7 @@ import { api } from './api.js'
 import { DEMO } from './demo.js'
 import { MOBILE } from './mobile.js'
 import { gymtrackCoachOn } from './coach-gymtrack.js'
+import { needsPro } from './pro.ts'
 import { t, tn, getLang } from './i18n.js'
 import { useStore } from '../store/useStore.js'
 import { todayForCoach } from './coach-context.js'
@@ -341,6 +342,8 @@ const PROVIDER_CLASSES = new Set(['auth', 'quota', 'schema', 'outage', 'cutoff',
  *  translated build keeps translating; the server's English is only the last resort.
  */
 export function jobErrorText(cls, detail, serverText) {
+  // GymTrack: not a failure, the free requests of the month are used (lib/pro.ts).
+  if (needsPro(detail)) return t('You have used your free Coach requests for this month. They come back on the 1st.')
   const own = LOCAL()
   // On a phone with its own key the instance-owner lines for the provider causes would point at
   // somebody who isn't there: the provider line plus the provider's own words says it better.

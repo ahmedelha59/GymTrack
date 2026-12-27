@@ -10,6 +10,7 @@ import { nutritionSheet } from './NutritionCard.jsx'
 import { weekSheet } from './WeekCard.jsx'
 import { t } from '../lib/i18n.js'
 import { NEWS } from '../lib/gt-news.js'
+import { ProNews } from './ProWall.jsx'
 import { foodScanSheet } from './FoodScan.jsx'
 import { isOn } from '../lib/modules.js'
 
@@ -32,12 +33,17 @@ const ITEMS = [
 
 // GymTrack: what each release brought, newest first. The sheet opens on the newest, once.
 const RELEASES = [
+  { v: 5, items: [
+    { icon: 'key', tint: 'var(--acc)', go: '/settings', title: () => t('Forgot your password?'), text: () => t('Get a code by e-mail and choose a new one.') },
+    { icon: 'person', tint: 'var(--blue)', go: '/profile?part=show', title: () => t('Your profile opens on your Showcase'), text: () => t('Your private space is right beside it.') },
+    { icon: 'lock', tint: 'var(--green)', go: '/settings', title: () => t('Accounts better protected'), text: () => t('Too many password tries, and signing in is blocked for a while.') },
+  ] },
   { v: 4, items: [
     { icon: 'people', tint: 'var(--acc)', go: '/people', title: () => t('You follow each other? You are gymbros'), text: () => t('Messages, live sessions and battles open as soon as you follow each other. Your current gymbros stay.') },
     { icon: 'crown', tint: 'var(--blue)', go: '/people', title: () => t('A username for everyone'), text: () => t('Yours alone. Your friends find you with it, and you can sign in with it.') },
     { icon: 'gift', tint: 'var(--orange)', go: '/settings/invites', title: () => t('Refer a friend'), text: () => t('With your link, your friend makes an account and you are gymbros right away.') },
     { icon: 'house', tint: 'var(--acc)', go: '/home', title: () => t('Your friends’ feed'), text: () => t('Home shows their workouts and records. React and comment.') },
-    { icon: 'lock', tint: 'var(--blue)', go: '/profile', title: () => t('My space'), text: () => t('Your week, your food and your weight are now in your Profile, visible only to you.') },
+    { icon: 'lock', tint: 'var(--blue)', go: '/profile?part=space', title: () => t('My space'), text: () => t('Your week, your food and your weight are now in your Profile, visible only to you.') },
     { icon: 'bell', tint: 'var(--orange)', go: '/activity', title: () => t('The bell'), text: () => t('Who follows you, who reacted, who went past your record.') },
     { icon: 'plus', tint: 'var(--green)', go: '/home', title: () => t('Take a friend’s workout'), text: () => t('One tap adds it to your routines, without their weights.') },
     { icon: 'person', tint: 'var(--blue)', go: '/profile?part=show', title: () => t('Your profile photo'), text: () => t('Tap the circle on your profile to choose it.') },
@@ -124,5 +130,5 @@ export default function GymTrackNews() {
     }, 800)
     return () => clearTimeout(id)
   }, [seen, busy, tour])
-  return null
+  return <ProNews />
 }

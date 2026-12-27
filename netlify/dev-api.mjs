@@ -23,7 +23,8 @@ if (env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY) {
 const handle = makeHandler(env, globalThis.fetch, {
   send,
   // The page is served by Vite (:5173) or, for a phone, by Tailscale: another origin than this one.
-  trusted: o => /^http:\/\/(localhost|127\.0\.0\.1|100\.\d+\.\d+\.\d+):5173$|^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.ts\.net$/.test(o)
+  // Vite's proxy names one fixed origin for every page it serves (apiOrigin in vite.config.js).
+  trusted: o => o === (env.API_ORIGIN || 'http://localhost:8080') || /^http:\/\/(localhost|127\.0\.0\.1|100\.\d+\.\d+\.\d+):5173$|^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.ts\.net$/.test(o)
 })
 const port = Number(env.PORT) || 3000
 

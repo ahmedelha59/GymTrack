@@ -1,5 +1,6 @@
-// GymTrack: the Profile tab, in two parts. My space (views/MySpace.jsx) is my day, seen by me alone.
-// The showcase is what others see (docs/dev/SOCIAL_PROFILES.md): its lifts, activity and records
+// GymTrack: the Profile tab, in two parts. It opens on the showcase, what others see
+// (docs/dev/SOCIAL_PROFILES.md); my space (?part=space, views/MySpace.jsx) is my day, seen by me
+// alone. The showcase's lifts, activity and records
 // come from this device's log, so it works with no profile made, signed out and offline; followers
 // and posts need the profile.
 import { useEffect, useMemo, useState } from 'react'
@@ -20,12 +21,15 @@ import { SeasonDeco } from '../components/Seasonal.jsx'
 import MySpace from './MySpace.jsx'
 import { MOBILE } from '../lib/mobile.js'
 import { FounderTag, founder } from '../components/Handle.jsx'
+import { useTour } from '../lib/tour.js'
 import { t } from '../lib/i18n.js'
 
 export default function Profile() {
   const nav = useNavigate()
   const [q, setQ] = useSearchParams()
-  const part = q.get('part') === 'show' ? 'show' : 'space'
+  // The guided tour points at things of my space, so it finds that part open.
+  const tour = useTour()
+  const part = q.get('part') === 'space' || (tour && q.get('part') !== 'show') ? 'space' : 'show'
   // The banner switched off and the sync stuck: a dot on the gear (Settings → Show connection status).
   const trouble = useConnectionTrouble()
   const S = useStore(s => s.S)
@@ -65,8 +69,8 @@ export default function Profile() {
       </div>
     </div>
     <div className="pf-part" role="tablist" data-tour="profile-parts">
-      {[['space', t('My space'), 'lock', t('Private')], ['show', t('Showcase'), me?.visibility === 'private' ? 'people' : 'globe', me === null ? t('What others see') : seenBy]].map(([k, label, icon, sub]) =>
-        <button key={k} type="button" role="tab" aria-selected={part === k} onClick={() => { if (part !== k) setQ(k === 'show' ? { part: 'show' } : {}, { replace: true }) }}><b>{label}</b><span><Icon name={icon} />{sub}</span></button>)}
+      {[['show', t('Showcase'), me?.visibility === 'private' ? 'people' : 'globe', me === null ? t('What others see') : seenBy], ['space', t('My space'), 'lock', t('Private')]].map(([k, label, icon, sub]) =>
+        <button key={k} type="button" role="tab" aria-selected={part === k} onClick={() => { if (part !== k) setQ({ part: k }, { replace: true }) }}><b>{label}</b><span><Icon name={icon} />{sub}</span></button>)}
     </div>
     {part === 'space' ? <MySpace /> : <>
     <ProfileHead face={<MyFace name={me?.handle || user?.name} />} counts={counts} bio={me?.bio} streak={stats.streak} level={stats.level} tag={founder(me) && <FounderTag />} />

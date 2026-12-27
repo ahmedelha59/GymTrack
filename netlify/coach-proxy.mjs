@@ -58,7 +58,36 @@ export function cleanMessagesBody(body, { maxTokens = 16000, models = null } = {
   return out
 }
 
-export function makeCoachProxy({ env, fetchImpl = globalThis.fetch }) {
+/**
+ * Claude's answer, passed on untouched while its `usage` is read on the way (the tokens it cost).
+ * `done(usage)` runs once, when the answer ends or the reader leaves, before the connection closes.
+ */
+export function countUsage(body, done) {
+  const reader = body.getReader(), dec = new TextDecoder()
+  let text = '', usage = null, told = false
+  const read = o => { const u = o?.usage || o?.message?.usage; if (u && typeof u === 'object') usage = { ...usage, ...Object.fromEntries(Object.entries(u).filter(([, v]) => v != null)) } }
+  // A stream: one JSON per `data:` line. Not streamed: the whole body is one.
+  const lines = end => {
+    if (/^\s*\{/.test(text)) { if (end) { try { read(JSON.parse(text)) } catch {} } return }
+    const parts = text.split('\n')
+    text = end ? '' : parts.pop()
+    for (const l of parts) if (l.startsWith('data:') && l.includes('"usage"')) { try { read(JSON.parse(l.slice(5))) } catch {} }
+  }
+  const finish = async () => { if (told) return; told = true; lines(true); if (usage) await done(usage).catch(() => {}) }
+  return new ReadableStream({
+    async pull(c) {
+      let r
+      try { r = await reader.read() } catch (e) { await finish(); return c.error(e) }
+      if (r.done) { await finish(); return c.close() }
+      text += dec.decode(r.value, { stream: true })
+      lines(false)
+      c.enqueue(r.value)
+    },
+    async cancel(why) { await Promise.all([reader.cancel(why).catch(() => {}), finish()]) }
+  })
+}
+
+export function makeCoachProxy({ env, fetchImpl = globalThis.fetch, onUse = null, gate = async () => '' }) {
   const key = String(env.ANTHROPIC_API_KEY || '').trim()
   const maxTokens = Math.max(1024, Math.min(64000, Number(env.COACH_MAX_TOKENS) || 16000))
   const own = String(env.COACH_MODELS || '').split(',').map(m => m.trim()).filter(m => MODEL.test(m))
@@ -88,6 +117,11 @@ export function makeCoachProxy({ env, fetchImpl = globalThis.fetch }) {
         } catch { return refuse(400, 'bad JSON') }
         const clean = cleanMessagesBody(body, { maxTokens, models })
         if (typeof clean === 'string') return refuse(400, clean)
+        // Switched off, this person's own limit, or the month's budget (admin-core.mjs coachGate).
+        const no = await gate(s.user, req.headers.get('x-gt-for') === 'meal')
+        // 402, not to be tried again: the app shows what a subscription gives (lib/pro.ts).
+        if (no.startsWith('pro')) return refuse(402, 'gt-pro')
+        if (no) return no === 'limit' ? refuse(429, 'too many questions for today, try again tomorrow') : refuse(503, 'the Coach is not available right now')
         if (knowledge) clean.system = withKnowledge(clean.system, knowledge)
         const up = await fetchImpl(ANTHROPIC + '/v1/messages', { method: 'POST', headers, body: JSON.stringify(clean), signal: req.signal })
         if (upstream(up.status)) {
@@ -95,7 +129,8 @@ export function makeCoachProxy({ env, fetchImpl = globalThis.fetch }) {
           return refuse(503, 'the Coach is not available right now')
         }
         // Streamed or not, the body goes back as it comes: the adapter reads either.
-        return new Response(up.body, {
+        const out = up.ok && up.body && onUse ? countUsage(up.body, usage => onUse(s.user.id, clean.model, usage)) : up.body
+        return new Response(out, {
           status: up.status,
           headers: { 'Content-Type': up.headers.get('content-type') || 'application/json', 'Cache-Control': 'no-store' },
         })

@@ -6,6 +6,7 @@
 // Sign-in is Supabase Auth's email + password. The tokens never reach the page: they ride in an
 // HttpOnly cookie, like openGym's own session cookie, so the frontend needs no Supabase code.
 // The sync rules are openGym's own (api/sync-stamps.js), imported, not copied.
+import crypto from 'node:crypto'
 import { stampPut } from '../api/sync-stamps.js'
 import { makePush, langOfState } from './push-core.mjs'
 import { makeCoachProxy } from './coach-proxy.mjs'
@@ -13,10 +14,13 @@ import { makeDuo, cleanInviteCode, plainName, oldestFirst } from './duo-core.mjs
 import { makeChat } from './chat-core.mjs'
 import { makeProfile } from './profile-core.mjs'
 import { makeSocial } from './social-core.mjs'
+import { makeAdmin, suspended } from './admin-core.mjs'
+import { makePro } from './pro-core.mjs'
 import { cleanHandle } from '../frontend/src/lib/handle.js'
-import { HANDLE_IP, LIMITS, LOGIN_IP, LOGIN_NAME, LOGIN_NAME_IP, REGISTER_IP, clientIp, harden, makeLimiter, passwordProblem, refuseCrossSite } from './security-core.mjs'
+import { CODE_WHO, FORGOT_IP, FORGOT_WHO, HANDLE_IP, LIMITS, LOGIN_IP, LOGIN_NAME, LOGIN_NAME_IP, REGISTER_IP, clientIp, harden, makeLimiter, passwordProblem, refuseCrossSite, sameSecret } from './security-core.mjs'
 
 const COOKIE = 'gt_session'
+const RESET_COOKIE = 'gt_reset', RESET_MS = 10 * 60 * 1000
 const WID_KEEP = 50
 const MAX_BODY = 5 * 1024 * 1024
 
@@ -33,10 +37,11 @@ const randomHex = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b
  * @param {object} env  SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY, SIGNUP_CODE
  * @param {typeof fetch} [fetchImpl]
  * @param {{ send?: Function, trusted?: (origin: string) => boolean }} [opts]  send: web-push's
- *   sendNotification (netlify/functions/api.mjs); trusted: other origins serving the app (dev-api.mjs)
+ *   sendNotification (netlify/functions/api.mjs); trusted: other origins serving the app (dev-api.mjs);
+ *   forgotMs: how long asking for a reset code takes at least
  * @returns {(req: Request) => Promise<Response>}
  */
-export function makeHandler(env, fetchImpl = globalThis.fetch, { send, trusted } = {}) {
+export function makeHandler(env, fetchImpl = globalThis.fetch, { send, trusted, forgotMs = 1500 } = {}) {
   const base = String(env.SUPABASE_URL || '').replace(/\/+$/, '')
   const pub = env.SUPABASE_PUBLISHABLE_KEY || ''
   const secret = env.SUPABASE_SECRET_KEY || ''
@@ -80,7 +85,8 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send, trusted }
   })
 
   // What the app is told about the signed-in account: its id and name, never the e-mail.
-  const publicUser = u => ({ id: u.id, name: plainName(u.user_metadata?.name) || 'me', admin: false })
+  // `owner`: the admin panel's one account (admin-core.mjs). Not `admin`, which is openGym's own dashboard.
+  const publicUser = u => ({ id: u.id, name: plainName(u.user_metadata?.name) || 'me', admin: false, ...(admin.isOwner(u) ? { owner: true } : {}) })
 
   // Who is asking: the Supabase user behind the cookie, refreshing the access token when it has
   // run out. `cookie` is set when the tokens changed (refreshed) or must go (refused).
@@ -88,7 +94,7 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send, trusted }
     const tok = readCookie(req)
     if (!tok) return { user: null }
     const me = await sbJson('/auth/v1/user', { headers: { Authorization: 'Bearer ' + tok.a } }, pub)
-    if (me.ok && me.body?.id) return { user: me.body, token: tok.a }
+    if (me.ok && me.body?.id) return suspended(me.body) ? { user: null, cookie: setCookie(req, null) } : { user: me.body, token: tok.a }
     const fresh = await sbJson('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: JSON.stringify({ refresh_token: tok.r }) }, pub)
     // Supabase not answering, or asking to slow down, is no verdict on the session: it is kept.
     if (!fresh.ok && (fresh.status === 429 || fresh.status >= 500)) throw Object.assign(new Error('try again in a moment'), { status: 503 })
@@ -147,7 +153,9 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send, trusted }
   }
 
   async function signIn(email, password) {
-    return sbJson('/auth/v1/token?grant_type=password', { method: 'POST', body: JSON.stringify({ email, password }) }, pub)
+    // With the server's key: once Supabase asks a CAPTCHA of everyone else (SECURITY.md), only this
+    // server can still try a password, and the limits below are the only way in.
+    return sbJson('/auth/v1/token?grant_type=password', { method: 'POST', body: JSON.stringify({ email, password }) })
   }
 
   // What is typed in the sign-in field when it is no e-mail address: a username, or the name the
@@ -162,6 +170,21 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send, trusted }
     return [...new Set(two.map(u => u?.email).filter(Boolean))]
   }
 
+  // The accounts a name stands for, and the seconds to wait before one more try at them (0: go on).
+  // Counted per account, whichever of its names is typed. A step that says no stops there, so tries
+  // refused to one address are not held against the account itself.
+  async function loginTry(req, name) {
+    const ip = clientIp(req), rules = (k, list) => list.map(rule => [k, rule])
+    let sec = await limit(rules('login:ip:' + ip, LOGIN_IP))
+    if (sec) return { sec, emails: [] }
+    const emails = await emailsFor(name)
+    const who = emails.length ? emails.map(e => e.toLowerCase()) : [name.toLowerCase().slice(0, 254)]
+    sec = await limit(who.flatMap(w => rules(`login:name-ip:${w}|${ip}`, LOGIN_NAME_IP)))
+    return { sec: sec || await limit(who.flatMap(w => rules('login:name:' + w, LOGIN_NAME))), emails }
+  }
+
+  const DISABLED = { error: 'this account is suspended', code: 'disabled' }
+  const banned = r => r.body?.error_code === 'user_banned' || /banned/i.test(r.body?.msg || '')
   const WRONG = { error: 'wrong name or password', code: 'bad-credentials' }
   // Sessions together send their invitation as a push (push-core's sender, made further down).
   const duo = makeDuo({
@@ -173,16 +196,47 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send, trusted }
     langOf: async uid => { try { return langOfState(await readState(uid)) } catch { return '' } }
   })
 
+  // The new password in place, this device signed in with it, and everyone who was with the old one out.
+  async function changePassword(req, u, next) {
+    const r = await sbJson('/auth/v1/admin/users/' + encodeURIComponent(u.id), { method: 'PUT', body: JSON.stringify({ password: next }) })
+    if (!r.ok) return json(502, { error: 'the password could not be changed, ask for another code', code: 'busy' })
+    const got = await signIn(u.email, next)
+    if (banned(got)) return json(403, DISABLED)
+    if (!got.ok || !got.body?.user) return json(502, { error: 'password changed, but signing in failed' })
+    await sb('/auth/v1/logout?scope=others', { method: 'POST', headers: { Authorization: 'Bearer ' + got.body.access_token } }, pub).catch(() => {})
+    return json(200, { user: publicUser(got.body.user) }, setCookie(req, got.body))
+  }
+
+  // Between the code and the new password: who proved it and until when, signed, for this browser
+  // only and for that one route. A username and an e-mail of one account count as one.
+  const whoOf = (emails, name) => emails.length ? [...emails].map(e => e.toLowerCase()).sort().join('|') : name.toLowerCase().slice(0, 254)
+  const signReset = text => crypto.createHmac('sha256', 'gt-reset|' + secret).update(text).digest('base64url')
+  const resetCookie = (req, uid) => {
+    const text = uid && uid + '.' + (Date.now() + RESET_MS)
+    return `${RESET_COOKIE}=${text ? text + '.' + signReset(text) : ''}; Path=/api/login/forgot; HttpOnly; SameSite=Strict${secure(req) ? '; Secure' : ''}; Max-Age=${uid ? RESET_MS / 1000 : 0}`
+  }
+  const resetPass = req => {
+    const raw = (req.headers.get('cookie') || '').split(/;\s*/).find(c => c.startsWith(RESET_COOKIE + '='))
+    const [uid, until, sig] = (raw || '').slice(RESET_COOKIE.length + 1).split('.')
+    return uid && sig && Number(until) > Date.now() && sameSecret(sig, signReset(uid + '.' + until)) ? uid : null
+  }
+
   const routes = {
     'GET /api/health': async () => json(200, { ok: true }),
 
-    'GET /api/config': async (req, s) => json(200, {
+    'GET /api/config': async (req, s, set) => json(200, {
+      // GymTrack: what is for subscribers and closed to this account; nothing while all is free.
+      ...await pro.configFor(s.user),
       invite_only: true, allow_guest: true, password_login: true, passkeys: false,
+      // GymTrack: a forgotten password is set anew with a code sent by e-mail.
+      reset_mail: true,
       signed_in: !!s.user,
       // As openGym's server answers a session: a `coach` key (null: no server Coach here).
       ...(s.user ? { coach: null } : {}),
       // GymTrack: the Coach runs in the page through coach-proxy.mjs, when a Claude key is set.
-      gymtrack_coach: coach.enabled,
+      gymtrack_coach: coach.enabled && set.coach,
+      // GymTrack: closed for a while by its owner, with a word of theirs (admin-core.mjs settings).
+      ...(set.maintenance && !admin.isOwner(s.user) ? { maintenance: { note: set.note } } : {}),
       // GymTrack BFF: the app may send its reads together (POST /api/batch).
       batch: true
     }, s.cookie),
@@ -202,11 +256,9 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send, trusted }
       const name = typeof body.name === 'string' ? body.name.trim() : ''
       const pw = typeof body.password === 'string' ? body.password : ''
       if (!name || !pw) return json(400, { error: 'name and password required', code: 'missing' })
-      const ip = clientIp(req), who = name.toLowerCase().slice(0, 254)
-      const s = await limit([['login:ip:' + ip, LOGIN_IP], [`login:name-ip:${who}|${ip}`, LOGIN_NAME_IP], ['login:name:' + who, LOGIN_NAME]])
-      if (s) return wait(s)
+      const { sec, emails } = await loginTry(req, name)
+      if (sec) return wait(sec)
       // A name nobody has goes through the same steps, so the time taken does not tell it apart.
-      const emails = await emailsFor(name)
       let r
       for (const email of emails.length ? emails : ['nobody@gymtrack.invalid']) {
         r = await signIn(email, pw.slice(0, 256))
@@ -214,11 +266,98 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send, trusted }
       }
       if (r.status === 429) return wait(60)
       if (r.status >= 500) return json(503, { error: 'try again in a moment', code: 'busy' })
+      if (banned(r)) return json(403, DISABLED)
       if (!r.ok || !r.body?.user) return json(401, WRONG)
       return json(200, { user: publicUser(r.body.user) }, setCookie(req, r.body))
     },
 
-    'POST /api/register/password': async req => {
+    // A new password with a code from the owner's panel (admin-core.mjs). Whoever is asked for, the
+    // answer to a wrong code is the same, and a code dies after 5 tries.
+    'POST /api/login/password-reset': async req => {
+      const body = await readBody(req)
+      const name = typeof body.name === 'string' ? body.name.trim() : ''
+      const next = typeof body.next === 'string' ? body.next : ''
+      const WRONG_CODE = { error: 'this code is wrong or has expired', code: 'reset-invalid' }
+      if (!name || !body.code) return json(400, WRONG_CODE)
+      const { sec, emails } = await loginTry(req, name)
+      if (sec) return wait(sec)
+      const weak = await passwordProblem(next, name, fetchImpl)
+      if (weak) return json(400, { error: 'choose another password', code: weak })
+      const all = await duo.users()
+      for (const u of emails.map(e => all.find(x => String(x.email || '').toLowerCase() === e.toLowerCase())).filter(Boolean)) {
+        if (!await admin.takeCode(u.id, body.code)) continue
+        return changePassword(req, u, next)
+      }
+      return json(400, WRONG_CODE)
+    },
+
+    /* Forgotten password, by e-mail: ask for a code, type it, choose a new password. Supabase makes
+       the digits and sends them (its "Reset password" template, docs/dev/SECURITY.md). */
+
+    // Says the same whether or not there is an account, and takes about as long.
+    'POST /api/login/forgot': async req => {
+      const body = await readBody(req)
+      const name = typeof body.name === 'string' ? body.name.trim() : ''
+      if (!name) return json(400, { error: 'name required', code: 'missing' })
+      const slow = new Promise(r => setTimeout(r, forgotMs))
+      const emails = await emailsFor(name)
+      const who = whoOf(emails, name)
+      const wt = await limit([['forgot:ip:' + clientIp(req), FORGOT_IP], ...FORGOT_WHO.map(rule => ['forgot:who:' + who, rule])])
+      if (wt) return wait(wt)
+      const sent = await Promise.all(emails.map(email => sbJson('/auth/v1/recover', { method: 'POST', body: JSON.stringify({ email }) }).catch(() => ({ ok: false, status: 503 }))))
+      await slow
+      // "Only after N seconds" means a code left less than a minute ago: it is still good. Anything
+      // else is the mail itself not leaving, and saying nothing would have them wait for it.
+      const lost = sent.find(r => !r.ok && !(r.status === 429 && /only request this/i.test(r.body?.msg || r.body?.message || '')))
+      if (lost) {
+        console.error('reset mail not sent', lost.status, lost.body?.error_code || '')
+        return json(503, { error: 'the e-mail could not be sent', code: 'mail' })
+      }
+      return json(200, { ok: true })
+    },
+
+    // The right digits are used up here and open the last step for 10 minutes, in this browser.
+    'POST /api/login/forgot/code': async req => {
+      const body = await readBody(req)
+      const name = typeof body.name === 'string' ? body.name.trim() : ''
+      const code = String(body.code ?? '').replace(/\s/g, '')
+      const WRONG_CODE = { error: 'this code is wrong or has expired', code: 'code-invalid' }
+      if (!name || !/^\d{6,10}$/.test(code)) return json(400, WRONG_CODE)
+      const emails = await emailsFor(name)
+      const who = whoOf(emails, name)
+      const wt = await limit([...LOGIN_IP.map(rule => ['login:ip:' + clientIp(req), rule]), ...CODE_WHO.map(rule => ['code:who:' + who, rule])])
+      if (wt) return wait(wt)
+      for (const email of emails.length ? emails : ['nobody@gymtrack.invalid']) {
+        const r = await sbJson('/auth/v1/verify', { method: 'POST', body: JSON.stringify({ type: 'recovery', email, token: code }) }, pub)
+        if (r.status === 429) return wait(60)
+        if (r.status >= 500) return json(503, { error: 'try again in a moment', code: 'busy' })
+        if (banned(r)) return json(403, DISABLED)
+        if (!r.ok || !r.body?.user?.id) continue
+        // The session Supabase opens with it is not kept: a code alone signs nobody in.
+        if (r.body.access_token) await sb('/auth/v1/logout?scope=local', { method: 'POST', headers: { Authorization: 'Bearer ' + r.body.access_token } }, pub).catch(() => {})
+        return json(200, { ok: true }, resetCookie(req, r.body.user.id))
+      }
+      return json(400, WRONG_CODE)
+    },
+
+    'POST /api/login/forgot/password': async req => {
+      const body = await readBody(req)
+      const next = typeof body.next === 'string' ? body.next : ''
+      const wt = await limit(LOGIN_IP.map(rule => ['login:ip:' + clientIp(req), rule]))
+      if (wt) return wait(wt)
+      const uid = resetPass(req)
+      const r = uid && await sbJson('/auth/v1/admin/users/' + encodeURIComponent(uid))
+      if (uid && r.status >= 500) return json(503, { error: 'try again in a moment', code: 'busy' })
+      if (!uid || !r.ok || !r.body?.id) return json(400, { error: 'this code is wrong or has expired', code: 'code-invalid' })
+      const weak = await passwordProblem(next, plainName(r.body.user_metadata?.name) || r.body.email, fetchImpl)
+      if (weak) return json(400, { error: 'choose another password', code: weak })
+      const res = await changePassword(req, r.body, next)
+      if (res.ok) res.headers.append('Set-Cookie', resetCookie(req, null))
+      return res
+    },
+
+    'POST /api/register/password': async (req, s0, set) => {
+      if (!set.signups) return json(403, { error: 'new accounts are closed for now', code: 'closed' })
       const body = await readBody(req)
       // The username is the name too, unless the app sends one of its own.
       const handle = cleanHandle(String(body.handle || '').trim())
@@ -247,6 +386,7 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send, trusted }
       // Someone else had it a moment before: the account stands, and the app asks for another.
       if (made.body?.id) await social.firstProfile(made.body.id, handle).catch(e => console.error('username', e?.message))
       if (invite && made.body?.id) await duo.useInvite(invite, made.body.id).catch(e => console.error('invite', e))
+      if (invite?.gift && made.body?.id) await pro.give(made.body.id, invite.gift).catch(e => console.error('gift', e?.message))
       const r = await signIn(email, pw)
       if (!r.ok || !r.body?.user) return json(502, { error: 'account created, but signing in failed' })
       return json(200, { user: publicUser(r.body.user) }, setCookie(req, r.body))
@@ -278,6 +418,8 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send, trusted }
       const proof = pw ? await signIn(s.user.email, pw) : null
       if (proof?.status === 429) return json(429, { error: 'too many attempts', code: 'locked', retryAfter: 60 }, s.cookie)
       if (!proof?.ok || proof.body?.user?.id !== s.user.id) return json(403, { error: 'wrong password', code: 'current-wrong' }, s.cookie)
+      // GymTrack: a card that could not be stopped would go on being charged for an account that is gone.
+      if (!await pro.endAll(s.user.id).catch(() => false)) return json(502, { error: 'their card would go on being charged', code: 'card' }, s.cookie)
       const r = await sbJson(`/auth/v1/admin/users/${encodeURIComponent(s.user.id)}`, { method: 'DELETE' })
       if (!r.ok) throw new Error('account delete failed: ' + r.status)
       return json(200, { ok: true }, setCookie(req, null))
@@ -352,7 +494,7 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send, trusted }
   for (const [k, fn] of Object.entries(social.routes)) routes[k] = (req, s) => fn(req, s, { json: (st, b) => json(st, b, s.cookie), readBody })
 
   // Push routes (netlify/push-core.mjs). Their answers carry a refreshed session cookie like the rest.
-  const push = makePush({ env, sbJson, readState, send: send || (async () => { throw new Error('push not configured') }), onTick: () => chat.tick() })
+  const push = makePush({ env, sbJson, readState, send: send || (async () => { throw new Error('push not configured') }), onTick: async () => { await pro.tick().catch(e => console.error('goal', e?.message)); return chat.tick() } })
   for (const [k, fn] of Object.entries(push.routes)) {
     routes[k] = async (req, s) => {
       const res = await fn(req, s, { json: (st, b) => json(st, b, s.cookie), readBody })
@@ -361,11 +503,32 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send, trusted }
   }
   // GymTrack: gymbros and sessions together (duo-core.mjs).
   for (const [k, fn] of Object.entries(duo.routes)) routes[k] = (req, s) => fn(req, s, { json: (st, b) => json(st, b, s.cookie), readBody })
+  const invite = routes['POST /api/gymbros/invite']
+  routes['POST /api/gymbros/invite'] = (req, s, set) => (set.invites || !s.user || admin.isOwner(s.user) ? invite(req, s) : json(403, { error: 'invitations are closed for now', code: 'closed' }, s.cookie))
+  // GymTrack: subscriptions (pro-core.mjs, 0016_pro.sql).
+  const pro = makePro({ env, sbJson, fetchImpl, users: duo.users, isOwner: u => admin.isOwner(u), notify: (uid, payload) => push.sendPush(uid, payload), trusted })
+  for (const [k, fn] of Object.entries(pro.routes)) routes[k] = (req, s) => fn(req, s, { json: (st, b) => json(st, b, s.cookie), readBody })
+  // GymTrack: the owner's admin panel, and the measures behind it (admin-core.mjs).
+  const admin = makeAdmin({
+    write: chat.writeAsSupport, notify: (uid, payload) => push.sendPush(uid, payload),
+    sbJson, users: duo.users, ownerEmail: env.SUPPORT_EMAIL || '', secret, pro,
+    checkPassword: async (user, pw) => {
+      const r = await signIn(user.email, pw.slice(0, 256))
+      if (r.status === 429 || r.status >= 500) return 'busy'
+      if (!r.ok || r.body?.user?.id !== user.id) return 'wrong'
+      // Signing in was only the proof: the session it opened is ended at once.
+      await sb('/auth/v1/logout?scope=local', { method: 'POST', headers: { Authorization: 'Bearer ' + r.body.access_token } }, pub).catch(() => {})
+      return 'ok'
+    }
+  })
+  for (const [k, fn] of Object.entries(admin.routes)) routes[k] = (req, s) => fn(req, s, { json: (st, b) => json(st, b, s.cookie), readBody })
   // GymTrack: the Coach's relay to Claude (coach-proxy.mjs). Its answers stream, so they go
   // back as they are, not through json().
-  const coach = makeCoachProxy({ env, fetchImpl })
+  const coach = makeCoachProxy({ env, fetchImpl, onUse: admin.coachUse, gate: admin.coachGate })
   Object.assign(routes, coach.routes)
-  const noSession = new Set(['GET /api/health', ...push.noSession])
+  const noSession = new Set(['GET /api/health', 'POST /api/stripe/webhook', ...push.noSession])
+  // Closed for maintenance, only these still answer the members: knowing it, and signing in or out.
+  const ALWAYS = new Set([...noSession, 'GET /api/config', 'GET /api/me', 'POST /api/login/password', 'POST /api/login/password-reset', 'POST /api/login/forgot', 'POST /api/login/forgot/code', 'POST /api/login/forgot/password', 'POST /api/logout', 'POST /api/logout/all'])
 
   // GymTrack BFF: the reads a screen fires at the same moment, answered in one request. The
   // session is checked once for all of them (one Supabase call, not one per read), and each read
@@ -374,7 +537,7 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send, trusted }
   const BATCH_MAX = 12
   // The seconds this account must wait before using a route again, 0 when it may (LIMITS).
   const overLimit = (key, s) => (LIMITS[key] && s.user ? limit(LIMITS[key].map(rule => [`user:${s.user.id}|${key}`, rule])) : 0)
-  async function batch(req, s) {
+  async function batch(req, s, set) {
     let body
     try { body = await readBody(req) } catch { body = null }
     const list = Array.isArray(body?.r) ? body.r : null
@@ -390,7 +553,7 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send, trusted }
       try {
         const sec = await overLimit(k, s)
         if (sec) return { s: 429, b: { error: 'too many attempts, try again later', code: 'locked', retryAfter: sec } }
-        const res = await route(new Request(u, { method: 'GET', headers: req.headers }), s)
+        const res = await route(new Request(u, { method: 'GET', headers: req.headers }), s, set)
         let b = null
         try { b = await res.json() } catch {}
         return { s: res.status, b }
@@ -415,10 +578,13 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send, trusted }
     if (!base || !pub || !secret) return json(503, { error: 'server not configured' })
     let s = { user: null }, res
     try {
-      if (!noSession.has(key)) s = await session(req)
-      const sec = await overLimit(key, s)
-      if (sec) res = key.startsWith('POST /api/coach/') ? coach.refuse(429, 'too many questions for now, try again later') : wait(sec, s.cookie)
-      else res = await route(req, s)
+      let set = null
+      if (!noSession.has(key)) [s, set] = await Promise.all([session(req), admin.settings()])
+      const closed = set?.maintenance && !ALWAYS.has(key) && !admin.isOwner(s.user)
+      const sec = closed ? 0 : await overLimit(key, s)
+      if (closed) res = key.startsWith('POST /api/coach/') ? coach.refuse(503, 'GymTrack is closed for maintenance') : json(503, { error: 'closed for maintenance', code: 'maintenance' }, s.cookie)
+      else if (sec) res = key.startsWith('POST /api/coach/') ? coach.refuse(429, 'too many questions for now, try again later') : wait(sec, s.cookie)
+      else res = await route(req, s, set)
     } catch (e) {
       if (e?.status) res = json(e.status, { error: e.message })
       else {

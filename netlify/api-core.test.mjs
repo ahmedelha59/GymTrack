@@ -236,6 +236,27 @@ test('guessing a password or an invite code is stopped, and says for how long', 
   assert.equal(last.status, 429)
 })
 
+test('passwords are counted per account, not per name typed, and one address cannot lock its owner out', async () => {
+  const sb = fakeSupabase(), keys = []
+  const h = makeHandler(ENV, (url, init) => { if (String(url).includes('grant_type=password')) keys.push(init.headers.apikey); return sb.fetch(url, init) })
+  await signUp(h, 'Ahmed'); await signUp(h, 'Karim')
+  const from = async (ip, name, password = 'guess') => (await h(new Request('http://localhost/api/login/password', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-nf-client-connection-ip': ip }, body: JSON.stringify({ name, password }) }))).status
+  // The name and the e-mail of one account share its ten tries.
+  const mixed = []
+  for (let i = 0; i < 12; i++) mixed.push(await from('203.0.113.1', i % 2 ? 'ahmed' : 'AHMED@x.ch'))
+  assert.deepEqual(mixed, [...Array(10).fill(401), 429, 429])
+  assert.equal(await from('203.0.113.1', 'karim', PW), 200, 'someone else on that wifi still gets in')
+  for (let i = 0; i < 40; i++) await from('203.0.113.1', 'ahmed')
+  assert.equal(await from('198.51.100.7', 'ahmed', PW), 200, 'and so does Ahmed, from their own phone')
+  // From many addresses at once: 30 an hour, whatever they are.
+  const many = []
+  for (let i = 0; i < 40; i++) many.push(await from('192.0.2.' + i, 'ahmed'))
+  assert.equal(many.filter(s => s === 401).length, 19)   // 30 less the ten and the one above
+  assert.equal(many.at(-1), 429)
+  // Asked with the server's key, which a CAPTCHA at Supabase lets through.
+  assert.deepEqual([...new Set(keys)], [ENV.SUPABASE_SECRET_KEY])
+})
+
 test('an account\'s own limits hold, alone or through the batch', async () => {
   const h = makeHandler(ENV, fakeSupabase().fetch)
   const c = (await signUp(h, 'Ahmed')).cookie

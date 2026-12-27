@@ -218,6 +218,18 @@ export function makeChat({ sbJson, friendIds, users, now = () => Date.now(), not
     if (!r.ok && !msg) throw new Error('report not kept: ' + r.status)
   }
 
+  /**
+   * The owner writing to someone from the admin panel (admin-core.mjs): in that person's support
+   * conversation, made if there is none, with the usual notification. Returns the conversation's id.
+   */
+  async function writeAsSupport(agent, uid, text) {
+    const body = str(text, SUPPORT_MAX_TEXT)
+    const conv = body && agent !== uid ? await supportConv(uid, agent) : null
+    if (!conv) return ''
+    await insertMsg(conv, await membersOf(conv.id), agent, { kind: 'text', body, data: {} })
+    return conv.id
+  }
+
   async function msgOf(id) {
     if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/i.test(id)) return null
     return rows(await sbJson(`/rest/v1/chat_messages?id=eq.${enc(id)}&select=*`))[0] || null
@@ -533,5 +545,5 @@ export function makeChat({ sbJson, friendIds, users, now = () => Date.now(), not
     }
   }
 
-  return { routes, tick, postLive, postReport }
+  return { routes, tick, postLive, postReport, writeAsSupport }
 }

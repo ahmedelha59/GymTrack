@@ -5663,3 +5663,26 @@ html:not(:has(script[data-account-tier="free"])) #nl-badge-frame{display:none!im
 /* My face as a button on the profile and in its editor (components/Avatar.jsx MyFace). */
 .pf-who .av-edit-face{flex:none}
 .pf-edit-face{display:flex;justify-content:center;padding:4px 0 10px}
+
+/* GymTrack: the subscription (views/Pro.jsx, components/ProWall.jsx). */
+.pro .btn,.pro-wall .btn{width:100%;margin-top:10px}
+.pro .hdr{justify-content:flex-start;gap:12px}
+.pro .card h2,.pro-wall h2,.card.pro-card h2{margin:0 0 4px;color:var(--label);font-size:var(--fs-title3,1.25rem);font-weight:700;letter-spacing:-.01em;text-transform:none}
+.pro-feats{display:grid;gap:14px;margin:18px 0;padding:0;list-style:none}
+.pro-feats li{display:flex;gap:12px;font-weight:600}
+.pro-feats li .ico{flex:none;color:var(--acc)}
+.pro-feats small,.pro-opt small{display:block;color:var(--label-2);font-size:var(--fs-footnote);font-weight:400}
+.pro-opt{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:62px;margin-top:8px;padding:10px 16px;border:2px solid transparent;border-radius:var(--r-card);background:var(--surface);color:var(--label);font:inherit;text-align:start}
+.pro-opt[aria-pressed=true]{border-color:var(--acc)}
+.pro-opt b{white-space:nowrap}
+.pro .small{margin-top:10px}
+.pro .pro-bad{color:var(--red-ink,var(--red))}
+.pro-card .btn,.pro-chat.btn{margin-top:10px}
+/* GymTrack: the forgotten password (components/ForgotPassword.jsx) */
+.fp-lead{margin-bottom:14px}.fp-lead b{color:var(--label);font-weight:600;overflow-wrap:anywhere}
+.input.fp-code{min-height:64px;font-size:28px;font-weight:700;letter-spacing:.3em;padding-inline:.3em 0;text-align:center;font-variant-numeric:tabular-nums}
+.fp-err{min-height:20px;margin:8px 0;color:var(--red-ink,var(--red))}
+.fp-link{margin-top:6px}
+.fp-checks{list-style:none;margin:12px 0 14px;padding:0;color:var(--label-2);font-size:var(--fs-footnote,.8125rem)}
+.fp-checks li{display:flex;align-items:center;gap:8px;min-height:28px}
+.fp-checks li.on{color:var(--green)}

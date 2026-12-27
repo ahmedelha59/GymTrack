@@ -6,6 +6,7 @@ import { exOr } from '../lib/exercises.ts'
 import { t, exerciseNameFor, exerciseNameClass } from '../lib/i18n.js'
 import { nameIn } from '../lib/a11y-name.js'
 import Icon from '../components/Icon.jsx'
+import { ProCard, useLocked } from '../components/ProWall.jsx'
 import { Button, Segmented } from '../components/ui.jsx'
 import { exercisePicker, bwSheet } from '../sheets.jsx'
 import { computeBalance, overrideKey, withOverride } from '../lib/structuralBalance.js'
@@ -25,7 +26,7 @@ const STATUS_COLOR = {
 const exerciseName = id => (id ? exerciseNameFor(exOr(id)) : null)
 
 export default function StructuralBalance() {
-  const nav = useNavigate()
+  const nav = useNavigate(), locked = useLocked('stats')
   // Exercises kept out of progression are kept out of the statistics too (lib/counted-log.js).
   const S = countedS(useStore(s => s.S))
   const update = useStore(s => s.update)
@@ -44,6 +45,9 @@ export default function StructuralBalance() {
   const changeExercise = role => {
     const picker = exercisePicker(ex => { setOverride(role, ex.id); picker.close() }, { title: t('Change exercise') })
   }
+
+  // GymTrack: kept for subscribers once the sale is open (lib/pro.ts).
+  if (locked) return <div className="narrow"><div className="hdr"><button className="iconbtn" data-back="/stats" onClick={() => nav('/stats')} aria-label={t('Stats')}><Icon name="chevronLeft" /></button></div><ProCard title={t('Structural balance')} /></div>
 
   return <>
     <div className="hdr"><button className="iconbtn" data-back="/stats" onClick={() => nav('/stats')} aria-label={t('Stats')}><Icon name="chevronLeft" /></button>

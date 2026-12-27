@@ -30,6 +30,7 @@ import { useStatsPick } from '../lib/stats-pick.ts'
 import DailyFormCard from '../components/DailyFormCard.jsx'
 import { offeredMonth, monthLabel } from '../lib/month-story.js'
 import { streakInfo } from '../lib/streak.ts'
+import { ProCard, proWall, useLocked } from '../components/ProWall.jsx'
 import { reportSheet } from '../components/ReportSheet.jsx'
 import { muscleTargetsSheet } from '../components/WeeklySets.jsx'
 import { TARGET_MUSCLES, targetOf, statusOf } from '../lib/muscle-targets.js'
@@ -923,6 +924,7 @@ export default function Stats() {
   const gone = g => groupHidden(S, 'stats', g)
   // Asked what it draws, like Body and Lifts (QA 12-13): with Effort hidden and no time per
   // exercise logged yet, nothing is left, so the heading and its index tab go too.
+  const locked = useLocked('stats')
   const hasEffortSect = arrange(S, 'stats', [effortCard && 'effort', effortOn && timeCard && 'time'].filter(Boolean)).length > 0
   const recent = [...logged].reverse().slice(0, RECENT_ROWS)
   const wrapped = motivationOn ? wrappedYears(S) : []
@@ -942,7 +944,7 @@ export default function Stats() {
     // Also before the first workout wherever a photo can be filed under a day: else the gallery,
     // and its camera, could not be reached to add the very first one.
     keep('photos') && bodyOn && (workouts.length > 0 || dayPhotosOf(S).length > 0 || serverTakesDayPhotos(photoUser, photoConfig)) && <Row key="p" title={t('Progress photos')} accessory="chevron" className="stats-link" onClick={() => nav('/progress-photos')} />,
-    keep('balance') && workouts.length > 0 && <Row key="b" title={t('Structural balance')} subtitle={t('See which lift is holding back the rest.')} accessory="chevron" className="stats-link" onClick={() => nav('/structural-balance')} />,
+    keep('balance') && workouts.length > 0 && <Row key="b" title={t('Structural balance')} subtitle={t('See which lift is holding back the rest.')} accessory="chevron" className="stats-link" onClick={() => proWall('stats') || nav('/structural-balance')} />,
     // Every note in one feed (views/Journal.jsx): workouts, sets, exercises, check-ins, days off.
     keep('journal') && <Row key="j" title={t('Journal')} subtitle={t('Every note you wrote, in one place.')} accessory="chevron" className="stats-link" onClick={() => nav('/journal')} />,
     keep('tools') && <Row key="t" title={t('Tools')} subtitle={t('1RM table, RPE load, DOTS, BMI, body fat, pace.')} accessory="chevron" className="stats-link" onClick={() => nav('/tools')} />,
@@ -1142,7 +1144,7 @@ export default function Stats() {
     effort: <section key="effort" className="stats-sect" id="stats-effort" data-stats-sect="effort" aria-labelledby="stats-h-effort">
       <h2 className="stats-sect-h" id="stats-h-effort">{t('Effort')}</h2>
     <Arranged page="stats" S={S} items={[
-      { id: 'effort', node: effortCard && <EffortCard S={S} /> },
+      { id: 'effort', node: effortCard && (locked ? <ProCard title={t('Effort')} /> : <EffortCard S={S} />) },
       { id: 'time', node: timeCard && <ExerciseTimeCard S={S} /> },
     ]} />
     </section>,

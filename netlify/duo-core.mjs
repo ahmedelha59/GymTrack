@@ -133,7 +133,10 @@ export function makeDuo({ sbJson, now = () => Date.now(), notify = async () => 0
   async function openInvite(code) {
     const c = cleanInviteCode(code)
     if (c.length !== INVITE_LEN) return null
-    const r = await sbJson(`/rest/v1/gymbro_invites?code=eq.${enc(c)}&used_by=is.null&used_at=is.null&select=code,from_uid`)
+    const q = `/rest/v1/gymbro_invites?code=eq.${enc(c)}&used_by=is.null&used_at=is.null&select=code,from_uid`
+    // `gift`: access the owner put in it (pro-core.mjs). A database without the column yet has none.
+    let r = await sbJson(q + ',gift')
+    if (!r.ok) r = await sbJson(q)
     return r.ok && Array.isArray(r.body) && r.body[0] ? r.body[0] : null
   }
   // Spent before the account is made (`used_at`), given back if it could not be. `used_by` alone

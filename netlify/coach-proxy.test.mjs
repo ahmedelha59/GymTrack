@@ -95,3 +95,30 @@ test('the relay sends the knowledge base, unless COACH_KNOWLEDGE=off', async () 
   await off.routes['POST /api/coach/claude/v1/messages'](req({ ...MSG, system: 'coach' }), user)
   assert.equal(bodies[1].system, 'coach')
 })
+
+test('what an answer used of the key is counted, streamed or not, and the answer itself is untouched', async () => {
+  const sse = 'event: message_start\ndata: {"type":"message_start","message":{"usage":{"input_tokens":12,"cache_read_input_tokens":38000,"cache_creation_input_tokens":0,"output_tokens":1}}}\n\n' +
+    'data: {"type":"content_block_delta","delta":{"text":"é, the \\"usage\\" word"}}\n\nevent: message_delta\ndata: {"type":"message_delta","usage":{"output_tokens":900}}\n\n'
+  const run = async (text, stream, read = r => r.text(), status = 200) => {
+    const used = []
+    const bytes = new TextEncoder().encode(text)
+    // In small pieces, cut anywhere: a line, or a letter, may come in two.
+    const body = new ReadableStream({ start(c) { for (let i = 0; i < bytes.length; i += 7) c.enqueue(bytes.slice(i, i + 7)); if (stream !== 'open') c.close() } })
+    const { routes } = makeCoachProxy({ env: { ANTHROPIC_API_KEY: 'k' }, fetchImpl: async () => new Response(body, { status }), onUse: async (...a) => { used.push(a) } })
+    const res = await routes['POST /api/coach/claude/v1/messages'](req(MSG), user)
+    return { got: await read(res), used }
+  }
+  const a = await run(sse, true)
+  assert.equal(a.got, sse)
+  assert.deepEqual(a.used, [['u1', 'claude-haiku-5-5', { input_tokens: 12, cache_read_input_tokens: 38000, cache_creation_input_tokens: 0, output_tokens: 900 }]])
+  const whole = '{"content":[{"text":"hi"}],"usage":{"input_tokens":5,"output_tokens":7}}'
+  const b = await run(whole, false)
+  assert.equal(b.got, whole)
+  assert.deepEqual(b.used[0][2], { input_tokens: 5, output_tokens: 7 })
+  // The reader leaves halfway: what was used by then still counts, once.
+  const c = await run(sse, 'open', async r => { const rd = r.body.getReader(); for (let i = 0; i < 30; i++) await rd.read(); await rd.cancel() })
+  assert.equal(c.used.length, 1)
+  assert.equal(c.used[0][2].input_tokens, 12)
+  // An error answer, or no figures in it: nothing to count.
+  assert.equal((await run('{"error":{"message":"overloaded"}}', false, r => r.text(), 529)).used.length, 0)
+})

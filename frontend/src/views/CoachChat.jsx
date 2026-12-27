@@ -47,6 +47,7 @@ import { NotHereButton } from '../components/MachinePicker.jsx'
 import Icon from '../components/Icon.jsx'
 import { glyphOf } from '../lib/glyphs.js'
 import LineChart from '../components/LineChart.jsx'
+import { needsPro } from '../lib/pro.ts'
 import { Button, Check, Switch, Section, Row, SelectRow } from '../components/ui.jsx'
 import '../coach.css'
 import { isoRun } from '../lib/bidi.js'
@@ -110,7 +111,8 @@ export default function CoachChat() {
         // The server's own line for the class rides along on `last` (api/coach/jobs.js): a
         // failure it sorts by cause says which cause, even in a build that has no translated
         // line for that class yet.
-        appendChat(s, { role: 'coach', kind: 'error', text: jobErrorText(cls, lastError?.detail, last?.message) })
+        const pro = needsPro(lastError?.detail)
+        appendChat(s, { role: 'coach', kind: pro ? 'text' : 'error', text: jobErrorText(cls, lastError?.detail, last?.message), ...(pro ? { pro: true } : {}) })
       } else if (!pending && !settled) {
         appendChat(s, {
           role: 'coach', kind: 'nochange', text: last?.reading
@@ -321,6 +323,7 @@ function Message({ m, S, profile, openSheet }) {
       {m.at && <div className="msg-t">{fmtChatTimestamp(m.at)}</div>}
     </div>
   }
+  if (m.pro) return <Bubble role={m.role} at={m.at}>{m.text}<Button size="sm" className="pro-chat" onClick={() => { location.hash = '#/pro' }}>{t('See GymTrack Pro')}</Button></Bubble>
   if (m.kind === 'text' && m.role === 'coach' && (m.actions?.length || m.sources?.length)) {
     return <div className="msg coach" style={m.actions?.length ? { maxWidth: '100%', width: '100%' } : undefined}>
       <div className="bub">{m.text}</div>

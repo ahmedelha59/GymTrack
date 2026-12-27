@@ -51,6 +51,15 @@ beforeEach(() => {
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); useStore.setState({ S: before.S, user: before.user }) })
 
 describe('my profile', () => {
+  it('opens on the showcase, first of the two parts; my space is one tap away', async () => {
+    await open('/profile')
+    const parts = () => [...host.querySelectorAll('.pf-part [role=tab]')].map(b => [b.querySelector('b').textContent, b.getAttribute('aria-selected')])
+    expect(parts()).toEqual([['Showcase', 'true'], ['My space', 'false']])
+    expect(host.querySelector('.pf-lifts')).toBeTruthy()
+    await click(host.querySelectorAll('.pf-part [role=tab]')[1])
+    expect(parts()[1][1]).toBe('true'); expect(host.querySelector('.my-space')).toBeTruthy()
+  })
+
   it('signed out: my lifts and no call to the server', async () => {
     useStore.setState({ user: null })
     await open('/profile?part=show')

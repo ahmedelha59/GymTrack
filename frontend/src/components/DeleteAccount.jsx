@@ -26,6 +26,7 @@ const errStyle = { color: 'var(--red)', marginTop: 10 }
 // way the other proved changes word them; a passkey prompt that failed on this device says so.
 export function deleteAccountError(e) {
   switch (e?.data?.code) {
+    case 'card': return t('Couldn’t delete the account. Nothing was removed.')
     case 'confirm-name': return t('That is not your account name.')
     case 'last-admin': return t('You’re the only admin here, and other profiles still use this server. Make someone else an admin first.')
   }

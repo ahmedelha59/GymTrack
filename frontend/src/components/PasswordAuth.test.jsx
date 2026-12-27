@@ -21,6 +21,9 @@ const mocks = vi.hoisted(() => {
   state.passwordLogin = vi.fn()
   state.passwordRegister = vi.fn()
   state.passwordResetRedeem = vi.fn()
+  state.forgotPassword = vi.fn(async () => ({ ok: true }))
+  state.forgotCode = vi.fn(async () => ({ ok: true }))
+  state.forgotNew = vi.fn(async () => ({ id: 'u1', name: 'Ana' }))
   state.passkeyAssertion = vi.fn(async () => ({ cid: 'c1', credential: { id: 'k1' } }))
   state.api = vi.fn(async (path, init) => {
     state.calls.push({ path, method: init?.method || 'GET', body: init?.body ? JSON.parse(init.body) : null })
@@ -29,7 +32,7 @@ const mocks = vi.hoisted(() => {
     return a ?? {}
   })
   state.snapshot = () => ({
-    S: {}, config: { password_login: true },
+    S: {}, config: { password_login: true, ...state.config },
     setUser: state.setUser, adoptProfile: state.adoptProfile, pushState: state.pushState, pullState: state.pullState,
   })
   return state
@@ -52,6 +55,9 @@ vi.mock('../lib/api.js', () => ({
   passwordLogin: (...a) => mocks.passwordLogin(...a),
   passwordRegister: (...a) => mocks.passwordRegister(...a),
   passwordResetRedeem: (...a) => mocks.passwordResetRedeem(...a),
+  forgotPassword: (...a) => mocks.forgotPassword(...a),
+  forgotCode: (...a) => mocks.forgotCode(...a),
+  forgotNew: (...a) => mocks.forgotNew(...a),
 }))
 vi.mock('../sheets.jsx', () => ({ askAddDeviceData: vi.fn() }))
 
@@ -200,6 +206,73 @@ describe('PasswordSignInSheet', () => {
     expect(button(mount(<PasswordSignInSheet close={() => {}} onPasskey={onPasskey} />), 'Sign in with passkey')).toBeUndefined()
     mocks.webauthn = true
     expect(button(mount(<PasswordSignInSheet close={() => {}} />), 'Sign in with passkey')).toBeUndefined()
+  })
+})
+
+describe('a forgotten password, by e-mail', () => {
+  beforeEach(() => { mocks.config = { reset_mail: true } })
+  afterEach(() => { mocks.config = {} })
+  const start = async (close = () => {}) => {
+    const host = mount(<PasswordSignInSheet close={close} />)
+    type(byPlaceholder(host, 'Username or e-mail'), ' Ana ')
+    act(() => button(host, 'Forgot your password?').click())
+    return host
+  }
+  it('is not offered by a server that sends no e-mail', () => {
+    mocks.config = {}
+    const host = mount(<PasswordSignInSheet close={() => {}} />)
+    expect(button(host, 'Forgot your password?')).toBeUndefined()
+    expect(button(host, 'Have a reset code from your admin?')).toBeTruthy()
+  })
+  it('asks, takes the code, then the new password, and signs in', async () => {
+    const close = vi.fn(), host = await start(close)
+    expect(host.querySelector('h3').textContent).toBe('Forgotten password')
+    expect(byPlaceholder(host, 'Username or e-mail').value).toBe(' Ana ')   // typed once is enough
+    await submit(host)
+    expect(mocks.forgotPassword).toHaveBeenCalledWith('Ana')
+    expect(host.textContent).toContain('If there is an account for Ana, its code')
+    expect(button(host, 'Send another code in 60 s').disabled).toBe(true)
+    const code = byPlaceholder(host, '00000000')
+    expect(code.getAttribute('autocomplete')).toBe('one-time-code')
+    type(code, '482 91')
+    expect(button(host, 'Continue').disabled).toBe(true)
+    type(code, '4829 1306')
+    await submit(host)
+    expect(mocks.forgotCode).toHaveBeenCalledWith('Ana', '48291306')
+    expect(host.querySelector('h3').textContent).toBe('New password')
+    type(byPlaceholder(host, 'New password'), 'a brand new passphrase'); type(byPlaceholder(host, 'Repeat the password'), 'a brand new passphrse')
+    expect([...host.querySelectorAll('.fp-checks li')].map(li => li.className)).toEqual(['on', ''])
+    expect(button(host, 'Save and sign in').disabled).toBe(true)
+    type(byPlaceholder(host, 'Repeat the password'), 'a brand new passphrase')
+    await submit(host)
+    expect(mocks.forgotNew).toHaveBeenCalledWith('a brand new passphrase')
+    expect(mocks.setUser).toHaveBeenCalledWith({ id: 'u1', name: 'Ana' }, { adopt: true })
+    expect(close).toHaveBeenCalled()
+  })
+  it('says what went wrong, and a pass that ran out goes back to the code', async () => {
+    const host = await start()
+    mocks.forgotPassword.mockRejectedValueOnce(fail(503, { code: 'mail' }))
+    await submit(host)
+    expect(alertText(host)).toBe('The e-mail could not be sent. Try again later.')
+    await submit(host)
+    type(byPlaceholder(host, '00000000'), '111111')
+    mocks.forgotCode.mockRejectedValueOnce(fail(400, { code: 'code-invalid' }))
+    await submit(host)
+    expect(alertText(host)).toBe('That code is wrong or has expired.')
+    await submit(host)
+    type(byPlaceholder(host, 'New password'), 'a brand new passphrase'); type(byPlaceholder(host, 'Repeat the password'), 'a brand new passphrase')
+    mocks.forgotNew.mockRejectedValueOnce(fail(400, { code: 'too-common' }))
+    await submit(host)
+    expect(host.querySelector('h3').textContent).toBe('New password')
+    mocks.forgotNew.mockRejectedValueOnce(fail(400, { code: 'code-invalid' }))
+    await submit(host)
+    expect(host.querySelector('h3').textContent).toBe('Type your code')
+    expect(alertText(host)).toBe('That code is wrong or has expired.')
+  })
+  it('the code the owner gives by hand is still taken', async () => {
+    const host = await start()
+    act(() => button(host, 'Have a reset code from your admin?').click())
+    expect(host.querySelector('h3').textContent).toBe('Reset your password')
   })
 })
 

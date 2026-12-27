@@ -1560,6 +1560,9 @@ function SettingsRoot({ ctx, preview, open, user, sync, home, go, entryKey }) {
           {ctx.mod('motivation') && <PinnedBadges />}
           <Icon name="chevronRight" className="lrow-c" />
         </button>
+        {/* GymTrack: the owner's admin panel (views/Owner.jsx). */}
+        {!MOBILE && !DEMO && user && config?.pro && <Row icon="star" iconTint="var(--acc)" title={t('Subscription')} accessory="chevron" onClick={() => nav('/pro')} className="sp-root-row" />}
+        {!MOBILE && !DEMO && user?.owner && <Row icon="crown" iconTint="var(--gold, var(--yellow))" title={t('Admin dashboard')} accessory="chevron" onClick={() => nav('/admin')} className="sp-root-row" />}
       </Section>
       {ROOT_GROUPS.map(g => ({ ...g, ids: g.ids.filter(id => onRoot(id, ctx)) })).filter(g => g.ids.length).map(g => (
         <Section key={g.ids[0]} title={g.title && t(g.title)}>

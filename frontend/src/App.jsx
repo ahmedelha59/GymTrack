@@ -66,6 +66,7 @@ import Toast from './components/Toast.jsx'
 import SyncBanner from './components/SyncBanner.jsx'
 import GymbrosLive from './components/GymbrosLive.jsx'
 import HandleGate, { useNeedsHandle } from './components/Handle.jsx'
+import Maintenance, { underMaintenance } from './components/Maintenance.jsx'
 import RestTimer from './components/RestTimer.jsx'
 import TimerFlash from './components/TimerFlash.jsx'
 import { SeasonalLayer } from './components/Seasonal.jsx'
@@ -84,6 +85,9 @@ import PlanImportRoute from './views/PlanImportRoute.jsx'
 import Workout from './views/Workout.jsx'
 import { watchViewportDrop } from './lib/viewport-shift.js'
 import { syncAvatar } from './lib/avatar-sync.js'
+import { startUseTime, deviceOf } from './lib/use-time.ts'
+import { isInstalled } from './lib/install-offer.js'
+import { api, beacon } from './lib/api.js'
 import { syncStats } from './lib/social.js'
 import { lazyView as lazyViewOf } from './components/LazyView.jsx'
 
@@ -96,6 +100,9 @@ import { lazyView as lazyViewOf } from './components/LazyView.jsx'
 const views = []
 const lazyView = load => lazyViewOf(load, views)
 const Admin = lazyView(() => import('./views/Admin.jsx'))
+// GymTrack: the owner's admin panel (docs/dev/ADMIN.md). openGym's own dashboard needs its server.
+const Owner = lazyView(() => import('./views/Owner.jsx'))
+const Pro = lazyView(() => import('./views/Pro.jsx'))
 const CoachChat = lazyView(() => import('./views/CoachChat.jsx'))
 const Chat = lazyView(() => import('./views/Chat.jsx'))
 const ChatThread = lazyView(() => import('./views/ChatThread.jsx'))
@@ -174,6 +181,19 @@ function Shell() {
   // phone or in local mode: only the web app talks to GymTrack's own server.
   const avatarKey = JSON.stringify(S.avatar || null)
   useEffect(() => { if (user?.id && ready && !MOBILE) syncAvatar(S, user.id) }, [avatarKey, user?.id, ready])   // eslint-disable-line react-hooks/exhaustive-deps
+  // Time on screen, for the owner's figures (lib/use-time.ts): GymTrack's own server only.
+  const useTime = useRef(null)
+  useEffect(() => {
+    if (!user?.id || !ready || MOBILE || DEMO) return
+    const body = sign => JSON.stringify(sign)
+    const say = sign => { api('/api/seen', { method: 'POST', body: body(sign) }).catch(e => { if (e?.data?.code === 'maintenance') useStore.getState().refreshConfig() }) }
+    useTime.current = startUseTime({
+      send: say, leave: sign => { if (!beacon('/api/seen', sign)) say(sign) },
+      training: () => !!useStore.getState().S.active, dev: deviceOf(navigator.userAgent), app: isInstalled()
+    })
+    return () => { useTime.current?.stop(); useTime.current = null }
+  }, [user?.id, ready])
+  useEffect(() => { useTime.current?.ping() }, [!!S.active])   // eslint-disable-line react-hooks/exhaustive-deps
   // The numbers on my profile, a moment after a workout is saved or changed (lib/social.js: only
   // for an account that made one, and only when they changed).
   useEffect(() => {
@@ -426,7 +446,8 @@ function Shell() {
   // The first-launch card has no tabs either: they changed the route behind it.
   // GymTrack: an account without a username chooses one before anything else.
   const needsHandle = useNeedsHandle()
-  const noTabs = needsHandle || inWorkout || loc.pathname === '/coach' || loc.pathname.startsWith('/chat/') || loc.pathname.startsWith('/p/') || needsMobileOnboarding || permSteps
+  const closed = !inWorkout && underMaintenance(config, user)
+  const noTabs = closed || needsHandle || inWorkout || (loc.pathname === '/admin' && !!user?.owner) || loc.pathname === '/coach' || loc.pathname.startsWith('/chat/') || loc.pathname.startsWith('/p/') || needsMobileOnboarding || permSteps
 
   const authed = user || isGuest
   // The first setup is through (sign-in or "Use on this device", and the phone's permission
@@ -435,7 +456,7 @@ function Shell() {
   // screen settles (lib/tour-offer.js): never over a sheet, a dialog or a workout, never right
   // after a tap, and only once the copy is the account's own.
   const tour = useTour()
-  const setupDone = authed && ready && !needsMobileOnboarding && !permSteps && !needsHandle
+  const setupDone = authed && ready && !needsMobileOnboarding && !permSteps && !needsHandle && !closed
   // Google Play: the one-time offer of sharper animations, once set up and not mid-workout.
   useAnimOffer(setupDone && !inWorkout)
   // A tapped NFC sticker (components/Nfc.jsx): one that opened the app waits for the setup.
@@ -453,7 +474,7 @@ function Shell() {
     </div>
   )
 
-  const view = l => (!authed ? <Login /> : needsMobileOnboarding ? <MobileOnboarding /> : permSteps ? <PermissionSteps /> : needsHandle ? <HandleGate /> : (
+  const view = l => (!authed ? <Login /> : closed ? <Maintenance /> : needsMobileOnboarding ? <MobileOnboarding /> : permSteps ? <PermissionSteps /> : needsHandle ? <HandleGate /> : (
     <Routes location={l}>
       <Route path="/home" element={<Feed />} />
       {/* A module switched off (Settings → Modules, lib/modules.js) takes its screens with it: the
@@ -491,11 +512,12 @@ function Shell() {
       {isOn(S, 'coach') && <Route path="/coach/setup" element={<CoachSetup />} />}
       {/* Until boot has asked /api/me, the cached user may be from before an admin grant (or there is
           none yet): a reload on /admin waits for the answer instead of bouncing to Home. */}
-      <Route path="/admin" element={user?.admin ? <Admin /> : ready ? <Navigate to="/home" replace /> : null} />
+      <Route path="/admin" element={user?.owner ? <Owner /> : user?.admin ? <Admin /> : ready ? <Navigate to="/home" replace /> : null} />
       {/* The dashboard decides for itself once the config is in, so a deep link survives the boot. */}
       {user && <Route path="/chat" element={<Chat />} />}
       {user && <Route path="/chat/:id" element={<ChatThread />} />}
       {user && <Route path="/duo/:uid" element={<DuoHistory />} />}
+      {user && !MOBILE && <Route path="/pro" element={<Pro />} />}
       <Route path="/profile" element={<Profile />} />
       {user && !MOBILE && <Route path="/people" element={<People />} />}
       {user && !MOBILE && <Route path="/u/:id" element={<Person />} />}
@@ -522,7 +544,7 @@ function Shell() {
       {/* Outside #app: the view's fade-in animates a transform, and a fixed element inside it
           would ride along with the page for the length of it. Decides for itself when to show —
           including on the sign-in screen, when the server has just ended the session. */}
-      <SyncBanner />
+      {!closed && <SyncBanner />}
       {/* GymTrack: a session shared live with the gymbros (components/GymbrosLive.jsx). */}
       {user && <GymbrosLive />}
       {!noTabs && <TabBar onStart={startOrPreview} onPick={startPickerSheet} />}

@@ -20,6 +20,12 @@
 [build.environment]
   NODE_VERSION = "22"
 
+# The owner's admin panel, by a short address (the app itself lives after the #).
+[[redirects]]
+  from = "/admin"
+  to = "/#/admin"
+  status = 302
+
 # Sent with the page and every file (the /api function sets its own, netlify/security-core.mjs).
 # Scripts run only from this site, plus the one inline script of frontend/index.html by its hash
 # (src/lib/csp.test.js keeps them in step): nothing injected into the page can run. The only frame

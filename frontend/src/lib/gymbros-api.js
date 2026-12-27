@@ -42,6 +42,7 @@ export async function loadLive() {
 export function gymbroError(e) {
   switch (e?.data?.code) {
     case 'not-found': return t('You are not gymbros any more.')
+    case 'closed': return t('Invitations are closed for now.')
     case 'too-many': return t('Too many invites waiting. Cancel the ones nobody will use.')
     default: return t('Could not reach GymTrack. Try again.')
   }

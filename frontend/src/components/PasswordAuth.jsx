@@ -19,6 +19,7 @@ import { MOBILE } from '../lib/mobile.js'
 import { oidcOn, oidcLabel, startWebSignIn } from '../lib/oidc.js'
 import { inviteFromUrl } from '../lib/gymbros.ts'
 import { HandleField, handleText } from './Handle.jsx'
+import ForgotPassword from './ForgotPassword.jsx'
 
 // The server's floor (GymTrack: netlify/security-core.mjs MIN_PASSWORD), checked here first so the common mistake is
 // answered without a round trip. The server still decides.
@@ -67,6 +68,9 @@ export function passwordError(e) {
     case 'reauth-required': return t('Sign in with your provider again first, then try once more.')
     case 'last-way-in': return t('This password is the only way into your profile, so it cannot be removed.')
     case 'reset-invalid': return t('That reset code is wrong or has expired. Ask your admin for a new one.')
+    case 'code-invalid': return t('That code is wrong or has expired.')
+    case 'mail': return t('The e-mail could not be sent. Try again later.')
+    case 'closed': return t('New accounts are closed for now.')
     case 'disabled': return t('This account has been disabled.')
     case 'busy': return t('The server is busy. Try again in a moment.')
   }
@@ -92,7 +96,8 @@ const codeStyle = { letterSpacing: '.14em', fontWeight: 600, textAlign: 'center'
    sets a new password and signs in. `onPasskey`, when given, offers the passkey instead. The
    inputs carry the autocomplete names password managers look for, inside a real form. */
 export function PasswordSignInSheet({ close, onPasskey }) {
-  const [mode, setMode] = useState('signin')   // 'signin' | 'reset'
+  const [mode, setMode] = useState('signin')   // 'signin' | 'reset' | 'forgot'
+  const byMail = useStore(s => !!s.config?.reset_mail)
   const [name, setName] = useState('')
   const [pw, setPw] = useState('')
   const [code, setCode] = useState('')
@@ -120,6 +125,7 @@ export function PasswordSignInSheet({ close, onPasskey }) {
     catch (e) { setErr(passwordError(e)) }
     finally { setBusy(false) }
   }
+  if (mode === 'forgot') return <ForgotPassword name={name} setName={setName} onBack={() => setMode('signin')} onAdmin={() => setMode('reset')} onSignedIn={u => signedIn(u, close)} />
   return <>
     <h3>{reset ? t('Reset your password') : t('Sign in with password')}</h3>
     <div className="muted small" style={{ marginBottom: 14 }}>{reset
@@ -148,8 +154,8 @@ export function PasswordSignInSheet({ close, onPasskey }) {
       <Button type="submit" variant="primary" disabled={busy}>{reset ? t('Set password & sign in') : t('Sign in')}</Button>
     </form>
     <div style={{ height: 8 }} />
-    <Button type="button" variant="ghost" className="dim" onClick={() => { setErr(null); setMode(reset ? 'signin' : 'reset') }}>
-      {reset ? t('Sign in with password') : t('Have a reset code from your admin?')}</Button>
+    <Button type="button" variant="ghost" className="dim" onClick={() => { setErr(null); setMode(reset ? 'signin' : byMail ? 'forgot' : 'reset') }}>
+      {reset ? t('Sign in with password') : byMail ? t('Forgot your password?') : t('Have a reset code from your admin?')}</Button>
     {onPasskey && !reset && webauthnOK() && <>
       <div style={{ height: 8 }} />
       <Button type="button" icon="fingerprint" onClick={() => { close(); onPasskey() }}>{t('Sign in with passkey')}</Button>
@@ -162,6 +168,7 @@ export const openPasswordSignIn = onPasskey => ui().openSheet(close => <Password
    switching between passkey and password on the sign-up sheet keeps what was typed. GymTrack:
    the name is the username (Handle.jsx), and nothing is sent before it is one that is free. */
 export function PasswordRegisterForm({ close, inviteOnly, name, setName, code, setCode }) {
+  const config = useStore(s => s.config)
   const [email, setEmail] = useState('')
   const [pw, setPw] = useState('')
   const [again, setAgain] = useState('')
@@ -196,7 +203,7 @@ export function PasswordRegisterForm({ close, inviteOnly, name, setName, code, s
     <div style={{ height: 10 }} />
     <input className="input" type="email" name="email" autoComplete="email" inputMode="email" placeholder={t('E-mail')} maxLength={254}
       value={email} onChange={e => setEmail(e.target.value)} {...field} />
-    <div className="dim small" style={{ marginTop: 6 }}>{t('You can sign in with it or with your username. Nothing is ever sent to it.')}</div>
+    <div className="dim small" style={{ marginTop: 6 }}>{config?.reset_mail ? t('You can sign in with it or with your username. If you forget your password, the code goes there.') : t('You can sign in with it or with your username. Nothing is ever sent to it.')}</div>
     {inviteOnly && <>
       <div style={{ height: 10 }} />
       <input className="input" placeholder={t('Invite code')} maxLength={40} value={code}

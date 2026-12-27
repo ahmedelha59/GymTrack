@@ -604,6 +604,11 @@ export async function passwordLogin(name, password) {
 export async function passwordRegister(name, password, code, email) {
   return (await post('/api/register/password', { handle: name, password, code: code || '', ...(email ? { email } : {}) })).user
 }
+// GymTrack: the forgotten password by e-mail (netlify/api-core.mjs). The right code leaves a cookie
+// good for ten minutes and for the last call only.
+export const forgotPassword = name => post('/api/login/forgot', { name })
+export const forgotCode = (name, code) => post('/api/login/forgot/code', { name, code })
+export const forgotNew = async next => (await post('/api/login/forgot/password', { next })).user
 export async function passwordResetRedeem(name, code, next) {
   return (await post('/api/login/password-reset', { name, code, next })).user
 }

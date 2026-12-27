@@ -21,11 +21,11 @@ export async function estimateMeal(meal: string, { lang = 'fr', fetchImpl = glob
     r = await fetchImpl(base + '/v1/messages', {
       method: 'POST',
       credentials: 'same-origin',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-gt-for': 'meal' },
       body: JSON.stringify({ model: GYMTRACK_MODEL, max_tokens: 1500, messages: [{ role: 'user', content: estimatePrompt(text, lang) }] }),
     })
   } catch { return { error: 'offline' } }
-  if (!r.ok) return { error: r.status === 401 ? 'signed-out' : 'server' }
+  if (!r.ok) return { error: r.status === 401 ? 'signed-out' : r.status === 402 ? 'pro' : 'server' }
   let data
   try { data = await r.json() } catch { return { error: 'server' } }
   return parseEstimate(answerText(data), text) || { error: 'unreadable' }

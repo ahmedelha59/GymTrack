@@ -11,6 +11,7 @@ import { useNutritionLink } from './SisterApps.jsx'
 import { daysIn } from '../lib/sister-nutrition.js'
 import { Button, Segmented, Row } from './ui.jsx'
 import DateField from './DateField.jsx'
+import { proWall } from './ProWall.jsx'
 
 export function ReportSheet({ close }) {
   const S = useStore(s => s.S)
@@ -54,4 +55,4 @@ export function ReportSheet({ close }) {
   </>
 }
 
-export const reportSheet = () => useUI.getState().openSheet(close => <ReportSheet close={close} />)
+export const reportSheet = () => proWall('stats') || useUI.getState().openSheet(close => <ReportSheet close={close} />)

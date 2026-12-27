@@ -10,6 +10,7 @@ import { targetsFor, mealsOn, totalsOf, withMeal, withoutMeal, PHASES } from '..
 import { ideasFor, ideaName } from '../lib/meal-ideas.ts'
 import { estimateMeal } from '../lib/nutrition-estimate.ts'
 import { gymtrackCoachOn } from '../lib/coach-gymtrack.js'
+import { proWall } from './ProWall.jsx'
 import { foodScanSheet } from './FoodScan.jsx'
 import { readRecent, portionOf } from '../lib/food-facts.ts'
 
@@ -135,11 +136,13 @@ function MealForm({ day }) {
   const [busy, setBusy] = useState(false)
   const coach = gymtrackCoachOn()
   const estimate = async () => {
-    if (!text.trim() || busy) return
+    if (!text.trim() || busy || proWall('nutrition')) return
     setBusy(true)
     const r = await estimateMeal(text, { lang: getLang() })
     setBusy(false)
     if ('error' in r) {
+      // The page did not know yet that this is for subscribers: it does now.
+      if (r.error === 'pro') { await useStore.getState().refreshConfig(); if (proWall('nutrition') || proWall('coach')) return }
       toast(r.error === 'signed-out' ? t('Sign in to use the coach') : r.error === 'offline' ? t('No connection. Type the numbers yourself.') : t('The coach could not estimate it. Type the numbers yourself.'))
       return
     }

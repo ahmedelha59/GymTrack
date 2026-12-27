@@ -29,14 +29,31 @@ export const LIMITS = {
   'GET /api/social/find': [[60, MIN]],
   'PUT /api/profile/avatar': [[30, HOUR]],
   'POST /api/push/subscribe': [[60, HOUR]],
+  // An open app speaks every 5 minutes, and when it is left or comes back.
+  'POST /api/seen': [[60, 10 * MIN]],
   // Checks the password.
+  'POST /api/pro/checkout': [[10, 10 * MIN], [40, DAY]],
+  'POST /api/pro/portal': [[10, 10 * MIN]],
+  'POST /api/pro/stop': [[10, 10 * MIN]],
+  'POST /api/admin/open': [[5, 15 * MIN], [20, DAY]],
+  'POST /api/admin/announce': [[10, DAY]],
   'POST /api/account/delete': [[5, 15 * MIN]]
 }
-/** Signing in, per address and per account name; signing up, per address. */
-export const LOGIN_IP = [30, 15 * MIN]
-export const LOGIN_NAME_IP = [10, 15 * MIN]
-export const LOGIN_NAME = [60, HOUR]
+/**
+ * Signing in. From one address: 30 tries in 15 minutes and 300 a day over all accounts (a gym's
+ * wifi is one address for everyone on it), 10 in 30 minutes and 40 a day on one account. On one
+ * account from anywhere: 30 an hour, 100 a day. One address can so never use up an account's own
+ * count, which would keep its owner out too. Signing up: per address.
+ */
+export const LOGIN_IP = [[30, 15 * MIN], [300, DAY]]
+export const LOGIN_NAME_IP = [[10, 30 * MIN], [40, DAY]]
+export const LOGIN_NAME = [[30, HOUR], [100, DAY]]
 export const REGISTER_IP = [15, HOUR]
+/** Asking for a reset code by e-mail: per address, and per account so that nobody's mailbox is filled. */
+export const FORGOT_IP = [10, 15 * MIN]
+export const FORGOT_WHO = [[5, HOUR], [10, DAY]]
+/** Trying the digits, per account: at 8 of them (6 at least), 20 tries a day find none. */
+export const CODE_WHO = [[6, HOUR], [20, DAY]]
 /** Asking whether a username is free, per address: typing one asks a few times. */
 export const HANDLE_IP = [120, 10 * MIN]
 

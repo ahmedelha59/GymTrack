@@ -87,7 +87,7 @@ export default function Feed() {
       <h2>{t('Your friends’ workouts')}</h2>
       <p className="muted">{t('Create an account to follow them, react to their records and share yours.')}</p>
       <Button variant="primary" onClick={() => openPasswordRegister()}>{t('Create an account')}</Button>
-      <Button variant="ghost" onClick={() => nav('/profile')}>{t('My space')}</Button>
+      <Button variant="ghost" onClick={() => nav('/profile?part=space')}>{t('My space')}</Button>
     </div>
     : feed.posts === null ? !feed.off && <div className="empty">{t('Loading…')}</div> : <>
       {me === null && <div className="card pf-make"><h2>{t('Show your lifts')}</h2><p className="muted small">{t('Create your profile to be followed, follow your friends and publish your records. Nobody can find you until you do.')}</p><Button variant="primary" onClick={() => profileEditSheet()}>{t('Create my profile')}</Button></div>}
@@ -128,7 +128,7 @@ function DayRow({ uid, done }) {
   }[d.k]()
   return <div className={'fd-day' + (row.quiet ? ' quiet' : '')} data-tour="today">
     <span className="fd-day-i"><Icon name={row.icon} /></span>
-    <button type="button" className="fd-day-t" onClick={() => nav('/profile')}><b>{row.title}</b>{row.sub && <span>{row.sub}</span>}</button>
+    <button type="button" className="fd-day-t" onClick={() => nav('/profile?part=space')}><b>{row.title}</b>{row.sub && <span>{row.sub}</span>}</button>
     <button type="button" className="fd-go" onClick={row.on}>{row.go}</button>
   </div>
 }
