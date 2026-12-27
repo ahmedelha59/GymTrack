@@ -1,9 +1,12 @@
 import { useCallback, useEffect } from 'react'
+import { isTyping } from './page-scroll.ts'
 import { nativeKeyboardHeight, NATIVE_KEYBOARD_EVENT, revealAboveKeyboard } from './native-keyboard.js'
 
 /* How far the keyboard reaches up the layout viewport, and the height left above it. */
 export function sheetKeyboardInsets(win) {
-  const viewport = win.visualViewport
+  // iOS can keep a keyboard it has closed in its measures (lib/page-scroll.ts): with no field being
+  // typed in there is none, and the sheet stays on the bottom edge.
+  const viewport = isTyping(win) ? win.visualViewport : null
   const native = nativeKeyboardHeight(win.document)
   const vh = Math.max(0, viewport?.height || win.innerHeight)
   const visualBottom = (viewport?.offsetTop || 0) + vh
@@ -56,7 +59,10 @@ export function useSheetKeyboard(inputRef, enabled = true, { reveal = false } = 
     viewport.addEventListener('resize', sync)
     viewport.addEventListener('scroll', sync)
     window.addEventListener(NATIVE_KEYBOARD_EVENT, sync)
+    const onOut = () => window.setTimeout(sync, 0)   // the next field has the focus by then
+    document.addEventListener('focusout', onOut)
     return () => {
+      document.removeEventListener('focusout', onOut)
       viewport.removeEventListener('resize', sync)
       viewport.removeEventListener('scroll', sync)
       window.removeEventListener(NATIVE_KEYBOARD_EVENT, sync)

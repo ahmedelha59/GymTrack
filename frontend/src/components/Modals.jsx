@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { useUI } from '../store/useUI.js'
 import { keyboardOpen } from '../lib/viewport-guard.js'
+import { pageBox, pageLocked } from '../lib/page-scroll.ts'
 import { dismissesOnRelease, scrolledAboveTop } from '../lib/sheet-dismiss.js'
 import { trapTab, canTakeFocusBack } from '../lib/focus-trap.js'
 
@@ -37,7 +38,7 @@ export const scrollRestorePending = () => restoreUntil - Date.now() > 0
 // (its own last re-assert drains it), or the page is pinned again behind a newly opened sheet,
 // where a scroll would be meaningless; that sheet's own un-pin comes with a fresh sequence.
 const drainScrollRestore = close => {
-  if (!close || close !== closes || document.body.style.position === 'fixed') return
+  if (!close || close !== closes || pageLocked()) return
   restoreUntil = 0
   const queue = waiting
   waiting = []
@@ -266,6 +267,18 @@ export default function Modals() {
     // sheet owns the screen now; a field inside the sheet (the picker search) is left alone.
     const a = document.activeElement
     if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.isContentEditable) && !a.closest?.('#modal-root')) a.blur?.()
+    // The app installed on an iPhone: the page is a box of its own (lib/page-scroll.ts). Held still it
+    // keeps its place, so there is nothing to pin and nothing to put back.
+    if (pageBox()) {
+      const root = document.documentElement
+      root.classList.add('page-held')
+      return () => {
+        root.classList.remove('page-held')
+        const close = useUI.getState().sheets.length ? 0 : ++closes
+        if (close) restoreUntil = Date.now() + RESTORE_MS
+        window.setTimeout(() => drainScrollRestore(close), RESTORE_MS)
+      }
+    }
     const y = window.scrollY || 0
     const b = document.body.style
     b.position = 'fixed'; b.top = -y + 'px'; b.left = '0'; b.right = '0'; b.width = '100%'

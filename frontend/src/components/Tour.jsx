@@ -29,6 +29,7 @@ import Icon from './Icon.jsx'
 import { PRESETS, presetOf, applyPreset } from '../lib/modules.js'
 import { presetCopy } from '../lib/modules-copy.js'
 import Welcome from './Welcome.jsx'
+import { isTyping } from '../lib/page-scroll.ts'
 import './Tour.css'
 
 // What each stop says. Literal t() calls, so check-source-strings sees every one.
@@ -258,7 +259,7 @@ function safeInsets() {
 // (the visual viewport shrinks for it), in the layout viewport's coordinates.
 function viewBand(insets) {
   const vw = window.innerWidth, ih = window.innerHeight
-  const vv = window.visualViewport?.height > 0 ? window.visualViewport : null
+  const vv = isTyping() && window.visualViewport?.height > 0 ? window.visualViewport : null
   const vTop = vv ? vv.offsetTop || 0 : 0
   const vH = vv ? vv.height : ih
   const keyboard = vv && ih - vH > 120

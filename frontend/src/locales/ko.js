@@ -6870,4 +6870,13 @@ export default {
   "Your private space is right beside it.": "나만의 공간은 바로 옆에 있어요.",
   "Accounts better protected": "더 안전해진 계정",
   "Too many password tries, and signing in is blocked for a while.": "비밀번호를 너무 많이 시도하면 한동안 로그인이 막혀요.",
+  // --- GymTrack: open sign-ups, the referral code is optional ---
+  "I have a referral code": "추천 코드가 있어요",
+  "Referral code (optional)": "추천 코드 (선택 사항)",
+  "This referral code no longer works. You can create your profile without it.": "이 추천 코드는 더 이상 사용할 수 없어요. 코드 없이도 프로필을 만들 수 있어요.",
+  // --- GymTrack: what's new, version 6 ---
+  "The bar stays at the bottom": "하단 바가 제자리에 고정돼요",
+  "The bar and the rest timer no longer drift up to the middle of the screen.": "바와 휴식 타이머가 더 이상 화면 가운데로 올라오지 않아요.",
+  "Sign up without a code": "코드 없이 가입",
+  "Share the app with your friends: they no longer need an invite to join.": "친구들에게 앱을 공유하세요. 이제 초대 없이도 가입할 수 있어요.",
 }

@@ -6836,4 +6836,13 @@ export default {
   "Your private space is right beside it.": "Góc riêng của bạn ở ngay bên cạnh.",
   "Accounts better protected": "Tài khoản được bảo vệ tốt hơn",
   "Too many password tries, and signing in is blocked for a while.": "Thử mật khẩu quá nhiều lần, đăng nhập sẽ bị chặn một lúc.",
+  // --- GymTrack: open sign-ups, the referral code is optional ---
+  "I have a referral code": "Tôi có mã giới thiệu",
+  "Referral code (optional)": "Mã giới thiệu (không bắt buộc)",
+  "This referral code no longer works. You can create your profile without it.": "Mã giới thiệu này không còn dùng được. Bạn vẫn có thể tạo hồ sơ mà không cần mã.",
+  // --- GymTrack: what's new, version 6 ---
+  "The bar stays at the bottom": "Thanh điều hướng nằm yên ở dưới",
+  "The bar and the rest timer no longer drift up to the middle of the screen.": "Thanh và đồng hồ nghỉ không còn trôi lên giữa màn hình.",
+  "Sign up without a code": "Đăng ký không cần mã",
+  "Share the app with your friends: they no longer need an invite to join.": "Chia sẻ ứng dụng với bạn bè: họ không còn cần lời mời để tham gia.",
 };

@@ -6873,4 +6873,13 @@ export default {
   "Your private space is right beside it.": "A saját részed közvetlenül mellette van.",
   "Accounts better protected": "Jobban védett fiókok",
   "Too many password tries, and signing in is blocked for a while.": "Túl sok jelszópróbálkozás után a bejelentkezés egy időre zárolódik.",
+  // --- GymTrack: open sign-ups, the referral code is optional ---
+  "I have a referral code": "Van ajánlókódom",
+  "Referral code (optional)": "Ajánlókód (nem kötelező)",
+  "This referral code no longer works. You can create your profile without it.": "Ez az ajánlókód már nem működik. Nélküle is létrehozhatod a profilodat.",
+  // --- GymTrack: what's new, version 6 ---
+  "The bar stays at the bottom": "A sáv alul marad",
+  "The bar and the rest timer no longer drift up to the middle of the screen.": "A sáv és a pihenőidőzítő már nem csúszik a képernyő közepére.",
+  "Sign up without a code": "Regisztráció kód nélkül",
+  "Share the app with your friends: they no longer need an invite to join.": "Oszd meg az appot a barátaiddal: már nem kell meghívó a csatlakozáshoz.",
 }

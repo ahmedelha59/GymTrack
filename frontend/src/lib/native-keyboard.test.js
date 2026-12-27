@@ -59,7 +59,12 @@ describe('the keyboard height the app passes', () => {
     expect(sheetKeyboardInsets(window)).toEqual({ bottomInset: 336, visualHeight: 579 })
     setKeyboard(0)
     viewport.height = 600
+    // iOS can keep counting a keyboard that has gone: only a field being typed in has one.
+    expect(sheetKeyboardInsets(window)).toEqual({ bottomInset: 0, visualHeight: 915 })
+    const field = document.body.appendChild(document.createElement('input'))
+    field.focus()
     expect(sheetKeyboardInsets(window)).toEqual({ bottomInset: 315, visualHeight: 600 })
+    field.remove()
   })
 })
 

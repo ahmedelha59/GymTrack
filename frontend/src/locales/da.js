@@ -6810,4 +6810,13 @@ export default {
   "Your private space is right beside it.": "Dit private område er lige ved siden af.",
   "Accounts better protected": "Bedre beskyttede konti",
   "Too many password tries, and signing in is blocked for a while.": "Ved for mange forsøg med adgangskoden spærres login et stykke tid.",
+  // --- GymTrack: open sign-ups, the referral code is optional ---
+  "I have a referral code": "Jeg har en henvisningskode",
+  "Referral code (optional)": "Henvisningskode (valgfri)",
+  "This referral code no longer works. You can create your profile without it.": "Denne henvisningskode virker ikke længere. Du kan oprette din profil uden den.",
+  // --- GymTrack: what's new, version 6 ---
+  "The bar stays at the bottom": "Bjælken bliver i bunden",
+  "The bar and the rest timer no longer drift up to the middle of the screen.": "Bjælken og pausetimeren glider ikke længere op midt på skærmen.",
+  "Sign up without a code": "Opret dig uden kode",
+  "Share the app with your friends: they no longer need an invite to join.": "Del appen med dine venner: de behøver ikke længere en invitation.",
 }

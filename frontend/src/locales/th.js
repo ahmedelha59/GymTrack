@@ -6881,4 +6881,13 @@ export default {
   "Your private space is right beside it.": "พื้นที่ส่วนตัวของคุณอยู่ติดกัน",
   "Accounts better protected": "บัญชีปลอดภัยยิ่งขึ้น",
   "Too many password tries, and signing in is blocked for a while.": "หากลองรหัสผ่านบ่อยเกินไป การเข้าสู่ระบบจะถูกระงับชั่วคราว",
+  // --- GymTrack: open sign-ups, the referral code is optional ---
+  "I have a referral code": "ฉันมีรหัสแนะนำ",
+  "Referral code (optional)": "รหัสแนะนำ (ไม่บังคับ)",
+  "This referral code no longer works. You can create your profile without it.": "รหัสแนะนำนี้ใช้ไม่ได้แล้ว คุณสร้างโปรไฟล์ได้โดยไม่ต้องใช้รหัส",
+  // --- GymTrack: what's new, version 6 ---
+  "The bar stays at the bottom": "แถบอยู่ด้านล่างเสมอ",
+  "The bar and the rest timer no longer drift up to the middle of the screen.": "แถบและตัวจับเวลาพักจะไม่ลอยขึ้นมากลางหน้าจออีก",
+  "Sign up without a code": "สมัครโดยไม่ต้องใช้รหัส",
+  "Share the app with your friends: they no longer need an invite to join.": "แชร์แอปให้เพื่อนของคุณ: ไม่ต้องมีคำเชิญก็สมัครได้แล้ว",
 }

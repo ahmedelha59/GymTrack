@@ -6874,4 +6874,13 @@ export default {
   "Your private space is right beside it.": "Личное пространство совсем рядом.",
   "Accounts better protected": "Аккаунты лучше защищены",
   "Too many password tries, and signing in is blocked for a while.": "После слишком многих попыток ввода пароля вход на время блокируется.",
+  // --- GymTrack: open sign-ups, the referral code is optional ---
+  "I have a referral code": "У меня есть код приглашения",
+  "Referral code (optional)": "Код приглашения (необязательно)",
+  "This referral code no longer works. You can create your profile without it.": "Этот код приглашения больше не действует. Профиль можно создать и без него.",
+  // --- GymTrack: what's new, version 6 ---
+  "The bar stays at the bottom": "Панель остаётся внизу",
+  "The bar and the rest timer no longer drift up to the middle of the screen.": "Панель и таймер отдыха больше не уезжают на середину экрана.",
+  "Sign up without a code": "Регистрация без кода",
+  "Share the app with your friends: they no longer need an invite to join.": "Поделись приложением с друзьями: приглашение им больше не нужно.",
 }

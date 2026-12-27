@@ -339,6 +339,21 @@ body{
    frame. Installed apps only: in a Safari tab 100lvh is the toolbars' height taller than the page
    you can see, and a short page would scroll under them. */
 @media (display-mode: standalone){body{min-height:100lvh}}
+/* GymTrack: the app opened from an iPhone's Home Screen (lib/page-scroll.ts). The page scrolls in
+   #page and the document never does; the bars sit on this body, as tall as the screen, instead of
+   being `fixed` to a viewport iOS leaves a keyboard short after one has closed. */
+:root.shell body{position:relative;height:100lvh}
+:root.shell #page{
+  position:absolute;inset:0;overflow-x:hidden;overflow-y:auto;
+  overscroll-behavior:none;-webkit-overflow-scrolling:touch;
+}
+/* Always a little to scroll: WebKit hands a drag on a box with nothing to scroll to the document. */
+:root.shell #app{min-height:calc(100% + 1px)}
+/* Typing: iOS moves the document to show the field, and a drag has to be able to go there too. */
+:root.shell.typing #page{overscroll-behavior:auto}
+:root.shell.page-held #page{overflow-y:hidden}
+@media print{:root.shell body{height:auto}:root.shell #page{position:static;overflow:visible}}
+:root.shell:has(.stats-index) #page{scroll-padding-top:calc(var(--sat) + var(--conn) + 62px)}
 button{font:inherit;color:inherit;background:none;border:none;cursor:pointer;letter-spacing:inherit}
 input,select,textarea{font:inherit;color:var(--label);letter-spacing:inherit}
 img{max-width:100%}
@@ -2517,6 +2532,11 @@ body.no-tabbar #timer.countin{box-shadow:inset 0 var(--hair) 0 var(--acc),0 -10p
 /* ---------------------------------------------------------------- modal -- */
 #modal-root{position:fixed;inset:0;z-index:100;display:none}
 #modal-root.open{display:block}
+/* The installed iPhone app: laid out on the app's own box, not on iOS's viewport (see :root.shell). */
+:root.shell body::before,:root.shell .conn-bar,:root.shell #tabbar,:root.shell #timer,:root.shell #totop,
+:root.shell #toast,:root.shell #modal-root,:root.shell .cp-screen{position:absolute}
+/* A drag that starts on a bar scrolls nothing, the document included. */
+:root.shell #tabbar,:root.shell #timer{touch-action:none}
 /* The sheet takes the focus when it opens (Modals.jsx); it is not a control, so no ring around it. */
 .sheet:focus-visible,.center:focus-visible{outline:none}
 .mback{

@@ -6836,4 +6836,13 @@ export default {
   "Your private space is right beside it.": "فضای خصوصی‌ات درست کنار آن است.",
   "Accounts better protected": "حساب‌ها امن‌تر شدند",
   "Too many password tries, and signing in is blocked for a while.": "با تلاش زیاد برای رمز عبور، ورود مدتی بسته می‌شود.",
+  // --- GymTrack: open sign-ups, the referral code is optional ---
+  "I have a referral code": "کد معرف دارم",
+  "Referral code (optional)": "کد معرف (اختیاری)",
+  "This referral code no longer works. You can create your profile without it.": "این کد معرف دیگر کار نمی‌کند. می‌توانی نمایه‌ات را بدون آن بسازی.",
+  // --- GymTrack: what's new, version 6 ---
+  "The bar stays at the bottom": "نوار پایین می‌ماند",
+  "The bar and the rest timer no longer drift up to the middle of the screen.": "نوار و زمان‌سنج استراحت دیگر به وسط صفحه نمی‌آیند.",
+  "Sign up without a code": "ثبت‌نام بدون کد",
+  "Share the app with your friends: they no longer need an invite to join.": "برنامه را با دوستانت به اشتراک بگذار: دیگر برای پیوستن به دعوت‌نامه نیاز ندارند.",
 }

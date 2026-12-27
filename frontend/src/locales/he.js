@@ -6777,4 +6777,13 @@ export default {
   "Your private space is right beside it.": "המרחב הפרטי שלך ממש לידו.",
   "Accounts better protected": "חשבונות מוגנים יותר",
   "Too many password tries, and signing in is blocked for a while.": "אחרי יותר מדי ניסיונות סיסמה הכניסה נחסמת לזמן מה.",
+  // --- GymTrack: open sign-ups, the referral code is optional ---
+  "I have a referral code": "יש לי קוד הזמנה",
+  "Referral code (optional)": "קוד הזמנה (לא חובה)",
+  "This referral code no longer works. You can create your profile without it.": "קוד ההזמנה הזה כבר לא פעיל. אפשר ליצור פרופיל גם בלעדיו.",
+  // --- GymTrack: what's new, version 6 ---
+  "The bar stays at the bottom": "הסרגל נשאר למטה",
+  "The bar and the rest timer no longer drift up to the middle of the screen.": "הסרגל וטיימר המנוחה כבר לא עולים לאמצע המסך.",
+  "Sign up without a code": "הרשמה בלי קוד",
+  "Share the app with your friends: they no longer need an invite to join.": "אפשר לשתף את האפליקציה עם חברים: הם כבר לא צריכים הזמנה כדי להצטרף.",
 }

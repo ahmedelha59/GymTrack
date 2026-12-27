@@ -33,6 +33,10 @@ const ITEMS = [
 
 // GymTrack: what each release brought, newest first. The sheet opens on the newest, once.
 const RELEASES = [
+  { v: 6, items: [
+    { icon: 'check', tint: 'var(--acc)', go: '/home', title: () => t('The bar stays at the bottom'), text: () => t('The bar and the rest timer no longer drift up to the middle of the screen.') },
+    { icon: 'person', tint: 'var(--green)', go: '/profile', title: () => t('Sign up without a code'), text: () => t('Share the app with your friends: they no longer need an invite to join.') },
+  ] },
   { v: 5, items: [
     { icon: 'key', tint: 'var(--acc)', go: '/settings', title: () => t('Forgot your password?'), text: () => t('Get a code by e-mail and choose a new one.') },
     { icon: 'person', tint: 'var(--blue)', go: '/profile?part=show', title: () => t('Your profile opens on your Showcase'), text: () => t('Your private space is right beside it.') },

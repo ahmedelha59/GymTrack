@@ -488,7 +488,10 @@ function SelectSheet({ title, value, options, onChange, search, close }) {
     viewport.addEventListener('resize', sync)
     viewport.addEventListener('scroll', sync)
     window.addEventListener(NATIVE_KEYBOARD_EVENT, sync)
+    const onOut = () => window.setTimeout(sync, 0)
+    document.addEventListener('focusout', onOut)
     return () => {
+      document.removeEventListener('focusout', onOut)
       viewport.removeEventListener('resize', sync)
       viewport.removeEventListener('scroll', sync)
       window.removeEventListener(NATIVE_KEYBOARD_EVENT, sync)

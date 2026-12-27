@@ -1,4 +1,5 @@
 import { useCallback, useRef } from 'react'
+import { pageRootOf } from './page-scroll.ts'
 
 /* Long lists that page with a "Show more" button (the Library, the exercise picker, the muscle
    explorer) load their next page by themselves: the button fires once it comes within about a
@@ -18,7 +19,7 @@ export function useAutoMore(onMore) {
     if (!el || typeof IntersectionObserver !== 'function') return
     observer.current = new IntersectionObserver(entries => {
       if (entries.some(e => e.isIntersecting)) more.current()
-    }, { rootMargin: '0px 0px 100% 0px' })
+    }, { root: pageRootOf(el), rootMargin: '0px 0px 100% 0px' })
     observer.current.observe(el)
   }, [])
 }

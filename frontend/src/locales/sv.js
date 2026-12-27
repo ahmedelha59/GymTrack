@@ -6917,4 +6917,13 @@ export default {
   "Your private space is right beside it.": "Ditt privata utrymme ligger precis bredvid.",
   "Accounts better protected": "Bättre skyddade konton",
   "Too many password tries, and signing in is blocked for a while.": "Vid för många lösenordsförsök spärras inloggningen en stund.",
+  // --- GymTrack: open sign-ups, the referral code is optional ---
+  "I have a referral code": "Jag har en värvningskod",
+  "Referral code (optional)": "Värvningskod (valfri)",
+  "This referral code no longer works. You can create your profile without it.": "Den här värvningskoden fungerar inte längre. Du kan skapa din profil utan den.",
+  // --- GymTrack: what's new, version 6 ---
+  "The bar stays at the bottom": "Fältet stannar längst ner",
+  "The bar and the rest timer no longer drift up to the middle of the screen.": "Fältet och vilotimern glider inte längre upp mitt på skärmen.",
+  "Sign up without a code": "Registrera dig utan kod",
+  "Share the app with your friends: they no longer need an invite to join.": "Dela appen med dina vänner: de behöver ingen inbjudan längre.",
 }

@@ -17,6 +17,7 @@ hand. The audit of 2026-12-24 is the reason for most of it.
 | Risk | Answer | Where |
 |---|---|---|
 | Guessing passwords | on one account: 10 tries in 30 minutes and 40 a day from one address, 30 an hour and 100 a day from anywhere, whichever of its names is typed; 30 in 15 minutes from one address over all accounts | `security-core.mjs` LOGIN_*, `api-core.mjs` loginTry |
+| Opening accounts in bulk (sign-ups need no code) | 15 an hour per address, counted in Postgres; the panel's switch closes sign-ups at once, its monthly budget caps the Coach | `security-core.mjs` REGISTER_IP, `admin-core.mjs` settings |
 | Guessing invite codes | attempts counted in Postgres, 429 + Retry-After | `security-core.mjs` REGISTER_IP, `rate_hit` in `0012_security.sql` |
 | Reaching the owner's panel | one account, password asked again, signed two-hour pass, 404 to anyone else ([ADMIN.md](ADMIN.md)) | `admin-core.mjs`, `0014_admin.sql` |
 | Getting paid access without paying | the price and the state of a subscription are the server's and Stripe's, never the page's; Stripe's messages are signed and less than 5 minutes old ([ADMIN.md](ADMIN.md)) | `pro-core.mjs`, `0016_pro.sql` |

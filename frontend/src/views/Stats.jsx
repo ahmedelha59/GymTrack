@@ -10,6 +10,7 @@ import { fmtNum, fmtDate, fmtVol, fmtDur, todayISO, isoOf, weekKey, weekStartOf,
 import { entryTimes, exerciseTimeRows } from '../lib/exercise-time.js'
 import { speedUnitOf, speedLabel, toSpeed } from '../lib/speed.js'
 import { t, tn, exerciseNameFor, exerciseNameClass, getLang } from '../lib/i18n.js'
+import { onPageScroll, pageHeight, pageLocked, pageTo, pageY } from '../lib/page-scroll.ts'
 import { Arranged, CustomizeLink } from '../components/PageLayout.jsx'
 import { arrange, groupHidden, linkShown, sortSections } from '../lib/page-layout.js'
 import { nameIn } from '../lib/a11y-name.js'
@@ -544,7 +545,7 @@ export function StatsIndex({ sections }) {
     quietUntil.current = Date.now() + 900
     const behavior = smooth ? 'smooth' : 'auto'
     // The same way up as the back-to-top button: a glide WebKit drops is finished as a jump.
-    if (v === first) { if (smooth) scrollToTop(); else window.scrollTo?.({ top: 0, behavior }) }
+    if (v === first) { if (smooth) scrollToTop(); else pageTo({ top: 0, behavior }) }
     else document.getElementById('stats-' + v)?.scrollIntoView?.({ block: 'start', behavior })
     try {
       const base = (window.location.hash || '#/stats').split('?')[0]
@@ -571,7 +572,7 @@ export function StatsIndex({ sections }) {
       // A sheet pins the body (Modals.jsx): scrollY is 0 and the page as tall as the screen, which
       // read as "at the very bottom" and moved the highlight to Effort behind every sheet opened
       // from Stats (Ranges, About you). The pinned page has not moved; leave the highlight.
-      if (document.body.style.position === 'fixed') return
+      if (pageLocked()) return
       const bar = document.querySelector('.stats-index')
       const line = (bar ? bar.getBoundingClientRect().bottom : 0) + 24
       let on = first
@@ -580,12 +581,12 @@ export function StatsIndex({ sections }) {
         if (el && el.getBoundingClientRect().top <= line) on = x.value
       }
       // the last part may be too short to reach the line: at the very bottom it is the one read
-      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) on = sections[sections.length - 1].value
+      if (window.innerHeight + pageY() >= pageHeight() - 2) on = sections[sections.length - 1].value
       setCur(c => (c === on ? c : on))
     }
     const onScroll = () => { if (!raf) raf = window.requestAnimationFrame(spy) }
-    window.addEventListener('scroll', onScroll, { passive: true })
-    return () => { window.removeEventListener('scroll', onScroll); if (raf) window.cancelAnimationFrame(raf) }
+    const stop = onPageScroll(onScroll)
+    return () => { stop(); if (raf) window.cancelAnimationFrame(raf) }
   }, [orderKey]) // eslint-disable-line react-hooks/exhaustive-deps
   return <nav className="stats-index" aria-label={t('Stats')}>
     <Segmented className="stats-index-seg" value={sections.some(x => x.value === cur) ? cur : first} onChange={v => go(v)} options={sections} />

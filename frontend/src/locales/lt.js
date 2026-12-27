@@ -6866,4 +6866,13 @@ export default {
   "Your private space is right beside it.": "Tavo privati erdvė yra šalia.",
   "Accounts better protected": "Geriau apsaugotos paskyros",
   "Too many password tries, and signing in is blocked for a while.": "Per daug slaptažodžio bandymų, ir prisijungimas kuriam laikui užblokuojamas.",
+  // --- GymTrack: open sign-ups, the referral code is optional ---
+  "I have a referral code": "Turiu rekomendacijos kodą",
+  "Referral code (optional)": "Rekomendacijos kodas (neprivaloma)",
+  "This referral code no longer works. You can create your profile without it.": "Šis rekomendacijos kodas nebeveikia. Profilį gali sukurti ir be jo.",
+  // --- GymTrack: what's new, version 6 ---
+  "The bar stays at the bottom": "Juosta lieka apačioje",
+  "The bar and the rest timer no longer drift up to the middle of the screen.": "Juosta ir poilsio laikmatis nebekyla į ekrano vidurį.",
+  "Sign up without a code": "Registracija be kodo",
+  "Share the app with your friends: they no longer need an invite to join.": "Pasidalyk programėle su draugais: jiems nebereikia kvietimo.",
 }

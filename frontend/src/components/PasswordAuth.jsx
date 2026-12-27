@@ -169,6 +169,10 @@ export const openPasswordSignIn = onPasskey => ui().openSheet(close => <Password
    the name is the username (Handle.jsx), and nothing is sent before it is one that is free. */
 export function PasswordRegisterForm({ close, inviteOnly, name, setName, code, setCode }) {
   const config = useStore(s => s.config)
+  // GymTrack: sign-ups are open. A gymbro's code is optional and out of the way behind a line of
+  // its own, unless the link they sent has filled it in already.
+  const referral = !inviteOnly && !!config?.referral
+  const [showCode, setShowCode] = useState(() => !!code)
   const [email, setEmail] = useState('')
   const [pw, setPw] = useState('')
   const [again, setAgain] = useState('')
@@ -195,11 +199,21 @@ export function PasswordRegisterForm({ close, inviteOnly, name, setName, code, s
       st.setUser(u); close()
       if (hasData(useStore.getState().S)) { await st.pushState(); toast(t('Profile created, and this device’s data moved into it')) }
       else { await st.pullState(); toast(t('Welcome, {0}', u.name)) }
-    } catch (e) { setErr(passwordError(e)) }
+    } catch (e) {
+      // A used or mistyped code never keeps anyone out: it is taken away, and the next tap goes on.
+      if (referral && e?.data?.code === 'invite') { setCode(''); setErr(t('This referral code no longer works. You can create your profile without it.')) }
+      else setErr(passwordError(e))
+    }
     finally { setBusy(false) }
   }
   return <form onSubmit={submit} noValidate>
     <HandleField value={name} onChange={setName} onOk={setOk} />
+    {/* Right under the username: asked before the rest is filled in, not once one thinks one is done. */}
+    {referral && (showCode ? <>
+      <div style={{ height: 10 }} />
+      <input className="input" placeholder={t('Referral code (optional)')} aria-label={t('Referral code (optional)')} maxLength={40} value={code}
+        onChange={e => setCode(e.target.value.toUpperCase())} {...field} style={code ? codeStyle : undefined} />
+    </> : <Button type="button" variant="ghost" className="dim" onClick={() => setShowCode(true)}>{t('I have a referral code')}</Button>)}
     <div style={{ height: 10 }} />
     <input className="input" type="email" name="email" autoComplete="email" inputMode="email" placeholder={t('E-mail')} maxLength={254}
       value={email} onChange={e => setEmail(e.target.value)} {...field} />

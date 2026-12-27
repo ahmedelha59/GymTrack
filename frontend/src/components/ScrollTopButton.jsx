@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { t } from '../lib/i18n.js'
 import { HIDE_AT, SHOW_AT, scrollToTop } from '../lib/scroll-top.js'
+import { onPageScroll, pageLocked, pageY } from '../lib/page-scroll.ts'
 import Icon from './Icon.jsx'
 
 // The way back up from far down a long page: Exercises, History, any list that runs on. It comes
@@ -22,16 +23,16 @@ export default function ScrollTopButton({ off = false, path }) {
     if (off) { setOn(false); setRoom(false); return }
     const check = () => {
       // A sheet pins the body (Modals.jsx): scrollY reads 0 then, not where the page is.
-      if (document.body.style.position === 'fixed') return
-      const y = window.scrollY, vh = window.innerHeight || 1
+      if (pageLocked()) return
+      const y = pageY(), vh = window.innerHeight || 1
       if (y < vh * HIDE_AT) leaving.current = false
       setOn(was => !leaving.current && (was ? y >= vh * HIDE_AT : y > vh * SHOW_AT))
       setRoom(was => (was ? y >= vh * HIDE_AT : y > vh * SHOW_AT))
     }
     check()
-    window.addEventListener('scroll', check, { passive: true })
+    const stop = onPageScroll(check)
     window.addEventListener('resize', check)
-    return () => { window.removeEventListener('scroll', check); window.removeEventListener('resize', check) }
+    return () => { stop(); window.removeEventListener('resize', check) }
   }, [off, path])
   useEffect(() => {
     document.body.classList.toggle('totop-on', room)

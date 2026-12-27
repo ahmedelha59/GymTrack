@@ -6925,4 +6925,13 @@ export default {
   "Your private space is right beside it.": "مساحتك الخاصة بجانبها مباشرة.",
   "Accounts better protected": "حسابات محمية بشكل أفضل",
   "Too many password tries, and signing in is blocked for a while.": "عند كثرة محاولات كلمة المرور يُحظر تسجيل الدخول لبعض الوقت.",
+  // --- GymTrack: open sign-ups, the referral code is optional ---
+  "I have a referral code": "لدي رمز دعوة",
+  "Referral code (optional)": "رمز الدعوة (اختياري)",
+  "This referral code no longer works. You can create your profile without it.": "لم يعد رمز الدعوة هذا يعمل. يمكنك إنشاء ملفك الشخصي بدونه.",
+  // --- GymTrack: what's new, version 6 ---
+  "The bar stays at the bottom": "الشريط يبقى في الأسفل",
+  "The bar and the rest timer no longer drift up to the middle of the screen.": "لم يعد الشريط ومؤقت الراحة يرتفعان إلى منتصف الشاشة.",
+  "Sign up without a code": "التسجيل بدون رمز",
+  "Share the app with your friends: they no longer need an invite to join.": "شارك التطبيق مع أصدقائك: لم يعودوا بحاجة إلى دعوة للانضمام.",
 }

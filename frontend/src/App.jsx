@@ -84,6 +84,7 @@ import Plan from './views/Plan.jsx'
 import PlanImportRoute from './views/PlanImportRoute.jsx'
 import Workout from './views/Workout.jsx'
 import { watchViewportDrop } from './lib/viewport-shift.js'
+import { keepShellStill, leaveField, onPageScroll, pageLocked, pageTo, pageY } from './lib/page-scroll.ts'
 import { syncAvatar } from './lib/avatar-sync.js'
 import { startUseTime, deviceOf } from './lib/use-time.ts'
 import { isInstalled } from './lib/install-offer.js'
@@ -176,7 +177,8 @@ function Shell() {
   // iOS: whether timer sounds get past the ring/silent switch (Settings → Sounds). Page-level,
   // so it is applied here on load and on change rather than at each beep.
   // iOS can leave the docked rest timer mid-screen after the keyboard closes (lib/viewport-shift.js).
-  useEffect(() => watchViewportDrop(), [])
+  // The app installed on an iPhone does not have that problem: its document never scrolls (lib/page-scroll.ts).
+  useEffect(() => (document.documentElement.classList.contains('shell') ? keepShellStill() : watchViewportDrop()), [])
   // GymTrack: the profile picture, for the gymbros' chat (lib/avatar-sync.js). Not on a paired
   // phone or in local mode: only the web app talks to GymTrack's own server.
   const avatarKey = JSON.stringify(S.avatar || null)
@@ -334,7 +336,7 @@ function Shell() {
   // change, because by then a shorter page may already have clamped it.
   const pathRef = useRef(null)
   // iOS leaves the page displaced after the keyboard goes away (see lib/viewport-guard.js).
-  useEffect(() => installViewportGuard(), [])
+  useEffect(() => (document.documentElement.classList.contains('shell') ? undefined : installViewportGuard()), [])
   // Click-drag a horizontal chip strip to scroll it sideways (lib/hchips.js) — on a desktop
   // browser there's otherwise no way to reach the filters past the edge.
   useEffect(() => installChipDrag(), [])
@@ -356,13 +358,11 @@ function Shell() {
     openDeviceLinkRedeem()
   }, [ready, linkCode])
   useEffect(() => {
-    const onScroll = () => {
+    return onPageScroll(() => {
       // Modals pins the body while a sheet is open; scrollY is 0 then, not a position.
-      if (document.body.style.position === 'fixed') return
-      scrollPositions.set(pathRef.current, window.scrollY)
-    }
-    window.addEventListener('scroll', onScroll, { passive: true })
-    return () => window.removeEventListener('scroll', onScroll)
+      if (pageLocked()) return
+      scrollPositions.set(pathRef.current, pageY())
+    })
   }, [])
   // The edge swipe back (lib/edge-swipe-back.js) asks for the page it goes back to underneath
   // while the finger moves (`preview`), and says where it is going as it lets go (`returning`):
@@ -402,8 +402,8 @@ function Shell() {
       const y = scrollPositions.get(loc.pathname) || 0
       // Promoted from the preview it is laid out already: back at y in this same frame. A page
       // mounted fresh (no preview) needs its layout pass first, as a POP does.
-      if (document.querySelector('#app > .page[data-promoted]')) { window.scrollTo(0, y); return }
-      const frame = window.requestAnimationFrame(() => window.scrollTo(0, y))
+      if (document.querySelector('#app > .page[data-promoted]')) { pageTo(y); return }
+      const frame = window.requestAnimationFrame(() => pageTo(y))
       return () => window.cancelAnimationFrame(frame)
     }
     returning.current = null
@@ -413,7 +413,7 @@ function Shell() {
     // scrollTo is simply gone.
     // Remembered as the top too. When the window is at the top already no scroll event comes, and
     // a back to this page would land where an earlier visit had left it.
-    if (navType !== 'POP' || first) { window.scrollTo(0, 0); scrollPositions.set(loc.pathname, 0); return }
+    if (navType !== 'POP' || first) { pageTo(0); scrollPositions.set(loc.pathname, 0); return }
     // A POP that stays on the route we are on is not a back-navigation: it is the history
     // entry a sheet pushed (Modals.jsx, #63) being unwound as the sheet closes. Nothing new
     // mounted, Modals puts the page back where it was itself, and a view that scrolled on
@@ -423,7 +423,7 @@ function Shell() {
     if (samePath) return
     const y = scrollPositions.get(loc.pathname) || 0
     // the restored view needs a layout pass before it is tall enough to scroll to y
-    const frame = window.requestAnimationFrame(() => window.scrollTo(0, y))
+    const frame = window.requestAnimationFrame(() => pageTo(y))
     return () => window.cancelAnimationFrame(frame)
   }, [loc.pathname, navType])
   // bound to the workout, not to the route — checking Stats mid-session keeps the screen on
@@ -537,10 +537,11 @@ function Shell() {
           is under way the page it goes back to sits underneath (Page `under`), and as the swipe
           lands it simply stays: same key, same parent, so React keeps it instead of mounting
           the route again. */}
-      <div id="app">
+      {/* What scrolls in the app installed on an iPhone; a plain box anywhere else (lib/page-scroll.ts). */}
+      <div id="page"><div id="app">
         <Page key={loc.pathname} loc={loc} render={view} motion={pageMotion(pathRef.current, loc.pathname, navType)} />
         {showPreview && <Page key={preview} loc={previewLoc(preview)} render={view} under scrollY={scrollPositions.get(preview) || 0} />}
-      </div>
+      </div></div>
       {/* Outside #app: the view's fade-in animates a transform, and a fixed element inside it
           would ride along with the page for the length of it. Decides for itself when to show —
           including on the sign-in screen, when the server has just ended the session. */}
@@ -584,6 +585,8 @@ function Page({ loc, render, under = false, scrollY = 0, motion = 'fade' }) {
     const el = ref.current
     if (el) { el.style.transform = ''; el.style.transition = ''; el.style.visibility = '' }
   }, [under])
+  // Leaving with a set's weight still being typed: the field lets go before it is taken away.
+  useLayoutEffect(() => { const el = ref.current; return () => leaveField(el) }, [])
   return <div ref={ref} className={'page' + (under ? ' under' : wasUnder.current ? '' : arrival.current === 'push' ? ' vpush' : arrival.current === 'pop' ? ' vpop' : ' vfade')}
     data-path={loc.pathname} data-promoted={promoted ? '' : undefined}
     aria-hidden={under || undefined} inert={under || undefined}>

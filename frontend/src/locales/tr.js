@@ -6870,4 +6870,13 @@ export default {
   "Your private space is right beside it.": "Özel alanın hemen yanında.",
   "Accounts better protected": "Daha iyi korunan hesaplar",
   "Too many password tries, and signing in is blocked for a while.": "Çok fazla şifre denemesinde giriş bir süre engellenir.",
+  // --- GymTrack: open sign-ups, the referral code is optional ---
+  "I have a referral code": "Bir davet kodum var",
+  "Referral code (optional)": "Davet kodu (isteğe bağlı)",
+  "This referral code no longer works. You can create your profile without it.": "Bu davet kodu artık geçerli değil. Profilini kodsuz da oluşturabilirsin.",
+  // --- GymTrack: what's new, version 6 ---
+  "The bar stays at the bottom": "Çubuk altta kalıyor",
+  "The bar and the rest timer no longer drift up to the middle of the screen.": "Çubuk ve dinlenme sayacı artık ekranın ortasına kaymıyor.",
+  "Sign up without a code": "Kodsuz kayıt",
+  "Share the app with your friends: they no longer need an invite to join.": "Uygulamayı arkadaşlarınla paylaş: katılmak için artık davet gerekmiyor.",
 }

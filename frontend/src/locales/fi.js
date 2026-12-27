@@ -6777,4 +6777,13 @@ export default {
   "Your private space is right beside it.": "Yksityinen tilasi on heti vieressä.",
   "Accounts better protected": "Tilit paremmassa suojassa",
   "Too many password tries, and signing in is blocked for a while.": "Liian monen salasanayrityksen jälkeen kirjautuminen lukittuu hetkeksi.",
+  // --- GymTrack: open sign-ups, the referral code is optional ---
+  "I have a referral code": "Minulla on suosittelukoodi",
+  "Referral code (optional)": "Suosittelukoodi (valinnainen)",
+  "This referral code no longer works. You can create your profile without it.": "Tämä suosittelukoodi ei enää toimi. Voit luoda profiilisi ilman sitä.",
+  // --- GymTrack: what's new, version 6 ---
+  "The bar stays at the bottom": "Palkki pysyy alhaalla",
+  "The bar and the rest timer no longer drift up to the middle of the screen.": "Palkki ja lepoajastin eivät enää nouse keskelle näyttöä.",
+  "Sign up without a code": "Rekisteröidy ilman koodia",
+  "Share the app with your friends: they no longer need an invite to join.": "Jaa sovellus kavereillesi: he eivät enää tarvitse kutsua.",
 }

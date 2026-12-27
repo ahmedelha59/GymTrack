@@ -94,7 +94,22 @@ const call = async (h, method, path, body, cookie) => {
   return { status: r.status, body: await r.json(), cookie: set ? set.split(';')[0] : null }
 }
 
-test('register needs the invite code, then signs in and syncs with revisions', async () => {
+test('anyone signs up without a code; a wrong one is refused, a right one is welcome', async () => {
+  const sb = fakeSupabase()
+  const h = makeHandler(ENV, sb.fetch)
+  const cfg = (await call(h, 'GET', '/api/config')).body
+  assert.equal(cfg.invite_only, false)
+  assert.equal(cfg.referral, true)
+  const none = await call(h, 'POST', '/api/register/password', { name: 'Lina', password: 'long-enough-1', email: 'l@x.ch' })
+  assert.equal(none.status, 200)
+  assert.equal(none.body.user.name, 'Lina')
+  assert.equal((await call(h, 'POST', '/api/register/password', { name: 'Noah', password: 'long-enough-1', email: 'n@x.ch', code: '  ' })).status, 200)
+  const bad = await call(h, 'POST', '/api/register/password', { name: 'Tom', password: 'long-enough-1', email: 't@x.ch', code: 'ABCD2345' })
+  assert.equal(bad.status, 403)
+  assert.equal(bad.body.code, 'invite')
+})
+
+test('register with the shared code, then signs in and syncs with revisions', async () => {
   const sb = fakeSupabase()
   const h = makeHandler(ENV, sb.fetch)
   assert.equal((await call(h, 'POST', '/api/register/password', { name: 'Ahmed', password: 'long-enough-1', email: 'a@x.ch', code: 'nope' })).status, 403)
@@ -170,8 +185,10 @@ test('the shared code is read loosely: quotes, spaces or a pasted SIGNUP_CODE= i
     const r = await call(h, 'POST', '/api/register/password', { name: 'Ahmed', password: 'long-enough-1', email: 'a@x.ch', code: ' test-2cde ' })
     assert.equal(r.status, 200, value)
   }
+  // Without one set, no code works as the shared one, and signing up without any still does.
   const h = makeHandler({ ...ENV, SIGNUP_CODE: '' }, fakeSupabase().fetch)
-  assert.equal((await call(h, 'POST', '/api/register/password', { name: 'A', password: 'long-enough-1', email: 'a@x.ch', code: '' })).status, 403)
+  assert.equal((await call(h, 'POST', '/api/register/password', { name: 'A', password: 'long-enough-1', email: 'a@x.ch', code: 'SIGNUP_CODE=' })).status, 403)
+  assert.equal((await call(h, 'POST', '/api/register/password', { name: 'A', password: 'long-enough-1', email: 'a@x.ch', code: '' })).status, 200)
 })
 
 test('BFF batch: several reads in one request, one session check, each answered as alone', async () => {

@@ -16,6 +16,15 @@ describe('viewportDrop: how far the docked timer must come down', () => {
   it('counts a visual viewport scrolled down', () => {
     expect(viewportDrop(win(800, 700, 150))).toBe(50)
   })
+  it('a keyboard iOS still counts after it has gone: the bar comes back down to the edge', () => {
+    // The user's iPhone, 27 Dec 2026: 852 px screen, a 336 px keyboard long closed, page scrolled down.
+    const gone = { ...win(852, 516, 336), document: { activeElement: null } }
+    expect(viewportDrop(gone)).toBe(336)
+    expect(viewportDrop({ ...gone, visualViewport: { height: 516, offsetTop: 272 } })).toBe(272)
+    // The same numbers with a weight being typed are a real keyboard.
+    expect(viewportDrop({ ...gone, document: { activeElement: { tagName: 'INPUT', type: 'text' } } })).toBe(0)
+    expect(viewportDrop({ ...gone, visualViewport: { height: 516, offsetTop: 100, scale: 1.6 } })).toBe(0)
+  })
   it('nothing without a visual viewport, and ignores a sub-pixel difference', () => {
     expect(viewportDrop({ innerHeight: 800 })).toBe(0)
     expect(viewportDrop(win(800, 800.6))).toBe(0)

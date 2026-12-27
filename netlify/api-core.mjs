@@ -227,7 +227,8 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send, trusted, 
     'GET /api/config': async (req, s, set) => json(200, {
       // GymTrack: what is for subscribers and closed to this account; nothing while all is free.
       ...await pro.configFor(s.user),
-      invite_only: true, allow_guest: true, password_login: true, passkeys: false,
+      // GymTrack: anyone may sign up; a gymbro's code is welcome, never asked for.
+      invite_only: false, referral: true, allow_guest: true, password_login: true, passkeys: false,
       // GymTrack: a forgotten password is set anew with a code sent by e-mail.
       reset_mail: true,
       signed_in: !!s.user,
@@ -365,9 +366,11 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send, trusted, 
       const s = await limit([['register:ip:' + clientIp(req), REGISTER_IP]])
       if (s) return wait(s)
       const code = cleanInviteCode(body.code)
-      // The shared code from the environment, or a one-use invite a gymbro made (duo-core.mjs).
-      const invite = signupCode && code === signupCode ? null : await duo.openInvite(code)
-      if (!(signupCode && code === signupCode) && !invite) return json(403, { error: 'a valid invite code is required', code: 'invite' })
+      // No code is needed. One that is given is a one-use invite a gymbro made (duo-core.mjs), or the
+      // shared code links were sent with before sign-ups opened. A wrong one is said, not swallowed:
+      // whoever invited them would otherwise never be linked. The app then offers to go on without.
+      const invite = !code || (signupCode && code === signupCode) ? null : await duo.openInvite(code)
+      if (code && code !== signupCode && !invite) return json(403, { error: 'this invite code is not valid', code: 'invite' })
       const email = (typeof body.email === 'string' && body.email.trim() ? body.email.trim() : name.includes('@') ? name : '').toLowerCase()
       if (!email) return json(400, { error: 'an e-mail address is required to create an account', code: 'email-invalid' })
       const pw = typeof body.password === 'string' ? body.password : ''
@@ -376,7 +379,7 @@ export function makeHandler(env, fetchImpl = globalThis.fetch, { send, trusted, 
       const weak = await passwordProblem(pw, name, fetchImpl)
       if (weak) return json(400, { error: 'choose another password', code: weak })
       // Taken before the account exists, so one code cannot open two at the same moment.
-      if (invite && !await duo.claimInvite(invite)) return json(403, { error: 'a valid invite code is required', code: 'invite' })
+      if (invite && !await duo.claimInvite(invite)) return json(403, { error: 'this invite code is not valid', code: 'invite' })
       const made = await sbJson('/auth/v1/admin/users', { method: 'POST', body: JSON.stringify({ email, password: pw, email_confirm: true, user_metadata: { name } }) })
       if (!made.ok) {
         if (invite) await duo.releaseInvite(invite).catch(e => console.error('invite', e))

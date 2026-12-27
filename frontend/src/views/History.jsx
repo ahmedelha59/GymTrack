@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
 import { t, tn } from '../lib/i18n.js'
+import { pageRootOf } from '../lib/page-scroll.ts'
 import { WorkoutRow, DayNoteRow, workoutDetailSheet, logPastWorkoutSheet } from '../sheets.jsx'
 import { Button } from '../components/ui.jsx'
 import Icon from '../components/Icon.jsx'
@@ -45,7 +46,7 @@ export default function History() {
     const IO = typeof window !== 'undefined' ? window.IntersectionObserver : undefined
     // Without an observer (an old engine) the list is simply whole, as before.
     if (typeof IO !== 'function') { setShown(Infinity); return }
-    const io = new IO(es => { if (es.some(e => e.isIntersecting)) setShown(n => n + HISTORY_PAGE) }, { rootMargin: '0px 0px 1200px 0px' })
+    const io = new IO(es => { if (es.some(e => e.isIntersecting)) setShown(n => n + HISTORY_PAGE) }, { root: pageRootOf(end.current), rootMargin: '0px 0px 1200px 0px' })
     if (end.current) io.observe(end.current)
     return () => io.disconnect()
   }, [more, shown])

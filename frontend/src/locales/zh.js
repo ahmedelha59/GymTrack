@@ -6870,4 +6870,13 @@ export default {
   "Your private space is right beside it.": "你的私人空间就在旁边。",
   "Accounts better protected": "账户更安全",
   "Too many password tries, and signing in is blocked for a while.": "密码尝试次数过多时，登录会被暂时锁定。",
+  // --- GymTrack: open sign-ups, the referral code is optional ---
+  "I have a referral code": "我有推荐码",
+  "Referral code (optional)": "推荐码（选填）",
+  "This referral code no longer works. You can create your profile without it.": "此推荐码已失效。你可以不填推荐码直接创建个人资料。",
+  // --- GymTrack: what's new, version 6 ---
+  "The bar stays at the bottom": "底栏固定在底部",
+  "The bar and the rest timer no longer drift up to the middle of the screen.": "底栏和休息计时器不会再跑到屏幕中间。",
+  "Sign up without a code": "无需邀请码注册",
+  "Share the app with your friends: they no longer need an invite to join.": "把应用分享给朋友：他们加入不再需要邀请。",
 }

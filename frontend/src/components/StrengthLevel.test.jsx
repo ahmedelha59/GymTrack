@@ -78,6 +78,9 @@ describe('strength level per lift', () => {
       mounted.push(root)
       act(() => root.render(useUI.getState().sheets.at(-1).render(() => {})))
       expect(host.querySelector('.kb-lift input')).not.toBeNull()
+      // No field in use: iOS is counting a keyboard that has gone (lib/page-scroll.ts), the sheet stays down.
+      expect(host.style.getPropertyValue('--picker-keyboard-bottom')).toBe('0px')
+      act(() => host.querySelector('.kb-lift input').focus())
       expect(host.style.getPropertyValue('--picker-keyboard-bottom')).toBe(`${Math.max(0, window.innerHeight - 400)}px`)
       viewport.height = window.innerHeight
       act(() => viewport.dispatchEvent(new Event('resize')))

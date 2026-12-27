@@ -6870,4 +6870,13 @@ export default {
   "Your private space is right beside it.": "Tu espacio privado está justo al lado.",
   "Accounts better protected": "Cuentas mejor protegidas",
   "Too many password tries, and signing in is blocked for a while.": "Con demasiados intentos de contraseña, el inicio de sesión se bloquea un rato.",
+  // --- GymTrack: open sign-ups, the referral code is optional ---
+  "I have a referral code": "Tengo un código de invitación",
+  "Referral code (optional)": "Código de invitación (opcional)",
+  "This referral code no longer works. You can create your profile without it.": "Este código de invitación ya no funciona. Puedes crear tu perfil sin él.",
+  // --- GymTrack: what's new, version 6 ---
+  "The bar stays at the bottom": "La barra se queda abajo",
+  "The bar and the rest timer no longer drift up to the middle of the screen.": "La barra y el temporizador ya no suben al centro de la pantalla.",
+  "Sign up without a code": "Regístrate sin código",
+  "Share the app with your friends: they no longer need an invite to join.": "Comparte la app con tus amigos: ya no necesitan invitación para unirse.",
 }

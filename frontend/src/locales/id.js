@@ -6835,4 +6835,13 @@ export default {
   "Your private space is right beside it.": "Ruang pribadimu tepat di sebelahnya.",
   "Accounts better protected": "Akun lebih terlindungi",
   "Too many password tries, and signing in is blocked for a while.": "Terlalu banyak percobaan kata sandi, dan login diblokir sementara.",
+  // --- GymTrack: open sign-ups, the referral code is optional ---
+  "I have a referral code": "Saya punya kode undangan",
+  "Referral code (optional)": "Kode undangan (opsional)",
+  "This referral code no longer works. You can create your profile without it.": "Kode undangan ini sudah tidak berlaku. Kamu bisa membuat profil tanpa kode ini.",
+  // --- GymTrack: what's new, version 6 ---
+  "The bar stays at the bottom": "Bilah tetap di bawah",
+  "The bar and the rest timer no longer drift up to the middle of the screen.": "Bilah dan timer istirahat tidak lagi naik ke tengah layar.",
+  "Sign up without a code": "Daftar tanpa kode",
+  "Share the app with your friends: they no longer need an invite to join.": "Bagikan aplikasi ke temanmu: mereka tidak perlu undangan lagi untuk bergabung.",
 };

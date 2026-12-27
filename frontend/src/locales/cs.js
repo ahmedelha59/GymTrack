@@ -6836,4 +6836,13 @@ export default {
   "Your private space is right beside it.": "Tvůj soukromý prostor je hned vedle.",
   "Accounts better protected": "Lépe chráněné účty",
   "Too many password tries, and signing in is blocked for a while.": "Po příliš mnoha pokusech o heslo se přihlášení na chvíli zablokuje.",
+  // --- GymTrack: open sign-ups, the referral code is optional ---
+  "I have a referral code": "Mám doporučovací kód",
+  "Referral code (optional)": "Doporučovací kód (nepovinný)",
+  "This referral code no longer works. You can create your profile without it.": "Tento doporučovací kód už neplatí. Profil si můžeš vytvořit i bez něj.",
+  // --- GymTrack: what's new, version 6 ---
+  "The bar stays at the bottom": "Lišta zůstává dole",
+  "The bar and the rest timer no longer drift up to the middle of the screen.": "Lišta a časovač pauzy už neujíždějí doprostřed obrazovky.",
+  "Sign up without a code": "Registrace bez kódu",
+  "Share the app with your friends: they no longer need an invite to join.": "Sdílej aplikaci s kamarády: k registraci už nepotřebují pozvánku.",
 }

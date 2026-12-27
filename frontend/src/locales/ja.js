@@ -6802,4 +6802,13 @@ export default {
   "Your private space is right beside it.": "自分だけのスペースはすぐ隣です。",
   "Accounts better protected": "アカウントの保護を強化",
   "Too many password tries, and signing in is blocked for a while.": "パスワードを何度も間違えると、しばらくサインインできなくなります。",
+  // --- GymTrack: open sign-ups, the referral code is optional ---
+  "I have a referral code": "紹介コードを持っています",
+  "Referral code (optional)": "紹介コード（任意）",
+  "This referral code no longer works. You can create your profile without it.": "この紹介コードは使えなくなりました。コードなしでもプロフィールを作成できます。",
+  // --- GymTrack: what's new, version 6 ---
+  "The bar stays at the bottom": "バーは常に下に固定",
+  "The bar and the rest timer no longer drift up to the middle of the screen.": "バーと休憩タイマーが画面の中央に上がってこなくなりました。",
+  "Sign up without a code": "コードなしで登録",
+  "Share the app with your friends: they no longer need an invite to join.": "友だちにアプリを共有しよう。参加に招待はもう必要ありません。",
 }

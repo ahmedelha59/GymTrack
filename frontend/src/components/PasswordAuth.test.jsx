@@ -277,15 +277,16 @@ describe('a forgotten password, by e-mail', () => {
 })
 
 describe('PasswordRegisterForm', () => {
+  afterEach(() => { mocks.config = {} })
   // Typed, then found free by the server (Handle.jsx asks once typing stops).
   const username = async (host, v) => {
     mocks.answers['GET /api/handle?h=' + v] = { ok: true }
     type(byPlaceholder(host, 'Username'), v)
     await act(async () => { await new Promise(r => setTimeout(r, 400)) })
   }
-  function Harness({ inviteOnly }) {
+  function Harness({ inviteOnly, code: first = '' }) {
     const [name, setName] = React.useState('')
-    const [code, setCode] = React.useState('')
+    const [code, setCode] = React.useState(first)
     return <PasswordRegisterForm close={() => {}} inviteOnly={inviteOnly} name={name} setName={setName} code={code} setCode={setCode} />
   }
   it('checks the invite and the repeated password here, then creates the profile', async () => {
@@ -330,6 +331,37 @@ describe('PasswordRegisterForm', () => {
     expect(mocks.passwordRegister).toHaveBeenLastCalledWith('cleo.lift', 'correct horse battery', '', 'cleo@example.com')
     expect(alertText(host)).toBe('Another profile already uses this e-mail address.')
     await submit(host)
+    expect(mocks.setUser).toHaveBeenCalledWith({ id: 'u9', name: 'Cleo' })
+  })
+
+  // GymTrack: sign-ups are open and a gymbro's code is optional.
+  it('no code is asked for; the referral code waits behind its own line', async () => {
+    mocks.config = { invite_only: false, referral: true }
+    mocks.passwordRegister.mockResolvedValue({ id: 'u9', name: 'Cleo' })
+    const host = mount(<Harness />)
+    expect(byPlaceholder(host, 'Invite code')).toBeFalsy()
+    expect(byPlaceholder(host, 'Referral code (optional)')).toBeFalsy()
+    await username(host, 'cleo.lift')
+    type(byPlaceholder(host, 'E-mail'), 'cleo@example.com')
+    type(byPlaceholder(host, 'Password'), 'correct horse battery')
+    type(byPlaceholder(host, 'Repeat the password'), 'correct horse battery')
+    await submit(host)
+    expect(mocks.passwordRegister).toHaveBeenCalledWith('cleo.lift', 'correct horse battery', '', 'cleo@example.com')
+  })
+  it('a link fills the code in, and a used code never keeps anyone out', async () => {
+    mocks.config = { invite_only: false, referral: true }
+    mocks.passwordRegister.mockRejectedValueOnce(fail(403, { code: 'invite' })).mockResolvedValue({ id: 'u9', name: 'Cleo' })
+    const host = mount(<Harness code="ABCD2345" />)
+    expect(byPlaceholder(host, 'Referral code (optional)').value).toBe('ABCD2345')
+    await username(host, 'cleo.lift')
+    type(byPlaceholder(host, 'E-mail'), 'cleo@example.com')
+    type(byPlaceholder(host, 'Password'), 'correct horse battery')
+    type(byPlaceholder(host, 'Repeat the password'), 'correct horse battery')
+    await submit(host)
+    expect(mocks.passwordRegister).toHaveBeenLastCalledWith('cleo.lift', 'correct horse battery', 'ABCD2345', 'cleo@example.com')
+    expect(alertText(host)).toBe('This referral code no longer works. You can create your profile without it.')
+    await submit(host)
+    expect(mocks.passwordRegister).toHaveBeenLastCalledWith('cleo.lift', 'correct horse battery', '', 'cleo@example.com')
     expect(mocks.setUser).toHaveBeenCalledWith({ id: 'u9', name: 'Cleo' })
   })
 

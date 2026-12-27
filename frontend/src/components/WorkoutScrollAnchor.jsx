@@ -1,4 +1,5 @@
 import { Component, createRef } from 'react'
+import { pageHeight, pageTo, pageY } from '../lib/page-scroll.ts'
 
 // A layout-effect cleanup is too late to measure the old DOM. React's snapshot lifecycle
 // brackets the collapse itself, including changes made while the Layout sheet locks the body.
@@ -30,14 +31,14 @@ export default class WorkoutScrollAnchor extends Component {
     const body = document.body
     const locked = body.style.position === 'fixed'
     const delta = snapshot.anchor.getBoundingClientRect().top - snapshot.top
-    const y = locked ? -(parseFloat(body.style.top) || 0) : window.scrollY
+    const y = locked ? -(parseFloat(body.style.top) || 0) : pageY()
     let target = Math.max(0, y + delta)
     // At the page start we cannot scroll to a negative offset: the page simply starts at the
     // top. No spacer before the next tile, that read as a blank gap (#642).
     // Collapsing near the page end can clamp scrollY before we restore it. Keep only the
     // trailing space needed to hold this viewport; a later expansion can reclaim it.
     const oldSpace = parseFloat(root.style.paddingBottom) || 0
-    const height = Math.max(body.scrollHeight, document.documentElement.scrollHeight) - oldSpace
+    const height = pageHeight() - oldSpace
     let space = Math.max(0, target + window.innerHeight - height)
     // A folding tile near the page end is the exception: holding its top would need a blank
     // strip under it (Discord, after #642). The page settles at its end instead, and the
@@ -48,7 +49,7 @@ export default class WorkoutScrollAnchor extends Component {
     else if (delta || oldSpace !== space || target !== y) {
       // Cancel a sheet's delayed keyboard correction before it can undo this newer anchor.
       window.dispatchEvent(new Event('workout-scroll-anchor'))
-      window.scrollTo({ top: target, left: window.scrollX, behavior: 'instant' })
+      pageTo({ top: target, left: window.scrollX, behavior: 'instant' })
     }
   }
 

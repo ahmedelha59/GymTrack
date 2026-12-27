@@ -5238,6 +5238,15 @@ export const PT_BR_OVERRIDES = {
   "Your private space is right beside it.": "Seu espaço privado fica logo ao lado.",
   "Accounts better protected": "Contas mais protegidas",
   "Too many password tries, and signing in is blocked for a while.": "Com tentativas demais de senha, o login fica bloqueado por um tempo.",
+  // --- GymTrack: open sign-ups, the referral code is optional ---
+  "I have a referral code": "Tenho um código de indicação",
+  "Referral code (optional)": "Código de indicação (opcional)",
+  "This referral code no longer works. You can create your profile without it.": "Este código de indicação não funciona mais. Você pode criar seu perfil sem ele.",
+  // --- GymTrack: what's new, version 6 ---
+  "The bar stays at the bottom": "A barra fica embaixo",
+  "The bar and the rest timer no longer drift up to the middle of the screen.": "A barra e o cronômetro não sobem mais para o meio da tela.",
+  "Sign up without a code": "Cadastro sem código",
+  "Share the app with your friends: they no longer need an invite to join.": "Compartilhe o app com seus amigos: eles não precisam mais de convite para entrar.",
 }
 
 export default { ...pt, ...PT_BR_OVERRIDES }

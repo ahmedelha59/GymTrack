@@ -1,3 +1,5 @@
+import { isTyping } from './page-scroll.ts'
+
 // GymTrack: iOS (Safari and the home-screen app) sometimes leaves the page out of place after the
 // keyboard closes: the visual viewport is back to full height but the layout viewport is not, so
 // whatever is fixed to the bottom edge (the tab bar, the rest timer) floats in
@@ -28,8 +30,10 @@ export function viewportDrop(win) {
   if (!vv || !(vv.height > 0) || !(win.innerHeight > 0)) return 0
   const d = (vv.offsetTop || 0) + vv.height - win.innerHeight
   if (d > 1) return Math.round(d)
-  // The keyboard up: the visible screen is shorter, nothing to move.
-  if (win.innerHeight - vv.height > 100) return 0
+  // The visible screen is shorter. With a field being typed in that is the keyboard: nothing to move.
+  // With none, iOS still counts a keyboard that has gone (lib/page-scroll.ts) and has pushed the bar
+  // up by as much as the visible part sits down the page.
+  if (win.innerHeight - vv.height > 100) return isTyping(win) || (vv.scale || 1) > 1.01 ? 0 : Math.max(0, Math.round(vv.offsetTop || 0))
   const screenH = standaloneScreenHeight(win)
   const gap = screenH - win.innerHeight
   return gap > 1 && gap <= STATUS_BAR_MAX ? Math.round(gap) : 0

@@ -6949,4 +6949,13 @@ export default {
   "Your private space is right beside it.": "আপনার ব্যক্তিগত জায়গা ঠিক পাশেই।",
   "Accounts better protected": "অ্যাকাউন্ট আরও সুরক্ষিত",
   "Too many password tries, and signing in is blocked for a while.": "পাসওয়ার্ডে বেশি বার চেষ্টা হলে সাইন-ইন কিছুক্ষণ বন্ধ থাকে।",
+  // --- GymTrack: open sign-ups, the referral code is optional ---
+  "I have a referral code": "আমার একটি রেফারেল কোড আছে",
+  "Referral code (optional)": "রেফারেল কোড (ঐচ্ছিক)",
+  "This referral code no longer works. You can create your profile without it.": "এই রেফারেল কোডটি আর কাজ করে না। এটি ছাড়াই আপনি প্রোফাইল তৈরি করতে পারেন।",
+  // --- GymTrack: what's new, version 6 ---
+  "The bar stays at the bottom": "বার নিচেই থাকে",
+  "The bar and the rest timer no longer drift up to the middle of the screen.": "বার ও বিশ্রামের টাইমার আর পর্দার মাঝখানে উঠে আসে না।",
+  "Sign up without a code": "কোড ছাড়াই সাইন আপ",
+  "Share the app with your friends: they no longer need an invite to join.": "বন্ধুদের সঙ্গে অ্যাপটি শেয়ার করুন: যোগ দিতে আর আমন্ত্রণ লাগে না।",
 }
