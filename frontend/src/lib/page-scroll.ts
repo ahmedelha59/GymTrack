@@ -127,7 +127,12 @@ export function keepShellStill(win?: Win): () => void {
   }
 }
 
-/** Before the first render (main.jsx): the installed iPhone app gets the shell layout. */
+/**
+ * Gives the installed iPhone app the shell layout, before the first render.
+ * NOT CALLED since 2026-12-28: on a real iPhone the whole screen went black as soon as a field took
+ * the focus and the keyboard came up. The window scrolls there again, as in a tab. Do not turn it
+ * back on without trying a weight field, on a real iPhone, in the app added to the Home Screen.
+ */
 export function applyShell(win?: Win): boolean {
   const w = winOr(win)
   if (!w || !isIosApp(w)) return false

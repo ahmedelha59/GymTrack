@@ -16,7 +16,6 @@ import { guardFocusZoom } from './lib/viewport-zoom.js'
 import { initBuildCaps } from './lib/channel.js'
 import { startNetLog } from './lib/net-log.js'
 import { applyDisplay } from './lib/display-prefs.js'
-import { applyShell } from './lib/page-scroll.ts'
 import { completeSpotifyLogin } from './lib/spotify-connect.ts'
 import './lib/install-offer.js'   // catches Chrome's install event before any screen asks
 
@@ -35,9 +34,6 @@ applyDisplay()
 
 // Settings → About → Network log (lib/net-log.js): from the very first request on.
 if (MOBILE) startNetLog()
-
-// The app opened from an iPhone's Home Screen scrolls inside itself (lib/page-scroll.ts).
-applyShell()
 
 const render = () => createRoot(document.getElementById('root')).render(
   <StrictMode><App /></StrictMode>
