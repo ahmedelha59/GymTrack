@@ -33,6 +33,11 @@ const ITEMS = [
 
 // GymTrack: what each release brought, newest first. The sheet opens on the newest, once.
 const RELEASES = [
+  { v: 7, items: [
+    { icon: 'machine', tint: 'var(--acc)', go: '/machines', title: () => t('Find your gym’s machine'), text: () => t('Technogym, Hammer Strength, Matrix… search by brand, add it to your plan and keep your weights for each machine.') },
+    { icon: 'calendar', tint: 'var(--blue)', go: '/profile?part=space', title: () => t('Choose and look back at your workouts'), text: () => t('Tap a day to see its workout again, or choose the one you want to do.') },
+    { icon: 'trophy', tint: 'var(--yellow)', go: '/stats', title: () => t('Publish your battles'), text: () => t('Tag your gymbro, show both scores and who leads. Find all your battles in Stats.') },
+  ] },
   { v: 6, items: [
     { icon: 'person', tint: 'var(--green)', go: '/profile', title: () => t('Sign up without a code'), text: () => t('Share the app with your friends: they no longer need an invite to join.') },
   ] },

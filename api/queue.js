@@ -92,7 +92,9 @@ function doneIds(S, q, today) {
   const { want, names } = q, done = new Set();
   for (const w of S.workouts || []) {
     if (done.size === want.size) break;
-    const ids = routineIdsOf(w);
+    let ids = routineIdsOf(w);
+    // A session together saved before it carried its routine (GymTrack) counts by name.
+    if (!ids.length && w?.duo && w.name) ids = [...want].filter(id => names.get(id) === w.name);
     const byClock = S.queue.since > 0 && (w?.start ?? 0) >= S.queue.since;
     const byName = S.queue.strict !== true && String(w?.d || '') >= q.startsOn && String(w?.d || '') <= today;
     if (!byClock && !byName) continue;
@@ -199,12 +201,16 @@ function weekStartOn(iso, ws) {
 // for a fixed week and for a planner's queue. The loop says when they are trained, so a weekday
 // they were planned on before is no day of theirs (#1913, idea and first version by @skrillmurray
 // in #1956). The whole sequence, not `S.queue.ids`: a loop with rest days runs one segment at a
-// time. Routines outside the loop keep their weekdays beside it.
+// time. Routines outside the loop keep their weekdays beside it, except while a GymTrack programme
+// is followed (S.prog): it is the whole plan, and no routine keeps a weekday.
 export function loopIds(S) {
   const r = S?.rotation;
   if (!r || typeof r !== 'object' || !r.id || !Array.isArray(r.sequence)) return new Set();
   const inCharge = queueOf(S) ? S.queue.rotationId === r.id : S.scheduleMode === 'rotation';
-  return new Set(inCharge ? r.sequence.filter(id => typeof id === 'string' && id !== 'rest') : []);
+  if (!inCharge) return new Set();
+  const loop = r.sequence.filter(id => typeof id === 'string' && id !== 'rest');
+  const followed = S.prog ? S.progs?.[S.prog] : null;
+  return new Set(followed ? [...loop, ...(S.routines || []).map(x => x?.id).filter(Boolean)] : loop);
 }
 
 export function effectiveRoutineId(S, iso, today = dayIn(Date.now(), S.reminder?.tz)) {

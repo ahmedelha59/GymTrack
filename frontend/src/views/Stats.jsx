@@ -54,6 +54,8 @@ import {
   effortHistogram, isHardSet, HARD_RIR, rirOf, readsRatingsOnly
 } from '../lib/effort.ts'
 import { anchorsByWorkout, resolveSetRir } from '../lib/recovery.ts'
+import { BattlesStats } from '../components/Battle.jsx'
+import { MOBILE } from '../lib/mobile.js'
 import { Button, Segmented, SelectRow, MultiSelectRow, Row, MenuButton } from '../components/ui.jsx'
 import { keyLiftsOf, keyLiftsFirst, toggleKeyLift, setKeyLifts, KEY_LIFTS_MAX } from '../lib/key-lifts.ts'
 import { tappable } from '../lib/use-sheet-keyboard.js'
@@ -595,6 +597,7 @@ export function StatsIndex({ sections }) {
 
 export default function Stats() {
   const nav = useNavigate()
+  const signedIn = useStore(s => !!s.user?.id) && !MOBILE
   // Exercises kept out of progression are kept out of the statistics too (lib/counted-log.js).
   // What only says you trained that day, the Activity heatmap by time and Recent workouts, reads
   // the log as it is, like History and the calendar: a workout kept out of progression was still
@@ -1090,7 +1093,8 @@ export default function Stats() {
     ...(hasEffortSect ? [{ value: 'effort', label: t('Effort') }] : []),
     ...(rewardsDraws ? [{ value: 'rewards', label: t('Rewards') }] : []),
   ]
-  const sections = sortSections(S, sectionList.map(x => x.value)).map(v => sectionList.find(x => x.value === v))
+  // GymTrack: my battles (components/Battle.jsx), always last, for whoever is signed in.
+  const sections = [...sortSections(S, sectionList.map(x => x.value)).map(v => sectionList.find(x => x.value === v)), ...(signedIn ? [{ value: 'battles', label: t('Battles') }] : [])]
 
   // The parts of the page, drawn in the order of the index above them (#1833).
   const parts = {
@@ -1137,6 +1141,10 @@ export default function Stats() {
     lifts: <section key="lifts" className="stats-sect" id="stats-lifts" data-stats-sect="lifts" aria-labelledby="stats-h-lifts">
       <h2 className="stats-sect-h" id="stats-h-lifts">{t('Lifts')}</h2>
     <Arranged page="stats" S={S} items={liftsItems} />
+    </section>,
+    battles: <section key="battles" className="stats-sect" id="stats-battles" data-stats-sect="battles" aria-labelledby="stats-h-battles">
+      <h2 className="stats-sect-h" id="stats-h-battles">{t('Battles')}</h2>
+      <BattlesStats />
     </section>,
     rewards: <section key="rewards" className="stats-sect" id="stats-rewards" data-stats-sect="rewards" aria-labelledby="stats-h-rewards">
       <h2 className="stats-sect-h" id="stats-h-rewards">{t('Rewards')}</h2>

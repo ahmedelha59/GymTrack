@@ -445,7 +445,7 @@ export default function RoutineEdit() {
       if (quick) { commit(ex, current => replaceSlotExercise(current, ex.id, live, id)); return }
       const next = replaceSlotExercise(slot, ex.id, live, id)
       exConfigSheet(ex, next, cfg => commit(ex, current => ({ ...mergeSlotEdit(next, cfg, SLOT_AND_GROUP_KEYS), id: ex.id, ...keepGroup(current) })), null, r, null, null, t('Replace'), { backups: true })
-    }, { title: t('Replace exercise'), like: openedOn, backups: r.ex[i]?.subs })
+    }, { title: t('Replace exercise'), machines: true, like: openedOn, backups: r.ex[i]?.subs })
   }
   // This routine on paper (#282): the print step (sheets.jsx printPlanSheet, "With pictures"
   // #817), then the weekly printout's page for one session through the same two print paths: the
@@ -468,7 +468,7 @@ export default function RoutineEdit() {
     } else {
       exConfigSheet(ex, null, cfg => edit(x => { x.push({ id: ex.id, ...cfg }) }), null, r, null, null, undefined, { backups: true })
     }
-  })
+  }, { machines: true })
 
   const units = supersetUnits(r.ex)
   // A group is a superset of two or more, or a circuit of any size (a one-exercise EMOM).

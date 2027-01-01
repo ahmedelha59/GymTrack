@@ -15,9 +15,16 @@
 // first, under the same rules, checked again at every read. Activity is worked out from the rows
 // themselves (followers, comments, reactions), so there is no second copy to keep right.
 //
+// A session done together is published with both names (docs/dev/BATTLES.md): the other person is
+// asked first, and until they say yes the post carries their name and numbers for nobody but its
+// author. The numbers come from what each of them finished (chat-core.mjs), never from the app
+// that publishes. Tagged, a post also stands on their profile, for those who may read its author.
+//
 // Body weight and measurements are never sent here: cleanStats drops anything not listed.
 
 import { nameOf } from './duo-core.mjs'
+import { battleOf } from '../frontend/src/lib/battle.js'
+import { cleanResult } from './chat-core.mjs'
 import { cleanHandle, handleProblem, otherHandles, showHandle, FOUNDER } from '../frontend/src/lib/handle.js'
 
 const enc = encodeURIComponent
@@ -98,6 +105,21 @@ export function cleanPost(d) {
   return out
 }
 
+/** Battles between two people, from the sessions both finished: [won by `a`, won by `b`]. */
+export function headToHead(list, a, b) {
+  const h = [0, 0]
+  for (const m of list) {
+    const d = m.data || {}
+    if (!d.battle || !d.results?.[a] || !d.results?.[b]) continue
+    const w = battleOf(d.results[a], d.results[b], d.battle.rule).winner
+    if (w === 'me') h[0]++
+    else if (w === 'them') h[1]++
+  }
+  return h
+}
+/** The names the publisher gives the exercises that are their own: an id means nothing to others. */
+const exNames = v => Object.fromEntries(Object.entries(v && typeof v === 'object' && !Array.isArray(v) ? v : {}).slice(0, 30).map(([k, n]) => [str(k, 60), str(n, 60)]).filter(([k, n]) => k && n))
+
 const kg = (w, u) => (u === 'lb' ? w * 0.45359237 : w)
 /** The records of `prs` that went past one of my lifts: under it (or level) before, over it now. */
 export function passedBy(prs, best) {
@@ -118,6 +140,9 @@ export function socialPush(lang, kind, who, text = '', more = 0) {
     accept: fr ? ['Demande acceptée', `Tu suis maintenant ${who}`] : ['Request accepted', `You now follow ${who}`],
     gymbro: fr ? ['Vous êtes gymbros', `${who} et toi, vous vous suivez. Écris-lui ou entraînez-vous ensemble`] : ['You are gymbros', `You and ${who} follow each other. Write or train together`],
     comment: fr ? [`${who} a commenté ta séance`, text] : [`${who} commented on your workout`, text],
+    tag: fr ? [`${who} t'a identifié`, text ? `Dans votre séance : ${text}. Accepte pour afficher ton nom` : 'Accepte pour afficher ton nom'] : [`${who} tagged you`, text ? `In your workout: ${text}. Accept to show your name` : 'Accept to show your name'],
+    battle: fr ? [`${who} t'a identifié sur un battle`, `${text ? text + '. ' : ''}Accepte pour afficher vos deux scores`] : [`${who} tagged you in a battle`, `${text ? text + '. ' : ''}Accept to show both your scores`],
+    tagok: fr ? [`${who} a accepté`, 'Vos deux scores sont dans la publication'] : [`${who} accepted`, 'Both your scores are in the post'],
     react: fr ? [`${all} ${more ? 'ont' : 'a'} réagi à ta séance`, text] : [`${all} reacted to your workout`, text],
   }[kind]
   return { title: W[0], body: String(W[1]).slice(0, 180), tag: 'gymtrack-social' }
@@ -192,9 +217,10 @@ export function makeSocial({ sbJson, friendIds, avatarsOf, avOf, now = () => Dat
     const [p, hidden, rel, theirs] = await Promise.all([profileOf(uid), blockedOf(me), relation(me, uid), relation(uid, me)])
     if (!p || hidden.has(uid)) return null
     const back = theirs === 'ok'
-    return { p, hidden, rel, back, gymbro: rel === 'ok' && back, full: rel === 'me' || rel === 'ok' || p.visibility === 'public' }
+    return { p, hidden, rel, back, gymbro: rel === 'ok' && back, full: rel === 'me' || rel === 'ok' || p.visibility === 'public', me }
   }
-  const mayRead = (a, post) => a.rel === 'me' || (a.full && (post.audience === 'all' || a.gymbro))
+  // Whoever is in the session reads it, whatever the author's profile is.
+  const mayRead = (a, post) => a.rel === 'me' || (!!post.with_uid && post.with_uid === a.me) || (a.full && (post.audience === 'all' || a.gymbro))
 
   async function cards(list) {
     const avs = await avatarsOf(list.map(p => p.uid)).catch(() => new Map())
@@ -212,11 +238,15 @@ export function makeSocial({ sbJson, friendIds, avatarsOf, avOf, now = () => Dat
   async function dress(me, posts, hidden) {
     if (!posts.length) return []
     const ids = inList(posts.map(p => p.id))
-    const [re, com] = await Promise.all([
+    // Whom the reader may hear of: the person tagged once they said yes, and before that the author and them.
+    const tagged = posts.filter(p => p.with_uid && (p.with_status === 'ok' || p.uid === me || p.with_uid === me))
+    const [re, com, mates] = await Promise.all([
       get(`post_reactions?post_id=${ids}&select=post_id,uid,emoji`),
       get(`post_comments?post_id=${ids}&select=post_id,uid`),
+      tagged.length ? cardsOf(tagged.map(p => p.with_uid), hidden) : [],
     ])
     return posts.map(p => {
+      const mate = tagged.includes(p) ? mates.find(c => c.id === p.with_uid) : null
       const mine = re.filter(r => r.post_id === p.id && !hidden.has(r.uid))
       const count = {}
       for (const r of mine) count[r.emoji] = (count[r.emoji] || 0) + 1
@@ -224,14 +254,40 @@ export function makeSocial({ sbJson, friendIds, avatarsOf, avOf, now = () => Dat
         id: p.id, uid: p.uid, ...(p.uid === me ? { wid: p.wid } : {}), body: p.body, data: p.data, audience: p.audience, at: Date.parse(p.created_at) || 0,
         re: count, my: mine.filter(r => r.uid === me).map(r => r.emoji),
         com: com.filter(c => c.post_id === p.id && !hidden.has(c.uid)).length,
+        ...(mate ? p.with_status === 'ok' ? { with: author(mate), ...(p.duo ? { duo: p.duo } : {}) } : { ask: author(mate) } : {}),
       }
     })
   }
+  /** Of posts that came by the person tagged in them, those whose author lets `me` read. */
+  async function readable(me, posts, hidden) {
+    const list = posts.filter(p => !hidden.has(p.uid))
+    const ids = [...new Set(list.map(p => p.uid))].filter(u => u !== me)
+    if (!ids.length) return list
+    const [pros, fl] = await Promise.all([get(`social_profiles?uid=${inList(ids)}&select=uid,visibility`), followsOf(me)])
+    const on = (a, b) => fl.some(f => f.follower === a && f.followee === b && f.status === 'ok')
+    return list.filter(p => {
+      const pro = pros.find(x => x.uid === p.uid)
+      if (!pro) return p.uid === me
+      if (p.uid === me || p.with_uid === me) return true
+      return p.audience === 'all' ? pro.visibility === 'public' || on(me, p.uid) : on(me, p.uid) && on(p.uid, me)
+    })
+  }
+  const newest = (a, b) => ms(b.created_at) - ms(a.created_at)
   async function postsOf(me, a, before) {
     const only = a.rel === 'me' || a.gymbro ? '' : '&audience=eq.all'
-    const until = before ? `&created_at=lt.${enc(iso(before))}` : ''
-    const [list, hidden] = await Promise.all([get(`posts?uid=eq.${enc(a.p.uid)}${only}${until}&select=*&order=created_at.desc&limit=${PAGE}`), a.hidden || blockedOf(me)])
-    return dress(me, list, hidden)
+    const tail = `${before ? `&created_at=lt.${enc(iso(before))}` : ''}&select=*&order=created_at.desc&limit=${PAGE}`
+    const [own, tagged, hidden] = await Promise.all([
+      get(`posts?uid=eq.${enc(a.p.uid)}${only}${tail}`), get(`posts?with_uid=eq.${enc(a.p.uid)}&with_status=eq.ok${tail}`), a.hidden || blockedOf(me),
+    ])
+    const list = [...own, ...(tagged.length ? await readable(me, tagged, hidden) : [])].sort(newest).slice(0, PAGE)
+    return withAuthors(a.p.uid, await dress(me, list, hidden))
+  }
+  /** On someone's profile, a post by another says by whom. */
+  async function withAuthors(uid, posts) {
+    const other = posts.filter(p => p.uid !== uid)
+    if (!other.length) return posts
+    const by = await cardsOf(other.map(p => p.uid))
+    return posts.map(p => { const c = p.uid !== uid && by.find(x => x.id === p.uid); return c ? { ...p, by: author(c) } : p })
   }
 
   // Everyone I follow or asked to, and everyone who follows me or asks to.
@@ -296,7 +352,30 @@ export function makeSocial({ sbJson, friendIds, avatarsOf, avOf, now = () => Dat
       near.length ? get(`posts?uid=${inList(near)}${tail}`) : [],
       far.length ? get(`posts?uid=${inList(far)}&audience=eq.all${tail}`) : [],
     ])
-    return [...a, ...b].sort((x, y) => ms(y.created_at) - ms(x.created_at)).slice(0, limit)
+    return [...a, ...b].sort(newest).slice(0, limit)
+  }
+  /** Home's posts: theirs, and those they are tagged in when I may read the author. */
+  async function feedPosts(me, ctx, more, limit) {
+    const who = authors(me, ctx), ids = [...who.near, ...who.far].slice(0, MAX_AUTHORS)
+    const [own, tagged] = await Promise.all([
+      postsBy(who, more, limit), get(`posts?with_uid=${inList(ids)}&with_status=eq.ok${more}&select=*&order=created_at.desc&limit=${limit}`),
+    ])
+    const extra = tagged.filter(p => !own.some(x => x.id === p.id) && !ctx.aside.feed.has(p.uid))
+    return [...own, ...(extra.length ? await readable(me, extra, ctx.hidden) : [])].sort(newest).slice(0, limit)
+  }
+
+  // The accepted sessions planned in the conversations someone is in, newest first.
+  async function planned(uid) {
+    const convs = (await get(`chat_members?uid=eq.${enc(uid)}&select=conv_id`)).map(m => m.conv_id)
+    return convs.length ? get(`chat_messages?conv_id=${inList(convs)}&kind=eq.proposal&data->>status=eq.accepted&select=id,conv_id,uid,at,data&order=at.desc&limit=300`) : []
+  }
+  const inIt = (m, uid) => m.uid === uid || (m.data?.yes || []).includes(uid)
+  /** What a post shows of the two of them: both results, the battle, and where they stood after it. */
+  function duoOf(list, m, a, b, names) {
+    const x = cleanResult(m.data.results?.[a]), y = cleanResult(m.data.results?.[b])
+    if (!x || !y) return null
+    const upTo = list.filter(o => inIt(o, a) && inIt(o, b) && ms(o.at) <= ms(m.at))
+    return { a: x, b: y, ...(m.data.battle ? { battle: { rule: m.data.battle.rule }, h: headToHead(upTo, a, b) } : {}), ...(Object.keys(names).length ? { names } : {}) }
   }
 
   /** What happened to me lately, newest first: { k, at, uids, post?, ... }. Reactions to one post
@@ -311,10 +390,13 @@ export function makeSocial({ sbJson, friendIds, avatarsOf, avOf, now = () => Dat
     }
     const others = authors(me, ctx)
     others.near = others.near.filter(id => id !== me)
-    const [mine, theirs] = await Promise.all([
+    const [asks, mine, theirs] = await Promise.all([
+      get(`posts?with_uid=eq.${enc(me)}&with_status=eq.pending&select=id,uid,data,created_at&order=created_at.desc&limit=20`),
       get(`posts?uid=eq.${enc(me)}&select=id,data&order=created_at.desc&limit=50`),
       postsBy(others, `&created_at=gt.${enc(iso(now() - PASSED_DAYS * DAY))}`, 50),
     ])
+    // Someone put my name in their post: it waits for my answer.
+    for (const x of asks) if (!ctx.hidden.has(x.uid)) out.push({ k: 'tag', at: ms(x.created_at), uids: [x.uid], post: { id: x.id, title: x.data?.title || '' } })
     const byId = new Map(mine.map(x => [x.id, x]))
     if (mine.length) {
       const ids = inList(mine.map(x => x.id)), from = enc(iso(since))
@@ -367,7 +449,7 @@ export function makeSocial({ sbJson, friendIds, avatarsOf, avOf, now = () => Dat
   async function tell(to, from, kind, text, { post = '', more = 0 } = {}) {
     try {
       const who = (await profileOf(from))?.handle
-      if (who) await notify(to, { ...socialPush(await langOf(to), kind, who, text, more), url: post ? `#/p/${post}` : kind === 'request' ? '#/activity' : `#/u/${from}` })
+      if (who) await notify(to, { ...socialPush(await langOf(to), kind, who, text, more), url: kind === 'tag' || kind === 'battle' ? '#/activity' : post ? `#/p/${post}` : kind === 'request' ? '#/activity' : `#/u/${from}` })
     } catch (e) { console.error('social push failed', e?.message) }
   }
 
@@ -489,7 +571,7 @@ export function makeSocial({ sbJson, friendIds, avatarsOf, avOf, now = () => Dat
       const ctx = await context(me)
       const { p, fl, hidden } = ctx
       const [posts, people, ev] = await Promise.all([
-        postsBy(authors(me, ctx), before ? `&created_at=lt.${enc(iso(before))}` : '', PAGE).then(l => dress(me, l, hidden)),
+        feedPosts(me, ctx, before ? `&created_at=lt.${enc(iso(before))}` : '', PAGE).then(l => dress(me, l, hidden)),
         before ? null : suggest(me, { ...ctx, max: 10 }),
         before || !p ? [] : events(me, p, ctx),
       ])
@@ -596,13 +678,65 @@ export function makeSocial({ sbJson, friendIds, avatarsOf, avOf, now = () => Dat
       if (!data || !wid) return json(400, { error: 'invalid workout', code: 'invalid' })
       const today = await get(`posts?uid=eq.${enc(me)}&created_at=gt.${dayAgo()}&select=id&limit=${POSTS_PER_DAY}`)
       if (today.length >= POSTS_PER_DAY) return tooMany(json)
+      // With someone: only a person who took part in that very session, and who can be found.
+      let tag = {}, battle = false
+      if (b.with) {
+        const m = isId(b.with) && b.with !== me && isId(b.pid) ? (await planned(me)).find(x => x.id === b.pid) : null
+        if (!m || !inIt(m, me) || !inIt(m, b.with) || !m.data.results?.[me]) return json(400, { error: 'not a session of yours', code: 'not-together' })
+        if (!await profileOf(b.with) || await isBlocked(me, b.with)) return gone(json)
+        const names = exNames(b.names)
+        battle = !!m.data.battle
+        tag = { with_uid: b.with, with_status: 'pending', pid: m.id, duo: Object.keys(names).length ? { names } : null }
+      }
       const r = await sbJson('/rest/v1/posts', {
         method: 'POST', headers: { Prefer: 'return=representation' },
-        body: JSON.stringify({ uid: me, wid, body: str(b.body, MAX_POST), data, audience: b.audience === 'gymbros' ? 'gymbros' : 'all', created_at: iso(now()) })
+        body: JSON.stringify({ uid: me, wid, body: str(b.body, MAX_POST), data, audience: b.audience === 'gymbros' ? 'gymbros' : 'all', ...tag, created_at: iso(now()) })
       })
       if (r.status === 409) return json(409, { error: 'already published', code: 'already' })
       if (!r.ok) throw new Error('post write failed: ' + r.status)
+      if (tag.with_uid) await tell(tag.with_uid, me, battle ? 'battle' : 'tag', data.title)
       return json(200, { post: (await dress(me, rows(r), new Set()))[0] })
+    }),
+    // My name in someone's post: yes, and both scores show; no, or taken off later, and nothing of
+    // me is left in it. Its author can take it off too.
+    'POST /api/social/tag': signed(async (req, me, { json, readBody }) => {
+      const b = await readBody(req)
+      const post = isId(b.id) ? (await get(`posts?id=eq.${enc(b.id)}&select=*`))[0] : null
+      if (!post?.with_uid || (post.with_uid !== me && post.uid !== me)) return gone(json)
+      const at = `posts?id=eq.${enc(post.id)}&with_uid=eq.${enc(post.with_uid)}`
+      if (b.yes !== true) {
+        await must(at, { method: 'PATCH', body: JSON.stringify({ with_uid: null, with_status: null, duo: null }) })
+        return json(200, { ok: true })
+      }
+      if (post.with_uid !== me || await isBlocked(me, post.uid)) return gone(json)
+      if (post.with_status !== 'ok') {
+        const list = await planned(me), m = list.find(x => x.id === post.pid)
+        if (!m) return gone(json)
+        const duo = duoOf(list, m, post.uid, me, exNames(post.duo?.names))
+        if (!duo) return json(409, { error: 'finish your session first', code: 'unfinished' })
+        await must(at, { method: 'PATCH', body: JSON.stringify({ with_status: 'ok', duo }) })
+        await tell(post.uid, me, 'tagok', '', { post: post.id })
+      }
+      return json(200, { ok: true })
+    }),
+    // My sessions planned with someone that I finished, battles or not, one line per person: what
+    // Stats and the publish sheet show. `them` is missing until they finish theirs.
+    'GET /api/social/together': signed(async (req, me, { json }) => {
+      const [list, hidden] = await Promise.all([planned(me), blockedOf(me)])
+      const mine = list.filter(m => inIt(m, me) && m.data?.results?.[me])
+      const pairs = mine.flatMap(m => [...new Set([m.uid, ...(m.data.yes || [])])].filter(u => u !== me && !hidden.has(u)).map(u => [m, u]))
+      if (!pairs.length) return json(200, { sessions: [] })
+      const ids = [...new Set(pairs.map(([, u]) => u))]
+      const [people, sent] = await Promise.all([cardsOf(ids), get(`posts?uid=eq.${enc(me)}&pid=${inList([...new Set(mine.map(m => m.id))])}&select=pid`)])
+      const bare = ids.filter(u => !people.some(c => c.id === u))
+      if (bare.length) for (const x of await users()) if (bare.includes(x.id)) people.push({ id: x.id, handle: nameOf(x), bare: true })
+      return json(200, { sessions: pairs.map(([m, u]) => {
+        const c = people.find(x => x.id === u), them = cleanResult(m.data.results[u])
+        return c && {
+          id: m.id, date: m.data.date, time: m.data.time || '', title: m.data.title || '', ...(m.data.battle ? { battle: { rule: m.data.battle.rule } } : {}),
+          with: { ...author(c), ...(c.bare ? { bare: true } : {}) }, me: cleanResult(m.data.results[me]), ...(them ? { them } : {}), ...(sent.some(p => p.pid === m.id) ? { sent: true } : {}),
+        }
+      }).filter(Boolean) })
     }),
     'POST /api/social/post/delete': signed(async (req, me, { json, readBody }) => {
       const id = (await readBody(req)).id
@@ -660,6 +794,7 @@ export function makeSocial({ sbJson, friendIds, avatarsOf, avOf, now = () => Dat
       await must('user_blocks', { method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates' }, body: JSON.stringify({ uid: me, other: id }) })
       await must(`follows?follower=eq.${enc(me)}&followee=eq.${enc(id)}`, { method: 'DELETE' })
       await must(`follows?follower=eq.${enc(id)}&followee=eq.${enc(me)}`, { method: 'DELETE' })
+      for (const [a, b] of [[me, id], [id, me]]) await must(`posts?uid=eq.${enc(a)}&with_uid=eq.${enc(b)}`, { method: 'PATCH', body: JSON.stringify({ with_uid: null, with_status: null, duo: null }) })
       return json(200, { ok: true })
     }),
     'POST /api/social/unblock': signed(async (req, me, { json, readBody }) => {

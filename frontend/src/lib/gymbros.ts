@@ -15,7 +15,12 @@ export interface LiveData {
   invite?: { to: string; title: string; plan: PlanItem[]; at: number }
 }
 /** One exercise of a session together's workout, as a routine lists it. */
-export interface PlanItem { id: string; sets?: number; reps?: number; repsMin?: number; rest?: number; sec?: number }
+export interface PlanItem {
+  id: string; sets?: number; reps?: number; repsMin?: number; rest?: number; sec?: number
+  /** Done per side; `reps` is then both sides' total. Absent in plans shared before it existed. */
+  side?: boolean
+  mode?: 'reps' | 'time' | 'distance' | 'cardio'
+}
 export interface DuoInvite { title: string; plan: PlanItem[]; at: number; pid?: string }
 export interface BuddyLive { id: string; name: string; at: number; data: LiveData; invite?: DuoInvite; joined?: boolean }
 
@@ -85,10 +90,12 @@ export function inviteFromUrl(href: string): string {
 export const inviteLink = (origin: string, code: string) => `${origin.replace(/\/+$/, '')}/?invite=${encodeURIComponent(code)}`
 
 const PLAN_KEYS = ['sets', 'reps', 'repsMin', 'rest', 'sec'] as const
+const PLAN_MODES = ['reps', 'time', 'distance', 'cardio']
 
 /**
  * The workout a session together offers: today's routines' exercises in order, each with its
- * planned sets, reps and rest. Weights stay behind: the gymbro starts from their own numbers.
+ * planned sets, reps and rest, and whether it is per side. Weights stay behind: the gymbro starts
+ * from their own numbers, and from their own settings (lib/duo-plan.ts).
  */
 export function duoPlan(routines: { ex?: Record<string, unknown>[] }[] | null | undefined): PlanItem[] {
   const out: PlanItem[] = []
@@ -97,6 +104,8 @@ export function duoPlan(routines: { ex?: Record<string, unknown>[] }[] | null | 
       if (!c || typeof c.id !== 'string' || !c.id) continue
       const item: PlanItem = { id: c.id }
       for (const k of PLAN_KEYS) { const v = n(c[k]); if (v != null) item[k] = v }
+      if (typeof c.mode === 'string' && PLAN_MODES.includes(c.mode)) item.mode = c.mode as PlanItem['mode']
+      item.side = c.side === true
       out.push(item)
       if (out.length >= 30) return out
     }
@@ -106,16 +115,19 @@ export function duoPlan(routines: { ex?: Record<string, unknown>[] }[] | null | 
 
 /** The workout a running session asks a gymbro to: its exercises in order, each with as many
  *  work sets as it holds and the reps of its first one. No weights, as with a routine. */
-export function activePlan(active: { entries?: { id?: unknown; sets?: { r?: unknown; sec?: unknown; warm?: unknown; kind?: unknown }[] }[] } | null | undefined): PlanItem[] {
+export function activePlan(active: { entries?: { id?: unknown; sets?: { r?: unknown; sec?: unknown; warm?: unknown; kind?: unknown; side?: unknown; sides?: unknown }[] }[] } | null | undefined): PlanItem[] {
   const out: PlanItem[] = []
   for (const e of active?.entries || []) {
     if (!e || typeof e.id !== 'string' || !e.id) continue
     const sets = (e.sets || []).filter(s => s && !isWarm(s as SetLike))
     const item: PlanItem = { id: e.id }
-    if (sets.length) item.sets = Math.min(20, sets.length)
+    // A timed hold per side is one left and one right row per set; reps keep both in one row.
+    const halves = sets.some(s => s.side === 'L' || s.side === 'R')
+    if (sets.length) item.sets = Math.min(20, halves ? Math.ceil(sets.length / 2) : sets.length)
     const r = n(sets[0]?.r), sec = n(sets[0]?.sec)
     if (r != null) item.reps = r
-    else if (sec != null) item.sec = sec
+    else if (sec != null) { item.sec = sec; item.mode = 'time' }
+    item.side = halves || sets.some(s => !!s.sides)
     out.push(item)
     if (out.length >= 30) break
   }

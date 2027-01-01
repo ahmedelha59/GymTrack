@@ -425,6 +425,21 @@ describe('loopIds: the routines of the loop this app runs', () => {
     expect(loopIds(S({ rotation, queue: { ...pass, rotationId: undefined } })).size).toBe(0)
     for (const r of [null, 7, {}, { id: 'x' }, { id: 'x', sequence: 'd1' }]) expect(loopIds(S({ rotation: r, queue: null, scheduleMode: 'rotation' })).size).toBe(0)
   })
+  it('GymTrack: a session together saved without its routine counts by its exact name', () => {
+    const st = S({ rotation, queue: pass })
+    const r = st.routines.find(x => x.id === 'd1')
+    const w = { id: 'w', d: pass.startsOn, start: (pass.since || 0) + 1, name: r.name, routineIds: [], entries: [] }
+    expect(queueDone({ ...st, workouts: [{ ...w, duo: { pid: 'x' } }] }, pass.startsOn)).toEqual(['d1'])
+    expect(queueDone({ ...st, workouts: [w] }, pass.startsOn)).toEqual([])
+    expect(queueDone({ ...st, workouts: [{ ...w, name: r.name + ' !', duo: { pid: 'x' } }] }, pass.startsOn)).toEqual([])
+  })
+  it('GymTrack: a followed programme leaves no weekday to any routine', () => {
+    const followed = { rotation, queue: pass, prog: 'p1', progs: { p1: { id: 'p1' } } }
+    const st = S(followed)
+    expect(st.routines.every(r => loopIds(st).has(r.id))).toBe(true)
+    // A programme deleted elsewhere no longer speaks for the week.
+    expect([...loopIds(S({ ...followed, progs: {} }))].sort()).toEqual(['d1', 'd2'])
+  })
   it('the streak card plans no extra day for a routine of another segment', () => {
     const week = { 1: ['d2'], 5: ['own'] }
     expect(weekTally(S({ rotation, week, queue: { ...pass, startsOn: '2026-09-07' } }), TODAY).planned).toBe(2)

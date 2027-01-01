@@ -6,6 +6,7 @@ import Icon from './Icon.jsx'
 import PersonFace from './PersonFace.jsx'
 import { startFlow, startBuiltSession } from '../sheets.jsx'
 import { useGymbros, loadGymbros, loadLive, inviteLive, putLive, endLive, gymbroError } from '../lib/gymbros-api.js'
+import { ownPlan } from '../lib/duo-plan.ts'
 import { duoPlan, activePlan, liveSummary, openDuoInvite, DUO_INVITE_MS } from '../lib/gymbros.ts'
 import { effectiveRoutineIds } from '../lib/history.ts'
 import { todayISO } from '../lib/format.ts'
@@ -134,7 +135,8 @@ export function joinDuoInvite(inv, unit, toast) {
   const { dismissed } = useGymbros.getState()
   useGymbros.setState({ joining: inv.id, dismissed: [...dismissed, inv.invite.at] })
   putLive({ name: inv.invite.title, start: Date.now(), unit, cur: '', ex: [], join: inv.id }).catch(() => {})
-  startBuiltSession(plan, inv.invite.title, null, inv.invite.pid ? { duo: { pid: inv.invite.pid } } : null)
+  const { cfgs, rid } = ownPlan(useStore.getState().S, plan, inv.invite.title)
+  startBuiltSession(cfgs, inv.invite.title, null, { rid, ...(inv.invite.pid ? { duo: { pid: inv.invite.pid } } : {}) })
   return true
 }
 

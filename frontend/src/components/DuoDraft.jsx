@@ -11,6 +11,7 @@ import Glyph from './Glyph.jsx'
 import { exercisePicker } from '../sheets.jsx'
 import { useChat, savePlan, loadMessages, msgById } from '../lib/chat.js'
 import { battleOf } from '../lib/battle.js'
+import { pickedExerciseConfig } from '../lib/history.ts'
 import { exName } from '../lib/wrapped-cards.js'
 import { t } from '../lib/i18n.js'
 
@@ -26,6 +27,12 @@ export const editable = m => ['open', 'accepted'].includes(m?.data?.status) && !
 
 export function planEditorSheet(m) {
   useUI.getState().openSheet(close => <PlanEditor id={m.id} c={m.c} close={close} />)
+}
+
+/** An exercise added to the draft as it is usually done: reps or a hold, per side for one arm or leg. */
+function draftItem(id) {
+  const c = pickedExerciseConfig(id, undefined, useStore.getState().S)
+  return { id, sets: c.sets || 3, ...(c.mode === 'time' ? { sec: c.sec } : { reps: c.reps || 10 }), ...(c.mode ? { mode: c.mode } : {}), side: c.side === true }
 }
 
 function PlanEditor({ id, c, close }) {
@@ -45,7 +52,7 @@ function PlanEditor({ id, c, close }) {
   const theirsNewer = (live.data?.rev || 0) !== rev
   const set = (i, patch) => setPlan(p => p.map((x, j) => (j === i ? { ...x, ...patch } : x)))
   const move = (i, d) => setPlan(p => { const q = [...p]; const j = i + d; if (j < 0 || j >= q.length) return p; [q[i], q[j]] = [q[j], q[i]]; return q })
-  const add = () => { const picker = exercisePicker(ex => { picker.close(); setPlan(p => [...p, { id: ex.id, sets: 3, reps: 10 }]) }, { title: t('Add an exercise') }) }
+  const add = () => { const picker = exercisePicker(ex => { picker.close(); setPlan(p => [...p, draftItem(ex.id)]) }, { title: t('Add an exercise') }) }
   const save = async () => {
     setBusy(true)
     try { const m = await savePlan(id, plan, rev); setRev(m?.data?.rev || rev + 1); setPlan(m?.data?.plan || plan); close() }
@@ -72,7 +79,9 @@ function PlanEditor({ id, c, close }) {
           <div className="draft-steps">
             <Stepper value={x.sets || 3} min={1} max={10} decimal={false} onChange={v => set(i, { sets: v })} ariaLabel={t('Sets')} unit={t('sets')} />
             {x.sec ? <Stepper value={x.sec} min={5} max={600} step={5} decimal={false} onChange={v => set(i, { sec: v })} ariaLabel={t('Seconds')} unit="s" />
+              : x.side ? <Stepper value={Math.round((x.reps || 20) / 2)} min={1} max={50} decimal={false} onChange={v => set(i, { reps: v * 2, repsMin: undefined })} ariaLabel={t('Reps') + ', ' + t('per side')} unit={t('reps')} />
               : <Stepper value={x.reps || 10} min={1} max={50} decimal={false} onChange={v => set(i, { reps: v, repsMin: undefined })} ariaLabel={t('Reps')} unit={t('reps')} />}
+            {x.side && <span className="muted small">{t('per side')}</span>}
           </div>
         </div>
         <div className="draft-moves">

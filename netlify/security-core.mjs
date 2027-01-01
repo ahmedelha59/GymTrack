@@ -22,6 +22,8 @@ export const LIMITS = {
   'POST /api/chat/group': [[20, DAY]],
   'POST /api/live/invite': [[20, HOUR]],
   'POST /api/social/follow': [[100, DAY]],
+  'POST /api/social/post': [[60, DAY]],
+  'POST /api/social/tag': [[60, HOUR]],
   'POST /api/social/react': [[60, MIN]],
   'POST /api/social/comment': [[15, MIN]],
   // Could be used to find out who has an account, or to fill the tables.

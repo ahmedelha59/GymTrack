@@ -8,7 +8,8 @@ import { Button } from '../components/ui.jsx'
 import Icon from '../components/Icon.jsx'
 import PersonFace from '../components/PersonFace.jsx'
 import { menuSheet } from '../sheets.jsx'
-import { useSocial, isGymbro, loadMe, loadPerson, seenPerson, loadPosts, unfollow, hide, socialError } from '../lib/social.js'
+import { battlesOf, tally } from '../lib/battles.ts'
+import { useSocial, useTogether, loadTogether, isGymbro, loadMe, loadPerson, seenPerson, loadPosts, unfollow, hide, socialError } from '../lib/social.js'
 import { GymbroTag, followPerson, stopAsk, writeTo } from '../components/Gymbro.jsx'
 import { FounderTag, founder } from '../components/Handle.jsx'
 import { trainWith } from '../components/DuoStart.jsx'
@@ -34,6 +35,11 @@ export default function Person() {
   const stats = useMemo(() => (p?.stats ? agedStats(p.stats, todayISO()) : null), [p])
   const top = useMemo(() => (stats ? featured(stats.best, (p.lifts || []).length ? p.lifts : stats.best.slice(0, 3).map(l => l.id)) : []), [stats])   // eslint-disable-line react-hooks/exhaustive-deps
   const vs = useMemo(() => (stats ? versus(bestLifts(S), stats.best) : []), [stats, S.workouts])   // eslint-disable-line react-hooks/exhaustive-deps
+  // Our battles, for a gymbro: who leads, next to their counts.
+  const near = !!p && isGymbro(p)
+  const together = useTogether(s => (s.uid === uid ? s.list : null))
+  useEffect(() => { if (near && !together) loadTogether(uid).catch(() => {}) }, [near, uid])   // eslint-disable-line react-hooks/exhaustive-deps
+  const fights = useMemo(() => battlesOf(near ? together : null, id), [near, together, id])
   if (id === uid) return <Navigate to="/profile?part=show" replace />
   const back = <button className="iconbtn" data-back="/people" onClick={() => (window.history.state?.idx > 0 ? nav(-1) : nav('/people'))} aria-label={t('Back')}><Icon name="chevronLeft" /></button>
   if (!p) return <div className="narrow pf"><div className="hdr">{back}<div className="grow" /></div><div className="empty">{err || t('Loading…')}</div></div>
@@ -57,7 +63,8 @@ export default function Person() {
       <button className="iconbtn" onClick={menu} aria-label={t('More')}><Icon name="more" /></button></div>
     <ProfileHead face={face('chat-face pf-face')} bio={p.bio} streak={stats?.streak} level={stats?.level}
       tag={(founder(p) || bro || p.back) && <>{founder(p) && <FounderTag />}{bro ? <GymbroTag /> : p.back && <span className="pf-tag">{t('Follows you')}</span>}</>}
-      counts={[{ label: t('Workouts'), n: p.n }, { label: t('Followers'), n: p.followers, onClick: people('followers') }, { label: t('Following'), n: p.following, onClick: people('following') }]} />
+      counts={[{ label: t('Workouts'), n: p.n }, { label: t('Followers'), n: p.followers, onClick: people('followers') }, { label: t('Following'), n: p.following, onClick: people('following') },
+        ...(fights.length ? [{ label: t('Your battles'), n: `${tally(fights).me} – ${tally(fights).them}`, onClick: () => nav('/duo/' + id) }] : [])]} />
     {/* The one thing to do next: follow, or, between gymbros, write, train together, challenge. */}
     <div className="pf-acts">
       {bro ? <>
@@ -84,7 +91,7 @@ export default function Person() {
         {[['posts', t('Posts')], ['recs', t('Records')]].map(([k, label]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{label}</button>)}
       </div>
       {tab === 'recs' ? <RecordRows recs={stats?.recs} onOpen={open} /> : p.posts?.length ? <>
-        {p.posts.map(x => <PostCard key={x.id} post={x} by={{ id, handle: p.handle, av: p.av }} onGone={() => nav('/home')} />)}
+        {p.posts.map(x => <PostCard key={x.id} post={x} mine={x.uid === uid} by={x.by || { id, handle: p.handle, av: p.av }} onGone={() => nav('/home')} />)}
         <MorePosts posts={p.posts} load={async at => { const more = await loadPosts(id, at); setP(o => ({ ...o, posts: [...o.posts, ...more] })); return more.length }} />
       </> : <div className="empty">{t('Nothing published yet.')}</div>}
     </>}

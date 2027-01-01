@@ -24,7 +24,10 @@
 // An exercise that is not split reads everything, exactly as before; nothing here runs for it.
 
 const isMap = v => !!v && typeof v === 'object' && !Array.isArray(v)
-export const BRAND_MAX = 40
+// GymTrack: a brand may be a whole machine, "Technogym · Selection 900 · Leg Extension" (lib/machines.ts).
+export const BRAND_MAX = 90
+// Where the machine is kept while no gym is set up at all.
+const NO_GYM = '-'
 
 /** The brand as typed, tidied: trimmed, inner spaces folded, at most BRAND_MAX characters. */
 export const cleanBrand = v => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, BRAND_MAX) : '')
@@ -39,7 +42,7 @@ export const isGymSplit = (S, exId) => entryOf(S, exId)?.split === true
 /** The brand this exercise is done on at gym `gymId`, or ''. */
 export const brandAt = (S, exId, gymId) => {
   const b = entryOf(S, exId)?.brands
-  return gymId != null && isMap(b) ? cleanBrand(b[gymId]) : ''
+  return isMap(b) ? cleanBrand(b[gymId ?? NO_GYM]) : ''
 }
 
 /** The gym the numbers are read for: the running session's, else the active profile. */
@@ -59,10 +62,10 @@ export function withExGym(map, exId, { split, brand, gymId } = {}, now = Date.no
   const all = isMap(map) ? map : {}
   const cur = isMap(all[exId]) ? all[exId] : {}
   const brands = { ...(isMap(cur.brands) ? cur.brands : {}) }
-  if (brand !== undefined && gymId != null) {
-    const b = cleanBrand(brand)
-    if (b) brands[gymId] = b
-    else delete brands[gymId]
+  if (brand !== undefined && gymId !== undefined) {
+    const b = cleanBrand(brand), key = gymId ?? NO_GYM
+    if (b) brands[key] = b
+    else delete brands[key]
   }
   const next = { split: split !== undefined ? split === true : cur.split === true, _ts: now }
   if (Object.keys(brands).length) next.brands = brands

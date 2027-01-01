@@ -88,7 +88,7 @@ export default function Profile() {
       {[['posts', t('Posts')], ['recs', t('Records')]].map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>)}
     </div>}
     {me && tab === 'posts' ? (!mine.posts ? !err && <div className="empty">{t('Loading…')}</div> : mine.posts.length ? <>
-      {mine.posts.map(p => <PostCard key={p.id} post={p} mine by={{ id: uid, handle: me.handle }} />)}
+      {mine.posts.map(p => <PostCard key={p.id} post={p} mine={!p.by} by={p.by || { id: uid, handle: me.handle }} />)}
       <MorePosts posts={mine.posts} load={async at => { const more = await loadPosts(uid, at); useSocial.setState(s => ({ posts: [...s.posts, ...more] })); return more.length }} />
     </> : <div className="empty">{t('Nothing published yet.')}</div>)
       : <>{!me && <h2 className="sect-t pf-rec-t">{t('Records')}</h2>}<RecordRows recs={stats.recs} onOpen={open} /></>}

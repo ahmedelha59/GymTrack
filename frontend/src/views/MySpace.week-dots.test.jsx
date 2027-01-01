@@ -8,7 +8,6 @@ import { resolve } from 'node:path'
 import { useStore } from '../store/useStore.js'
 import { isoOf, weekDayOffset } from '../lib/format.ts'
 import Home from './MySpace.jsx'
-import { daySheet } from '../sheets.jsx'
 
 vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }))
 vi.mock('../sheets.jsx', () => ({
@@ -93,11 +92,22 @@ describe('Home week strip dots for activities and recovery sessions', () => {
     void sun
   })
 
-  it('a tap on a day opens that day', () => {
-    const [mon] = weekDates()
-    mountWith({ workouts: [{ id: 'w1', d: mon, start: Date.now(), name: 'Push', routineIds: ['A'], entries: [] }] })
-    act(() => host.querySelectorAll('.week .wday')[0].click())
-    expect(daySheet).toHaveBeenCalledWith(mon)
+  it('a tap on a day reads it on the page: its workout, or a day off that says so, and weeks go back', () => {
+    const [mon] = weekDates(), before = new Date(mon + 'T12:00:00')
+    before.setDate(before.getDate() - 5)
+    const old = isoOf(before)
+    mountWith({ workouts: [{ id: 'w1', d: old, start: 1, name: 'Push', routineIds: ['A'], entries: [] }] })
+    const days = () => [...host.querySelectorAll('.week .wday')], nav = () => [...host.querySelectorAll('.wk-nav button')]
+    act(() => nav()[0].click())
+    expect(host.querySelector('.day-done .ttl').textContent).toContain('Push')
+    expect(host.querySelector('.today-card')).toBeNull()
+    expect(nav()[0].disabled).toBe(true)
+    act(() => days()[6].click())
+    expect(host.querySelector('.day-off').textContent).toContain('Rest day')
+    act(() => host.querySelector('.day-panel .day-next').click())
+    expect(host.querySelector('.day-done .ttl').textContent).toContain('Push')
+    act(() => [...host.querySelectorAll('.day-acts button')].at(-1).click())
+    expect(host.querySelector('.today-card')).toBeTruthy()
   })
 
   it('defines matching CSS dot colors for sport and recov', () => {

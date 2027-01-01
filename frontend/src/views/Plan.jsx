@@ -325,7 +325,8 @@ function Schedule({ S, update, nav, mode }) {
   }
   // Beside a loop, a weekday shows only what it adds to it: a routine that is in the loop already
   // is the loop's session, the same rule Home follows (effectiveRoutineIds, history.js).
-  const extraRoutines = d => dayRoutines(d).filter(r => !seq.includes(r.id))
+  const inLoop = loopIds(S)
+  const extraRoutines = d => dayRoutines(d).filter(r => !seq.includes(r.id) && !inLoop.has(r.id))
   const plannedDays = weekOrder(ws).filter(d => extraRoutines(d).length)
   const doneCount = qv ? qv.items.filter(i => i.state === 'done').length : 0
   const stateWord = item => item.state === 'pinned' ? fmtDate(item.on, true)

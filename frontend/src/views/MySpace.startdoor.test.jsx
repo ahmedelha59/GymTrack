@@ -8,8 +8,8 @@ import React, { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import { useStore } from '../store/useStore.js'
-import { startFlow, dayOverrideSheet } from '../sheets.jsx'
-import { startPickerSheet } from '../components/StartSheets.jsx'
+import { useUI } from '../store/useUI.js'
+import { startFlow } from '../sheets.jsx'
 import Home from './MySpace.jsx'
 import { todayISO } from '../lib/format.ts'
 
@@ -27,7 +27,7 @@ const routines = [{ id: 'r1', name: 'Push', emoji: null, ex: [{ id: '0025' }] }]
 let host, root
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true
-  nav.mockClear(); startFlow.mockClear()
+  nav.mockClear(); startFlow.mockClear(); useUI.setState({ sheets: [] })
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
@@ -44,7 +44,7 @@ const setS = (over = {}) => useStore.setState(s => ({
   user: null,
 }))
 const mount = () => act(() => root.render(<Home />))
-const door = () => [...host.querySelectorAll('button')].find(b => b.textContent.includes('Choose a different workout') || b.textContent === 'Other session')
+const door = () => [...host.querySelectorAll('button')].find(b => b.textContent === 'Choose' || b.textContent === 'Choose your workout')
 
 describe('Home — the way to the Start screen when a plan already owns today', () => {
   it('offers the door on a planned day, where the Start button would start the plan', () => {
@@ -52,10 +52,11 @@ describe('Home — the way to the Start screen when a plan already owns today', 
     expect(door()).toBeTruthy()
   })
 
-  it('opens the start picker (#930) without starting anything', () => {
+  it('opens the choice of a session (components/ChooseSession.jsx) without starting anything', () => {
     setS(); mount()
     act(() => { door().dispatchEvent(new MouseEvent('click', { bubbles: true })) })
-    expect(startPickerSheet).toHaveBeenCalled()
+    expect(useUI.getState().sheets).toHaveLength(1)
+    expect(useStore.getState().S.active).toBe(null)
     expect(startFlow).not.toHaveBeenCalled()
   })
 
@@ -92,21 +93,13 @@ describe('Home — the way to the Start screen when a plan already owns today', 
 // #1974: rotation mode has no week strip and the today row starts the plan, so a day changed for
 // today needs its own way back to the day sheet ("Back to weekly plan" lives there).
 describe('Home — a today override in rotation mode', () => {
-  const change = () => [...host.querySelectorAll('button')].find(b => b.textContent.includes('Change today’s plan'))
   const rot = over => setS({ scheduleMode: 'rotation', week: {}, queue: null, rotation: null, ...over })
 
-  it('offers "Change today’s plan" and opens today’s day sheet', () => {
-    dayOverrideSheet.mockClear()
+  it('says the day was chosen, and the same door changes it', () => {
     rot({ dayPlan: { [todayISO()]: 'r1' } }); mount()
-    act(() => { change().dispatchEvent(new MouseEvent('click', { bubbles: true })) })
-    expect(dayOverrideSheet).toHaveBeenCalledWith(todayISO())
+    expect(host.querySelector('.today-card .lbl2').textContent).toBe('Today · chosen by you')
+    act(() => { door().dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+    expect(useUI.getState().sheets).toHaveLength(1)
     expect(startFlow).not.toHaveBeenCalled()
-  })
-
-  it('stays away without an override, and in weekly mode where the strip does the job', () => {
-    rot({}); mount()
-    expect(change()).toBeFalsy()
-    setS({ scheduleMode: null, dayPlan: { [todayISO()]: 'r1' } }); mount()
-    expect(change()).toBeFalsy()
   })
 })

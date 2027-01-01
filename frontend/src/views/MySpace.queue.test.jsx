@@ -56,7 +56,7 @@ const chips = () => [...host.querySelectorAll('.queue .chip')]
 const chipTexts = () => chips().map(c => c.textContent)
 const status = () => host.querySelector('.queue .queue-status')?.textContent
 const todayTitle = () => host.querySelector('.today-card .ttl, .today-row .ttl')?.textContent
-// The label over it carries "rescheduled", out of the title's two-line clamp (QA 1.4.7 #9).
+// The label over it carries "chosen by you", out of the title's two-line clamp (QA 1.4.7 #9).
 const todayLabel = () => host.querySelector('.today-card .lbl2, .today-row .lbl2')?.textContent
 // GymTrack: the streak card's count lives in the week block now (design audit 2026-12).
 const card = () => host.querySelector('.wkstat-n')?.textContent
@@ -270,7 +270,7 @@ describe('Home — a session pinned to a day', () => {
     expect(status()).toBe('Next: US W1 D3, today')
     // Home reads any per-date override on today as a reschedule — a pin is one.
     expect(todayTitle()).toBe('US W1 D3')
-    expect(todayLabel()).toBe('Today · rescheduled')
+    expect(todayLabel()).toBe('Today · chosen by you')
   })
 
   it('every session pinned ahead: no chip is lit, the line names the soonest with its day, today rests', () => {
@@ -296,7 +296,7 @@ describe('Home — a session pinned to a day', () => {
     expect(chipTexts()).toEqual(['US W1 D1Done', 'US W1 D2Up next', 'US W1 D3Later'])
     expect(status()).toBe('Next: US W1 D1, today')
     expect(todayTitle()).toBe('US W1 D1')
-    expect(todayLabel()).toBe('Today · rescheduled')
+    expect(todayLabel()).toBe('Today · chosen by you')
   })
 
   it('with today\'s plan trained, the line names the next day the calendar plans', () => {
@@ -361,8 +361,8 @@ describe('Home — the today row follows today\'s plan, not just the last sessio
     const wd = new Date(today + 'T12:00:00').getDay()
     setS({ queue: null, week: { [wd]: ['own'] }, workouts: [at('own', Date.now() - 3600000)] })
     mount()
-    expect(todayTitle()).toBe('Core (done)')
-    expect(tag()).toBe('Done')
+    expect(todayTitle()).toBeUndefined()
+    expect(host.querySelector('.day-done .ttl').textContent).toContain('Core')
   })
 
   it('Start new pass after a session today: the pass runs today, from its first session', () => {

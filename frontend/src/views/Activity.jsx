@@ -3,12 +3,13 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
+import { useUI } from '../store/useUI.js'
 import Icon from '../components/Icon.jsx'
 import PersonFace from '../components/PersonFace.jsx'
 import { proposeSheet } from '../components/ChatCards.jsx'
 import { liftLine, liftName, fail } from '../components/Social.jsx'
 import { FollowButton, acceptPerson } from '../components/Gymbro.jsx'
-import { useSocial, loadActivity, markSeen, refuse, socialError } from '../lib/social.js'
+import { useSocial, loadActivity, markSeen, refuse, tagPost, socialError } from '../lib/social.js'
 import { openDm } from '../lib/chat.js'
 import { activitySection } from '../lib/feed.ts'
 import { fmtAgo } from '../lib/format.ts'
@@ -32,23 +33,34 @@ export default function Activity() {
       useSocial.setState(s => ({ requests: Math.max(0, s.requests - 1), ...(yes ? { followers: (s.followers || 0) + 1 } : {}) }))
     } catch (x) { fail(x) }
   }
+  // My name in their post: yes shows both scores, no leaves the post without me.
+  const answerTag = async (e, yes) => {
+    try {
+      await tagPost(e.post.id, yes)
+      setItems(l => l.filter(x => x !== e))
+      if (yes) nav('/p/' + e.post.id)
+      else useUI.getState().toast(t('Your name is not in the post.'))
+    } catch (x) { if (x?.code === 'unfinished') useUI.getState().toast(t('Finish your session first: your score is part of it.')); else fail(x) }
+  }
   const challenge = async id => { try { const c = await openDm(id); nav('/chat/' + c); proposeSheet(c, { battle: true }) } catch (x) { fail(x) } }
   const row = (e, i) => {
     const p = e.by[0], more = e.n - 1
     const name = more > 0 ? tn('{1} and {0} other', '{1} and {0} others', more, p.handle) : p.handle
     const text = e.k === 'request' ? t('Wants to follow you')
+      : e.k === 'tag' ? (e.post.title ? t('Tagged you in your workout: {0}. Accept to show your name and weights.', e.post.title) : t('Tagged you in your workout. Accept to show your name and weights.'))
       : e.k === 'follow' ? e.gymbro ? t('You are gymbros') : t('Follows you')
       : e.k === 'comment' ? '« ' + e.text + ' »'
       : e.k === 'passed' ? t('Went past your {0}: {1}', liftName(e.lift), liftLine(e.lift))
       : t('Reacted {0} to {1}', e.emoji, what(e))
     const open = e.post ? () => nav('/p/' + e.post.id) : () => nav('/u/' + p.id)
-    return <div key={e.k + e.at + i} className={'item fd-act' + (e.nw ? ' nw' : '')}>
+    return <div key={e.k + e.at + i} className={'item fd-act' + (e.nw ? ' nw' : '') + (e.k === 'tag' ? ' ask' : '')}>
       <button type="button" className="fd-act-m" onClick={open}>
         <PersonFace id={p.id} name={p.handle} av={p.av} className="chat-face lg" />
         <span className="grow"><b>{name}</b><span className="muted small"><bdi>{text}</bdi></span><span className="muted small">{fmtAgo(e.at)}</span></span>
         {e.nw && <span className="fd-dot" aria-label={t('New')} />}
       </button>
       {e.k === 'request' ? <span className="fd-act-b"><button type="button" className="pf-follow on" onClick={() => answer(e, false)}>{t('Decline')}</button><button type="button" className="pf-follow" onClick={() => answer(e, true)}>{t('Accept')}</button></span>
+        : e.k === 'tag' ? <span className="fd-act-b"><button type="button" className="pf-follow on" onClick={() => answerTag(e, false)}>{t('Decline')}</button><button type="button" className="pf-follow" onClick={() => answerTag(e, true)}>{t('Accept')}</button></span>
         : e.k === 'follow' ? p.rel !== 'ok' && <FollowButton p={p} nav={nav} />
         : e.k === 'passed' ? e.gymbro && <button type="button" className="pf-follow on" onClick={() => challenge(p.id)}>{t('Challenge')}</button>
         : e.post?.lift && <button type="button" className="fd-chip" onClick={open}>{liftLine(e.post.lift).split(' × ')[0]}</button>}

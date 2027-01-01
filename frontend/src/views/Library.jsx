@@ -7,6 +7,7 @@ import { searchWithBrands } from '../lib/brand-search.js'
 import { EXDB, BODYPARTS, allExercises, byCategories, byEquipment, togglePick, warmSearch, similarExercises } from '../lib/exercises.ts'
 import { MUSCLE_NAME } from '../lib/muscles.ts'
 import { activeProfile, exAvailable } from '../lib/equipment.js'
+import { MachineHits, MachinesEntry } from '../components/Machines.jsx'
 import { NotHereButton } from '../components/MachinePicker.jsx'
 import { bestWeightFor } from '../lib/history.ts'
 import { fmtNum, exCount, exerciseNameText, capFirst } from '../lib/format.ts'
@@ -138,6 +139,9 @@ export default function Library() {
       {BODYPARTS.map(b => <button key={b} className={'chip' + (bp === b ? ' on ichip' : '')} aria-pressed={bp === b}
         onClick={() => { setBp(bp === b ? '' : b); setShown(40) }}>{capFirst(t(b))}{bp === b && <Icon name="xmark" />}</button>)}
     </div>
+    {/* GymTrack: machines by brand, and a search that names a maker (components/Machines.jsx). */}
+    {!narrowed && <MachinesEntry />}
+    <MachineHits q={q} />
     <div className={'list' + (S.exerciseView === 'cards' ? ' ex-grid' : '')}>
       <div className="item ex-new" data-tour="lib-new" {...tappable(() => customExSheet(null, ex => exerciseDetailSheet(ex), q.trim()))}>
         <div className="thumb thumb-x"><Icon name="plusCircle" /></div>

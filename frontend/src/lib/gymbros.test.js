@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { liveSummary, liveKey, buddySetLabel, buddiesOn, inviteFromUrl, inviteLink, duoPlan, openDuoInvite, duoJoined, DUO_INVITE_MS } from './gymbros.ts'
+import { liveSummary, liveKey, buddySetLabel, buddiesOn, inviteFromUrl, inviteLink, duoPlan, activePlan, openDuoInvite, duoJoined, DUO_INVITE_MS } from './gymbros.ts'
 
 const t = (k, ...a) => k.replace(/\{(\d)\}/g, (_, i) => a[i])
 
@@ -59,8 +59,21 @@ describe('sessions together', () => {
       { ex: [{ id: '1030', sets: 2, reps: 16, repsMin: 12, prog: 'double', weight: 65 }, { id: '' }] },
       { ex: [{ id: '0047', sets: 3, reps: 14, rest: 120 }] }
     ])
-    expect(plan).toEqual([{ id: '1030', sets: 2, reps: 16, repsMin: 12 }, { id: '0047', sets: 3, reps: 14, rest: 120 }])
+    expect(plan).toEqual([{ id: '1030', sets: 2, reps: 16, repsMin: 12, side: false }, { id: '0047', sets: 3, reps: 14, rest: 120, side: false }])
     expect(duoPlan(null)).toEqual([])
+  })
+  it('says what is done per side, from a routine and from a running session', () => {
+    expect(duoPlan([{ ex: [{ id: 'x', sets: 3, reps: 20, mode: 'reps', side: true }] }])).toEqual([{ id: 'x', sets: 3, reps: 20, mode: 'reps', side: true }])
+    const sides = { L: { w: 7.5, r: 12 }, R: { w: 7.5, r: 12 } }
+    expect(activePlan({ entries: [
+      { id: 'x', sets: [{ w: 7.5, r: 24, sides }, { w: 7.5, r: 20, sides }] },
+      { id: 'plank', sets: [{ sec: 30, side: 'L' }, { sec: 30, side: 'R' }] },
+      { id: 'y', sets: [{ w: 50, r: 8 }] }
+    ] })).toEqual([
+      { id: 'x', sets: 2, reps: 24, side: true },
+      { id: 'plank', sets: 1, sec: 30, mode: 'time', side: true },
+      { id: 'y', sets: 1, reps: 8, side: false }
+    ])
   })
   it('finds the newest open invitation, not a stale or set-aside one', () => {
     const now = 10 * DUO_INVITE_MS

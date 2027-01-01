@@ -4,14 +4,14 @@ import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
 import { useUI } from '../store/useUI.js'
 import { tourState } from '../lib/tour.js'
-import { effectiveRoutines, effectiveRoutineIds, nextTrainingDay, workoutDay, dayOverridden, lastBW, setsDoneActive } from '../lib/history.ts'
+import { effectiveRoutines, effectiveRoutineIds, nextTrainingDay, dayOverridden, lastBW } from '../lib/history.ts'
 import { streakInfo } from '../lib/streak.ts'
 import { streakWelcomeSheet } from '../components/StreakRule.jsx'
-import { fmtNum, fmtDate, todayISO, isoOf, weekStartOf, weekDayOffset, exCount, DAYS, DAYN } from '../lib/format.ts'
-import { t, tn, dateLocale } from '../lib/i18n.js'
+import { fmtNum, fmtDate, todayISO, weekStartOf, exCount, DAYN } from '../lib/format.ts'
+import { t, tn } from '../lib/i18n.js'
 import { duoStartSheet, hasGymbros } from '../components/DuoStart.jsx'
 import { useGymbros } from '../lib/gymbros-api.js'
-import { bwSheet, goalSheet, dayOverrideSheet, calendarSheet, daySheet, starterPlanSheet, bwDeltaColor, weighInsSheet, workoutDetailSheet, startFlow } from '../sheets.jsx'
+import { bwSheet, calendarSheet, starterPlanSheet, bwDeltaColor, weighInsSheet, startFlow } from '../sheets.jsx'
 import { duoPlan } from '../lib/gymbros.ts'
 import { startOrPreview, startPickerSheet } from '../components/StartSheets.jsx'
 import { daySessionsStatus } from '../lib/day-sessions.js'
@@ -26,9 +26,6 @@ import { scheduleModeOf } from '../lib/rotation.js'
 import { Button } from '../components/ui.jsx'
 import { tappable } from '../lib/use-sheet-keyboard.js'
 import { glyphOf } from '../lib/glyphs.js'
-import { dayNoteOf } from '../lib/day-notes.js'
-import { activityDays } from '../lib/activities.js'
-import { recoveryDays } from '../lib/recovery-sessions.js'
 import { programmeChip } from '../lib/programmes.js'
 import { SeasonDeco } from '../components/Seasonal.jsx'
 import { DeloadCard } from '../components/DeloadCard.jsx'
@@ -39,13 +36,14 @@ import { TodayIntake } from '../components/NutritionCard.jsx'
 import { weekSheet } from '../components/WeekCard.jsx'
 import { weekBars } from '../lib/week-bars.ts'
 import { ShortcutsRow } from '../components/GymTrackNews.jsx'
+import { WeekDays, DayPanel, DoneCard, NextCard } from '../components/DayView.jsx'
+import { chooseSessionSheet, putDay } from '../components/ChooseSession.jsx'
+import { workoutsOfDay } from '../lib/day-view.ts'
 import PlannedTogether from '../components/PlannedTogether.jsx'
 import ProgramEnded from '../components/ProgramEnded.jsx'
 import { isOn } from '../lib/modules.js'
 import { Arranged, CustomizeLink } from '../components/PageLayout.jsx'
 import { cardState } from '../lib/page-layout.js'
-import { setDayPick, dayPick } from '../lib/day-pick.ts'
-const update = (...a) => useStore.getState().update(...a)
 import { estimateMinutes } from '../lib/session-builder.js'
 
 // GymTrack: my space, the first part of the Profile tab (views/Profile.jsx), seen by me alone: what
@@ -55,6 +53,9 @@ export default function MySpace() {
   const nav = useNavigate()
   const S = useStore(s => s.S)
   const user = useStore(s => s.user)
+  // The day looked at, null for today: the strip picks it and its panel takes today's card's place.
+  const [sel, setSel] = useState(null)
+  const day = sel || todayISO()
 
   // A weekday can hold several routines. `todayRoutines` is the whole day; `routine` is the
   // first, kept for the one-routine glyph. The derived session name joins them (§9).
@@ -78,7 +79,6 @@ export default function MySpace() {
   const queueIds = queueOf(S)?.ids || []
   const coveredToday = id => !queueIds.includes(id) && loggedToday.some(w => (Array.isArray(w.routineIds) ? w.routineIds : [w.routineId]).includes(id))
   const doneToday = (todayRoutines.every(r => coveredToday(r.id)) && loggedToday.at(-1)) || null
-
 
   // A coach week (S.queue) read through the same tolerant reader QueueRow uses, so a malformed
   // queue from another client shows the weekday dots, never an empty card.
@@ -116,9 +116,8 @@ export default function MySpace() {
   const againOpts = () => todayRoutines.length ? { again: () => startOrPreview(effectiveRoutineIds(useStore.getState().S, todayISO())) } : {}
   const onToday = () => {
     if (S.active) nav('/workout')
-    else if (doneToday) workoutDetailSheet(doneToday, againOpts())
     else if (todayRoutines.length) startOrPreview(effectiveRoutineIds(S, todayISO()))
-    else dayOverrideSheet(todayISO())
+    else chooseSessionSheet()
   }
   // A chip on the coach week's progress row starts that one routine, in any order. A session
   // already in progress wins, as on the today row — starting another would overwrite it.
@@ -131,10 +130,10 @@ export default function MySpace() {
   // GymTrack: your own loop's place on the today tile ("Rotation · 1/2"), its chips row gone.
   const rotLabel = rotating && managedQueue && queue && !queue.complete ? t('Rotation') + ' ' + (queue.items.length - queue.remaining.length) + '/' + queue.items.length : ''
   const rotNote = rotating && managedQueue ? loopNote(S, queue) : ''
-  // Two or more sessions done today (#1538): each gets its row, in the order you did them, and
-  // opens its own workout. The row used to name only the last one, so the first looked lost.
-  const doneRows = !S.active && !splitDay && doneToday && loggedToday.length > 1
-    ? [...loggedToday].sort((a, b) => (a.start || 0) - (b.start || 0)) : null
+  // Trained today, and nothing else of today's own plan is waiting: what I did, then what is next. A
+  // loop's next session belongs to another day; one I chose for today after training is still to do.
+  const managedNext = managedQueue && !liveQ.strict && !todayOvr
+  const dayDone = !S.active && !splitDay && loggedToday.length > 0 && (!!doneToday || !todayRoutines.length || managedNext)
 
   return <div className="my-space">
     <TrainerNotice />
@@ -149,8 +148,8 @@ export default function MySpace() {
       {t('No rotation yet. Add routines to it in Plan.')}
       <div style={{ marginTop: 10 }}><Button size="sm" variant="tinted" onClick={() => nav('/plan')}>{t('Set up in Plan')}</Button></div>
     </div>)}
-    <WeekStrip S={S} />
-    {splitDay ? <div className="card today-list">{apartSessions.map((x, i) => {
+    <WeekDays sel={day} onSel={d => setSel(!d || d === todayISO() ? null : d)} />
+    {sel ? <DayPanel iso={sel} onSel={setSel} /> : splitDay ? <div className="card today-list">{apartSessions.map((x, i) => {
         const name = deriveSessionName(x.routines.map(r => r.name))
         return <div key={x.ids.join('+')} className="today-row today-split" data-tour={i ? undefined : 'today'} {...tappable(() => startOrPreview(x.ids))}>
           <div className="row" style={{ gap: 9, minWidth: 0 }}>
@@ -165,29 +164,16 @@ export default function MySpace() {
           {x.done ? <span className="tag today-done-tag">{t('Done')}</span>
             : <span className="row" style={{ gap: 8 }}><MiniBodyMap routines={x.routines} body={S.body} /><span className="tag start-tag">{t('Start')}</span></span>}
         </div>
-      })}</div> : doneRows ? <div className="card today-list">{doneRows.map((w, i) => <div key={w.id} className="today-row today-split" data-tour={i ? undefined : 'today'} {...tappable(() => workoutDetailSheet(w, againOpts()))}>
-          <div className="row" style={{ gap: 9, minWidth: 0 }}>
-            <span className="lrow-i" style={{ background: 'var(--surface-3)' }}><Icon name="checkCircle" style={{ color: 'var(--green)' }} /></span>
-            <div style={{ minWidth: 0 }}>
-              <div className="lbl2">{t('Today')} · {t('{0} of {1}', String(i + 1), String(doneRows.length))}</div>
-              <div className="ttl">{w.name ? t('{0} (done)', w.name) : t('Workout done')}</div>
-            </div>
-          </div>
-          <span className="tag today-done-tag">{t('Done')}</span>
-        </div>)}</div> : <TodayCard S={S} routine={routine} todayRoutines={todayRoutines} todayName={todayName}
-        doneToday={doneToday} editingSaved={editingSaved} next={next} rotLabel={rotLabel} rotNote={rotNote}
-        rescheduled={todayOvr && !!routine && !doneToday} onToday={onToday}
-        onDuo={user && duoOn && todayRoutines.length > 0 && !doneToday
+      })}</div> : dayDone ? <>{workoutsOfDay(S, todayISO()).map(w => <DoneCard key={w.id || w.start} w={w} again={againOpts().again} />)}<NextCard /></> : <TodayCard S={S} routine={routine} todayRoutines={todayRoutines} todayName={todayName}
+        editingSaved={editingSaved} next={next} rotLabel={rotLabel} rotNote={rotNote}
+        rescheduled={todayOvr && !!routine} onToday={onToday}
+        onDuo={user && duoOn && todayRoutines.length > 0
           ? () => { const ids = effectiveRoutineIds(S, todayISO()); duoStartSheet({ title: todayName, plan: duoPlan(todayRoutines), go: () => startFlow(ids) }) }
           : null} />}
-    {/* The door to the Start screen (a freestyle session, your other routines) sits on the today
-        card as "Other session"; with a gymbro and a changed plan stay one tap below it. */}
-    {!S.active && ((rotating && todayOvr) || splitDay || doneRows) && <div className="today-more">
-      {(splitDay || doneRows) && <Button size="sm" variant="ghost" className="dim" icon="swap" onClick={startPickerSheet}>{t('Choose a different workout')}</Button>}
-      {/* Rotation mode, a day changed for today: the way back to its day sheet (#1974). */}
-      {rotating && todayOvr && <Button size="sm" variant="ghost" className="dim" icon="calendar" onClick={() => dayOverrideSheet(todayISO())}>
-        {t('Change today’s plan')}
-      </Button>}
+    {/* Choose (components/ChooseSession.jsx) sits on the today card; a day trained in separate
+        sessions has no such card, so the way to the Start screen is under its rows. */}
+    {!S.active && !sel && splitDay && <div className="today-more">
+      <Button size="sm" variant="ghost" className="dim" icon="swap" onClick={startPickerSheet}>{t('Choose a different workout')}</Button>
     </div>}
     {/* Customize still hides them (lib/page-layout.js). */}
     <div className="sq-row">
@@ -239,31 +225,6 @@ export default function MySpace() {
   </div>
 }
 
-/** GymTrack: the seven days of this week. A day trained is a filled disc, today a red ring, a
-    planned day a small dot under its number (activities blue, recovery teal, a note indigo, as on
-    the month calendar). A tap opens what was trained that day, or the day's plan. */
-function WeekStrip({ S }) {
-  const today = new Date()
-  const iso0 = todayISO()
-  const wkStart = new Date(today)
-  wkStart.setDate(today.getDate() - weekDayOffset(today.getDay(), weekStartOf(S)))
-  const doneDays = useMemo(() => new Set(S.workouts.map(workoutDay)), [S.workouts])
-  const actDays = useMemo(() => activityDays(S), [S.activities]) // eslint-disable-line react-hooks/exhaustive-deps
-  const recDays = useMemo(() => recoveryDays(S), [S.recoverySessions]) // eslint-disable-line react-hooks/exhaustive-deps
-  const days = []
-  for (let i = 0; i < 7; i++) {
-    const d = new Date(wkStart); d.setDate(wkStart.getDate() + i)
-    const iso = isoOf(d)
-    const eff = effectiveRoutineIds(S, iso).length > 0, ovr = S.dayPlan[iso] !== undefined, done = doneDays.has(iso)
-    const dot = done ? ' done' : dayNoteOf(S, iso) ? ' noted' : actDays.has(iso) ? ' sport' : recDays.has(iso) ? ' recov' : ovr && eff ? ' ovr' : eff ? ' plan' : ''
-    days.push(<button type="button" key={i} className={'wday' + (iso === iso0 ? ' today' : '') + (done ? ' is-done' : '')}
-      onClick={() => daySheet(iso)} aria-label={d.toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric' }) + (done ? ', ' + t('Done') : '')}>
-      <span className="lbl">{t(DAYS[d.getDay()])}</span><span className="num">{d.getDate()}</span><span className={'dot' + dot} />
-    </button>)
-  }
-  return <div className="week week-flat">{days}</div>
-}
-
 /** GymTrack: this week in one figure (sessions done / planned), the streak, and the last 8 weeks
     as bars, this week's lit red. Opens My week; the streak opens its calendar. */
 function WeekSquare({ done, planned, bars, streak, onOpen, onStreak }) {
@@ -280,43 +241,34 @@ function WeekSquare({ done, planned, bars, streak, onOpen, onStreak }) {
 }
 
 /** GymTrack: today's session as a card: what it is, how long, Start, and Rest to take the day
-    off (undoable). "Other session" opens the Start screen for anything else. */
-function TodayCard({ S, routine, todayRoutines, todayName, doneToday, editingSaved, next, rotLabel, rotNote, rescheduled, onToday, onDuo }) {
-  const iso = todayISO()
-  const label = t('Today') + (rescheduled ? ' · ' + t('rescheduled') : rotLabel && !S.active && !doneToday ? ' · ' + rotLabel : '')
+    off (undoable). Choose picks another one without starting it (components/ChooseSession.jsx). */
+function TodayCard({ S, routine, todayRoutines, todayName, editingSaved, next, rotLabel, rotNote, rescheduled, onToday, onDuo }) {
+  const label = t('Today') + (rescheduled ? ' · ' + t('chosen by you') : rotLabel && !S.active ? ' · ' + rotLabel : '')
   const title = S.active ? (editingSaved ? S.active.name : t('{0} (in progress)', S.active.name))
-    : doneToday ? (doneToday.name ? t('{0} (done)', doneToday.name) : t('Workout done'))
     : routine ? todayName : t('Rest day')
   const cfgs = todayRoutines.flatMap(r => r.ex || [])
   const sets = cfgs.reduce((n, c) => n + Math.max(1, Number(c.sets) || 1), 0)
-  const meta = !S.active && !doneToday && routine && cfgs.length
+  const meta = !S.active && routine && cfgs.length
     ? [exCount(cfgs.length), tn('{0} set', '{0} sets', sets), '~' + t('{0} min', estimateMinutes(cfgs))].join(' · ')
-    : !S.active && !doneToday && !routine ? (next ? t('Next session: {0}, {1}', t(DAYN[next.weekday]), next.routine.name) : rotNote) : ''
-  // Rest takes today off; Undo puts back exactly what the day held (a pick of its own, or the weekly plan).
-  const rest = () => {
-    const before = S.dayPlan?.[iso] === undefined ? null : dayPick(S, iso)
-    update(s => setDayPick(s, iso, 'rest'))
-    useUI.getState().toast(t('{0} set to rest', t('Today')), { action: t('Undo'), onAction: () => update(s => setDayPick(s, iso, before && before.length ? before : null)) })
-  }
+    : !S.active && !routine ? (next ? t('Next session: {0}, {1}', t(DAYN[next.weekday]), next.routine.name) : rotNote) : ''
   const primary = S.active ? { icon: editingSaved ? 'pencil' : 'play', label: editingSaved ? t('Edit') : t('Resume'), cls: ' is-live' }
-    : doneToday ? { icon: 'checkCircle', label: t('Done'), cls: ' is-done' }
     : routine ? { icon: 'play', label: t('Start'), cls: '' }
-    : { icon: 'plus', label: t('Change'), cls: ' is-quiet' }
+    : { icon: 'dumbbell', label: t('Choose your workout'), cls: ' is-quiet' }
   return <div className="card today-card" data-tour="today">
     <div className="tc-head">
       <span className="lbl2">{label}</span>
-      {!S.active && <button type="button" className="pill tc-other" onClick={startPickerSheet}>{t('Other session')}</button>}
+      {routine && !S.active && <button type="button" className="pill tc-other" onClick={() => chooseSessionSheet()}>{t('Choose')}</button>}
     </div>
     <div className="tc-main">
       <div className="tc-txt">
         <div className="ttl tc-title">{title}</div>
         {meta && <div className={'tc-meta' + (!routine && rotNote && !next ? ' queue-status' : '')}>{meta}</div>}
       </div>
-      {routine && !S.active && !doneToday && <MiniBodyMap routines={todayRoutines} body={S.body} />}
+      {routine && !S.active && <MiniBodyMap routines={todayRoutines} body={S.body} />}
     </div>
     <div className="tc-actions">
       <button type="button" className={'tc-go tag' + primary.cls} onClick={onToday}><Icon name={primary.icon} />{primary.label}</button>
-      {routine && !S.active && !doneToday && <button type="button" className="tc-rest" onClick={rest}><Icon name="moon" />{t('Rest')}</button>}
+      {routine && !S.active && <button type="button" className="tc-rest" onClick={() => putDay(todayISO(), [])}><Icon name="moon" />{t('Rest')}</button>}
     </div>
     {/* GymTrack: today's plan with a gymbro, both phones starting together (components/DuoStart.jsx). */}
     {onDuo && !S.active && <button type="button" className="tc-duo" onClick={onDuo}><Icon name="person" />{t('Invite a gymbro to the session')}</button>}

@@ -10,8 +10,9 @@ import PersonFace from './PersonFace.jsx'
 import LineChart from './LineChart.jsx'
 import { AvatarFace } from './Avatar.jsx'
 import { menuSheet, confirmSheet, workoutDetailSheet } from '../sheets.jsx'
-import { POST_REACTIONS, useSocial, react, comment, deleteComment, deletePost, patchPost, report, block, hide, isGymbro, socialError, loadPeople } from '../lib/social.js'
+import { POST_REACTIONS, useSocial, react, comment, deleteComment, deletePost, patchPost, tagPost, report, block, hide, isGymbro, socialError, loadPeople } from '../lib/social.js'
 import { FollowButton, GymbroTag, writeTo } from './Gymbro.jsx'
+import { ScoreCard, DuelRows, duelCount } from './Battle.jsx'
 import { liftHistory, workoutOfLift, routineFromPost } from '../lib/feed.ts'
 import { bestSet } from '../lib/chat-perf.js'
 import { liftFigure, liftText, GRID_WEEKS } from '../lib/social-stats.ts'
@@ -33,7 +34,7 @@ export function ProfileHead({ face, name, counts, bio, streak, level, tag }) {
     <div className="pf-who">
       {face}
       <div className="pf-counts">{counts.map(c => {
-        const body = <><b>{c.n === undefined ? '–' : n(c.n)}</b><span>{c.label}</span></>
+        const body = <><b>{c.n === undefined ? '–' : typeof c.n === 'string' ? c.n : n(c.n)}</b><span>{c.label}</span></>
         return c.onClick ? <button key={c.label} type="button" onClick={c.onClick}>{body}</button> : <div key={c.label}>{body}</div>
       })}</div>
     </div>
@@ -193,11 +194,17 @@ export function PostCard({ post, by, mine, page, inFeed, onGone, onComment }) {
     try { await react(post.id, e, on) } catch (x) { setLocal(was); patchPost(post.id, was); fail(x) }
   }
   const gone = () => onGone?.(post.id)
+  // Done together (docs/dev/BATTLES.md): `mate` once they said yes; `ask` is who still has to.
+  const uid = useStore(s => s.user?.id)
+  const mate = post.with, duo = mate && post.duo, inIt = mate?.id === uid
+  const openOn = p => nav(p.id === uid ? '/profile?part=show' : '/u/' + p.id)
+  const untag = { icon: 'person', label: inIt ? t('Take my name off') : t('Take {0} off this post', (mate || post.ask)?.handle), sub: t('The names and both scores go. The post stays.'), onClick: () => tagPost(post.id, false).then(() => { if (page) gone() }).catch(fail) }
   const menu = () => menuSheet({ title: mine ? d.title || t('Workout') : by.handle, items: mine
-    ? [{ icon: 'trash', danger: true, label: t('Remove from my profile'), onClick: () => confirmSheet({
+    ? [(mate || post.ask) && untag, { icon: 'trash', danger: true, label: t('Remove from my profile'), onClick: () => confirmSheet({
         title: t('Remove this post?'), message: t('Its reactions and comments go with it. The workout stays in your history.'), confirmText: t('Remove'), danger: true,
         onConfirm: () => deletePost(post.id).then(gone).catch(fail) }) }]
     : [
+      inIt && untag,
       inFeed && { icon: 'bellSlash', label: t('Hide their posts from my feed'), sub: t('You still follow them. They are not told.'), onClick: () => hide(by.id, 'feed').then(() =>
         useUI.getState().toast(t('{0} is out of your feed.', by.handle), { action: t('Undo'), onAction: () => hide(by.id, 'feed', false).then(() => onGone?.('', true)).catch(fail) })).catch(fail) },
       { icon: 'flag', label: t('Report'), onClick: () => reportSheet({ uid: post.uid, post: post.id }) },
@@ -207,26 +214,36 @@ export function PostCard({ post, by, mine, page, inFeed, onGone, onComment }) {
   const shown = page ? ex : ex.slice(0, 3)
   return <article className="pf-post">
     <div className="pf-by">
-      <button type="button" className="pf-by-m" onClick={() => nav(mine ? '/profile?part=show' : '/u/' + by.id)}>
+      {mate ? <div className="pf-by-m bt-by">
+        <span className="bt-faces">{[by, mate].map(p => (p.id === uid ? <AvatarFace key={p.id} name={p.handle} className="chat-face lg pf-face-s" /> : <PersonFace key={p.id} id={p.id} name={p.handle} av={p.av} className="chat-face lg" />))}</span>
+        <span className="grow"><span className="bt-names">{t('{0} with {1}', '\u0001', '\u0002').split(/([\u0001\u0002])/).map((x, i) => (x === '\u0001' ? <button key={i} type="button" onClick={() => openOn({ id: post.uid })}>{by.handle}</button> : x === '\u0002' ? <button key={i} type="button" onClick={() => openOn(mate)}>{mate.handle}</button> : x))}</span>
+          <span className="muted small">{fmtAgo(post.at)}{d.title ? ' · ' + d.title : ''}{post.audience === 'gymbros' ? ' · ' + t('Gymbros only') : ''}</span></span>
+      </div> : <button type="button" className="pf-by-m" onClick={() => nav(mine ? '/profile?part=show' : '/u/' + by.id)}>
         {mine ? <AvatarFace name={by.handle} className="chat-face lg pf-face-s" /> : <PersonFace id={by.id} name={by.handle} av={by.av} className="chat-face lg" />}
         <span className="grow"><span className="pf-nm"><b>{by.handle}</b>{founder(by) && <FounderTag />}</span><span className="muted small">{fmtAgo(post.at)}{d.title ? ' · ' + d.title : ''}{post.audience === 'gymbros' ? ' · ' + t('Gymbros only') : ''}</span></span>
-      </button>
+      </button>}
       <button type="button" className="iconbtn plain" aria-label={t('More')} onClick={menu}><Icon name="more" /></button>
     </div>
     {post.body && <p dir="auto">{post.body}</p>}
+    {mine && post.ask && <p className="bt-note">{t('Waiting for {0}: their name and the scores show once they accept. Only you see this.', post.ask.handle)}</p>}
+    {duo && <>
+      <ScoreCard a={{ ...by, id: post.uid }} b={mate} ra={duo.a} rb={duo.b} battle={duo.battle} h={duo.h} onName={openOn} />
+      <DuelRows ra={duo.a} rb={duo.b} names={duo.names} max={page ? 99 : 3} />
+      {!page && duelCount(duo.a, duo.b) > 3 && <button type="button" className="pf-more" onClick={() => nav('/p/' + post.id)}>{t('See the {0} exercises', String(duelCount(duo.a, duo.b)))}</button>}
+    </>}
     {prs.length > 0 && <div className={'pf-prs' + (prs.length > 1 ? ' many' : '')}>{prs.map(l => <button key={l.id} type="button" onClick={() => liftSheet({ lift: mine ? { ...l, d: d.d } : l, who: mine ? '' : by.handle, post: mine || page ? '' : post.id, nav })}>
       <span>{liftName(l)}</span><b>{liftLine(l)}</b>{gain(l) && <em>{gain(l)}</em>}
     </button>)}</div>}
     {ex.length > 0 && <>
-      <ul className="pf-ex">{shown.map((l, i) => <li key={l.id + i}><span>{liftName(l)}</span><b>{l.sets} × </b><span>{liftLine(l)}</span></li>)}</ul>
-      {ex.length > shown.length && <button type="button" className="pf-more" onClick={() => nav('/p/' + post.id)}>{tn('and {0} other exercise', 'and {0} other exercises', ex.length - shown.length)}</button>}
+      {!duo && <ul className="pf-ex">{shown.map((l, i) => <li key={l.id + i}><span>{liftName(l)}</span><b>{l.sets} × </b><span>{liftLine(l)}</span></li>)}</ul>}
+      {!duo && ex.length > shown.length && <button type="button" className="pf-more" onClick={() => nav('/p/' + post.id)}>{tn('and {0} other exercise', 'and {0} other exercises', ex.length - shown.length)}</button>}
       {!mine && <CopyWorkout post={post} handle={by.handle} />}
     </>}
-    <div className="pf-nums">
+    {!duo && <div className="pf-nums">
       {d.dur > 0 && <span>{t('Duration')} <b>{hours(d.dur)}</b></span>}
       {d.vol > 0 && <span>{t('Volume')} <b>{n(d.vol)} {d.unit}</b></span>}
       <span>{t('Sets')} <b>{n(d.sets)}</b></span>
-    </div>
+    </div>}
     <div className="pf-re">
       {POST_REACTIONS.map(e => <button key={e} type="button" aria-pressed={cur.my.includes(e)} aria-label={t('React {0}', e)} onClick={() => tap(e)}>{e}{cur.re[e] > 0 && <span>{cur.re[e]}</span>}</button>)}
       <button type="button" aria-label={t('Comments')} onClick={() => (page ? onComment?.() : nav('/p/' + post.id))}><Icon name="chat" />{post.com > 0 && <span>{post.com}</span>}</button>

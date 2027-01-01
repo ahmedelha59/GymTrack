@@ -1,18 +1,18 @@
 // node --test social-core.test.mjs   (a tiny PostgREST in memory: no network, no keys)
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { makeSocial, cleanStats, cleanPost, socialPush, passedBy } from './social-core.mjs'
+import { makeSocial, cleanStats, cleanPost, socialPush, passedBy, headToHead } from './social-core.mjs'
 
 const id = c => `00000000-0000-4000-8000-00000000000${c}`
 const A = id('a'), B = id('b'), C = id('c'), D = id('d')
-const KEY = { social_profiles: ['uid'], follows: ['follower', 'followee'], posts: ['id'], post_reactions: ['post_id', 'uid', 'emoji'], post_comments: ['id'], user_blocks: ['uid', 'other'], social_hidden: ['uid', 'other', 'kind'], support_requests: ['id'] }
+const KEY = { social_profiles: ['uid'], follows: ['follower', 'followee'], posts: ['id'], post_reactions: ['post_id', 'uid', 'emoji'], post_comments: ['id'], user_blocks: ['uid', 'other'], social_hidden: ['uid', 'other', 'kind'], support_requests: ['id'], chat_members: ['conv_id', 'uid'], chat_messages: ['id'] }
 const UNIQUE = { social_profiles: [['handle']], posts: [['uid', 'wid']] }
 
 function setup({ friends = [] } = {}) {
   const db = Object.fromEntries(Object.keys(KEY).map(k => [k, []]))
   let n = 0, clock = Date.parse('2026-12-24T10:00:00Z')
   const hit = (r, col, op, val) => {
-    const v = r[col]
+    const v = col.includes('->>') ? r[col.split('->>')[0]]?.[col.split('->>')[1]] : r[col]
     if (op === 'not') return !hit(r, ...split(col + '.' + val))
     if (op === 'eq') return String(v) === val
     if (op === 'gt') return String(v) > val
@@ -49,6 +49,8 @@ function setup({ friends = [] } = {}) {
     const patch = JSON.parse(init.body)
     if (patch.handle && db.social_profiles.some(r => r.handle === patch.handle && !rows.includes(r))) return { ok: false, status: 409, body: {} }
     rows.forEach(r => Object.assign(r, patch))
+    // The trigger of 0017_battles.sql.
+    if (t === 'posts') rows.forEach(r => { if (!r.with_uid) Object.assign(r, { with_status: null, duo: null }) })
     return { ok: true, status: 200, body: rows.map(r => ({ ...r })) }
   }
   const pushed = [], reports = []
@@ -421,4 +423,138 @@ test('someone went past my lift only when they were under it before', async () =
   await call(B, 'POST /api/social/post', { wid: 'b1', data: { ...POST, prs: [{ id: 'bench', w: 122.5, r: 1, up: 5 }] } })
   const e = (await call(A, 'GET /api/social/activity')).body.items[0]
   assert.deepEqual([e.k, e.by[0].handle, e.lift.w, e.gymbro], ['passed', 'yanis.lift', 122.5, true])
+})
+
+// Battles (docs/dev/BATTLES.md): a session planned in the chat, finished by both.
+const P1 = '20000000-0000-4000-8000-000000000001', P2 = '20000000-0000-4000-8000-000000000002'
+const res = (w, vol) => ({ ex: [{ id: 'bench', w, r: 5, vol, sets: 3 }, { id: 'mine1', w: 20, r: 10, vol: 200, sets: 1 }], vol, sets: 4, unit: 'kg', at: 'secret' })
+const plan = (db, { id = P1, at = '2026-12-24T08:00:00Z', yes = [B], results = { [A]: res(100, 1500), [B]: res(80, 1200) }, battle = { rule: 'both' }, status = 'accepted' } = {}) => {
+  for (const u of [A, ...yes]) if (!db.chat_members.some(m => m.uid === u)) db.chat_members.push({ conv_id: 'c1', uid: u })
+  db.chat_messages.push({ id, conv_id: 'c1', uid: A, kind: 'proposal', at, data: { status, yes, title: 'Upper 1', date: at.slice(0, 10), time: '09:00', results, ...(battle ? { battle } : {}) } })
+}
+const duo = async (visibility = 'public') => {
+  const x = setup({ friends: [[A, B]] })
+  await x.make(A, 'amine.lift', visibility); await x.make(B, 'yanis.lift'); await x.make(C, 'sarah.lift')
+  plan(x.db)
+  const send = (more = {}) => x.call(A, 'POST /api/social/post', { wid: 'w1', data: POST, audience: 'all', with: B, pid: P1, names: { mine1: 'Mon exo' }, ...more })
+  const postOf = async (who, id) => (await x.call(who, 'GET /api/social/post', {}, '?id=' + id)).body.post
+  return { ...x, send, postOf }
+}
+
+test('tagged: nothing of the other person shows before they say yes, then both scores do', async () => {
+  const { send, postOf, call, pushed } = await duo()
+  const sent = (await send()).body.post
+  assert.deepEqual(sent.ask, { id: B, handle: 'yanis.lift', av: 'flame' })
+  assert.ok(!sent.with && !sent.duo)
+  assert.deepEqual(pushed.at(-1), [B, "amine.lift t'a identifié sur un battle", '#/activity'])
+  const before = JSON.stringify(await postOf(C, sent.id))
+  assert.ok(!before.includes('yanis') && !before.includes(B) && !before.includes('"vol":1200') && !before.includes('ask'), before)
+  const ask = (await call(B, 'GET /api/social/activity')).body.items[0]
+  assert.equal(ask.k, 'tag'); assert.equal(ask.post.id, sent.id)
+  // Nobody says yes for them, not even the author.
+  assert.equal((await call(A, 'POST /api/social/tag', { id: sent.id, yes: true })).status, 404)
+  assert.equal((await call(C, 'POST /api/social/tag', { id: sent.id, yes: true })).status, 404)
+  assert.equal((await call(B, 'POST /api/social/tag', { id: sent.id, yes: true })).status, 200)
+  assert.deepEqual(pushed.at(-1), [A, 'yanis.lift a accepté', '#/p/' + sent.id])
+  const after = await postOf(C, sent.id)
+  assert.equal(after.with.handle, 'yanis.lift')
+  assert.deepEqual([after.duo.a.vol, after.duo.b.vol, after.duo.h, after.duo.battle, after.duo.names], [1500, 1200, [1, 0], { rule: 'both' }, { mine1: 'Mon exo' }])
+  assert.ok(!JSON.stringify(after).includes('secret'))
+  assert.ok(!(await call(B, 'GET /api/social/activity')).body.items.some(e => e.k === 'tag'))
+})
+
+test('the scores are the ones each of them finished: nobody can write a battle, or tag someone who was not there', async () => {
+  const { send, db, call } = await duo()
+  assert.equal((await send({ with: C })).body.code, 'not-together')
+  assert.equal((await send({ pid: P2 })).body.code, 'not-together')
+  assert.equal((await send({ with: A })).body.code, 'not-together')
+  plan(db, { id: P2, status: 'open' })
+  assert.equal((await send({ pid: P2 })).body.code, 'not-together')
+  const post = (await send({ duo: { h: [99, 0] }, data: { ...POST, duo: 1 } })).body.post
+  await call(B, 'POST /api/social/tag', { id: post.id, yes: true })
+  assert.deepEqual(db.posts[0].duo.h, [1, 0])
+  assert.ok(!('duo' in db.posts[0].data))
+})
+
+test('their session still to finish: they are told to, and the post waits', async () => {
+  const { send, db, call, postOf } = await duo()
+  delete db.chat_messages[0].data.results[B]
+  const post = (await send()).body.post
+  assert.equal((await call(B, 'POST /api/social/tag', { id: post.id, yes: true })).body.code, 'unfinished')
+  assert.ok(!(await postOf(C, post.id)).with)
+  db.chat_messages[0].data.results[B] = res(120, 2000)
+  assert.equal((await call(B, 'POST /api/social/tag', { id: post.id, yes: true })).status, 200)
+  assert.deepEqual((await postOf(C, post.id)).duo.h, [0, 1])
+})
+
+test('refused, taken off or blocked: their name and numbers leave, the post stays', async () => {
+  for (const how of ['no', 'later', 'author', 'block']) {
+    const { send, db, call, postOf } = await duo()
+    const { id } = (await send()).body.post
+    if (how !== 'no') await call(B, 'POST /api/social/tag', { id, yes: true })
+    if (how === 'block') await call(B, 'POST /api/social/block', { id: A })
+    else await call(how === 'author' ? A : B, 'POST /api/social/tag', { id })
+    const row = db.posts[0]
+    assert.deepEqual([row.with_uid, row.with_status, row.duo], [null, null, null], how)
+    const seen = await postOf(C, id)
+    assert.ok(seen && !seen.with && !seen.duo, how)
+  }
+})
+
+test('it stands on both profiles and in both feeds, only for those who may read its author', async () => {
+  const { send, call, make } = await duo('private')
+  await make(B, 'yanis.lift', 'public')
+  const { id } = (await send()).body.post
+  await call(B, 'POST /api/social/tag', { id, yes: true })
+  // Theirs: on their profile and in their feed, signed by its author.
+  const own = (await call(B, 'GET /api/social/me')).body.posts
+  assert.equal(own[0].id, id); assert.equal(own[0].by.handle, 'amine.lift')
+  // C follows B only: A is private, so the post is not theirs to read.
+  await call(C, 'POST /api/social/follow', { id: B })
+  assert.deepEqual((await call(C, 'GET /api/social/profile', {}, '?u=' + B)).body.posts, [])
+  assert.deepEqual((await call(C, 'GET /api/social/feed')).body.posts, [])
+  await make(A, 'amine.lift', 'public')
+  assert.equal((await call(C, 'GET /api/social/profile', {}, '?u=' + B)).body.posts[0].by.handle, 'amine.lift')
+  const feed = (await call(C, 'GET /api/social/feed')).body
+  assert.equal(feed.posts.length, 1); assert.equal(feed.by[0].handle, 'amine.lift')
+  // Following both shows it once; whoever blocked the tagged person reads it without them.
+  await call(C, 'POST /api/social/follow', { id: A })
+  assert.equal((await call(C, 'GET /api/social/feed')).body.posts.length, 1)
+  await call(C, 'POST /api/social/block', { id: B })
+  assert.ok(!(await call(C, 'GET /api/social/feed')).body.posts[0].with)
+})
+
+test('a post for gymbros stays between gymbros, tagged or not', async () => {
+  const { send, call, postOf } = await duo('public')
+  const { id } = (await send({ audience: 'gymbros' })).body.post
+  await call(B, 'POST /api/social/tag', { id, yes: true })
+  await call(C, 'POST /api/social/follow', { id: B })
+  assert.equal(await postOf(C, id), undefined)
+  assert.deepEqual((await call(C, 'GET /api/social/feed')).body.posts, [])
+  assert.equal((await postOf(B, id)).with.handle, 'yanis.lift')
+})
+
+test('my sessions together: battles and the others, with who, and which are published', async () => {
+  const { send, db, call } = await duo()
+  plan(db, { id: P2, at: '2026-12-20T08:00:00Z', battle: null, results: { [A]: res(90, 1000) } })
+  await send()
+  const mine = (await call(A, 'GET /api/social/together')).body.sessions
+  assert.deepEqual(mine.map(x => [x.id, x.with.handle, !!x.battle, !!x.them, !!x.sent]), [[P1, 'yanis.lift', true, true, true], [P2, 'yanis.lift', false, false, false]])
+  const theirs = (await call(B, 'GET /api/social/together')).body.sessions
+  assert.deepEqual(theirs.map(x => [x.id, x.me.vol, x.them.vol]), [[P1, 1200, 1500]])
+  assert.deepEqual((await call(C, 'GET /api/social/together')).body.sessions, [])
+  assert.deepEqual(headToHead([...db.chat_messages].map(m => ({ ...m, data: { ...m.data, battle: { rule: 'max' }, results: { [A]: res(80, 1), [B]: res(80, 1) } } })), A, B), [0, 0])
+})
+
+test('the other one can publish the same battle too, whoever was first, and the author is asked in turn', async () => {
+  const { send, call, db, pushed } = await duo()
+  const first = (await send()).body.post
+  await call(B, 'POST /api/social/tag', { id: first.id, yes: true })
+  assert.ok(!(await call(B, 'GET /api/social/together')).body.sessions[0].sent)
+  const r = await call(B, 'POST /api/social/post', { wid: 'w9', data: POST, audience: 'all', with: A, pid: P1 })
+  assert.equal(r.status, 200); assert.equal(r.body.post.ask.handle, 'amine.lift')
+  assert.deepEqual(pushed.at(-1), [A, "yanis.lift t'a identifié sur un battle", '#/activity'])
+  await call(A, 'POST /api/social/tag', { id: r.body.post.id, yes: true })
+  assert.deepEqual(db.posts.map(x => x.duo.h), [[1, 0], [0, 1]])
+  assert.ok((await call(B, 'GET /api/social/together')).body.sessions[0].sent)
 })

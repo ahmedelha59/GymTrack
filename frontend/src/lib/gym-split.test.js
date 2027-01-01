@@ -75,7 +75,7 @@ describe('gym split (#988)', () => {
     expect(brandAt({ exGym: m2 }, EX, 'b')).toBe('')
     const m3 = withExGym(m2, EX, { brand: '', gymId: 'a' }, 7)
     expect(m3[EX]).toEqual({ split: true, _ts: 7 })
-    expect(cleanBrand('x'.repeat(80)).length).toBe(40)
+    expect(cleanBrand('x'.repeat(200)).length).toBe(90)
   })
 
   it('the workout card names the gym and brand only for a split exercise', () => {

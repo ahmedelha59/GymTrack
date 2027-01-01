@@ -179,6 +179,9 @@ export interface State {
   queue?: { ids: string[]; since?: Millis; startsOn?: ISODate; label?: string; strict?: boolean; rotationId?: string; [key: string]: unknown } | null
   /** The in-app rotation's saved loop (lib/rotation.js). */
   rotation?: { sequence?: string[]; [key: string]: unknown } | null
+  /** GymTrack: the programme followed and every programme (lib/gt-programs.js). */
+  prog?: string | null
+  progs?: Record<string, { id: string; [key: string]: unknown }>
   /** The plates you own per unit: { [size]: pairs, _ts } (lib/plates.ts inventoryFor). */
   plates?: Partial<Record<WeightUnit, Record<string, unknown>>>
   /** An exercise's own loading, stamped: { kind, _ts }, or the bare kind of the first builds (lib/plates.ts loadKindOf). */
@@ -189,6 +192,8 @@ export interface State {
   dumbbells?: Partial<Record<WeightUnit, { weights?: unknown; _ts?: number }>> & { none?: { on?: boolean; _ts?: number } }
   /** A machine's own weight stack per exercise, in the unit it was typed in (lib/dumbbells.ts stackOf). */
   stackWeights?: Record<string, { unit?: string; weights?: unknown; _ts?: number }>
+  /** GymTrack: the machine brands of your gym (lib/machines.ts), first in every machine list. */
+  machineBrands?: string[]
   /** Exercises merged into another (lib/exercise-merge.js): by id, where each went. */
   exMerged?: Record<string, { into?: string; [key: string]: unknown } | null>
   /** The streak celebration already shown (lib/streak.ts streakCelebration). */

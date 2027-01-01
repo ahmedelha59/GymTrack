@@ -9,6 +9,7 @@ import { duoStartSheet } from './DuoStart.jsx'
 import { startBuiltSession } from '../sheets.jsx'
 import { useChat } from '../lib/chat.js'
 import { battleSheet } from './DuoDraft.jsx'
+import { ownPlan } from '../lib/duo-plan.ts'
 import { exerciseOf } from '../lib/exercises.ts'
 import { fmtDate, todayISO } from '../lib/format.ts'
 import { t } from '../lib/i18n.js'
@@ -31,7 +32,10 @@ export default function PlannedTogether() {
     if (!plan.length) { useUI.getState().toast(t('None of these exercises are in your library.')); return }
     const to = s.with?.[0]
     const extra = { duo: { pid: s.id, ...(s.battle ? { battle: s.battle.rule } : {}) } }
-    const go = () => startBuiltSession(plan, s.title, null, extra)
+    const go = () => {
+      const { cfgs, rid } = ownPlan(useStore.getState().S, plan, s.title)
+      startBuiltSession(cfgs, s.title, null, { ...extra, rid })
+    }
     if (to) duoStartSheet({ title: s.title, plan, go, to, pid: s.id }); else go()
   }
   return <div className="card planned-together">

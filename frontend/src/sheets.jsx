@@ -119,6 +119,7 @@ import { routineOffers, applyRoutineOffer, offersMoreThanAdditions } from './lib
 import { shareRoutineSheet } from './components/RoutineShare.jsx'
 import { youtubeSearchUrl } from './lib/youtube.js'
 import { openExternal } from './components/CustomMedia.jsx'
+import { MachineHits, MachineLine, setMachine } from './components/Machines.jsx'
 import { repeatSessionEntries } from './lib/session-repeat.js'
 import { swapActiveExercise } from './lib/active-exercise-swap.js'
 import WarmupConfig from './components/WarmupConfig.jsx'
@@ -1643,6 +1644,7 @@ function ExerciseDetail({ ex, close }) {
     {/* One line of text that wraps as a sentence: as a flex row, the last session became a
         separate column beside "Best: 105 kg" once it wrapped (design review 1.4.5). */}
     {best > 0 && <div className="small ex-best"><Icon name="trophy" style={{ fontSize: 14, color: 'var(--gold-ink)' }} />{t('Best:')} <b className="accent" style={{ whiteSpace: 'nowrap' }}>{fmtWeight(best, st.unit)}</b>{last ? <span className="muted">{` · ${t('last')} ${fmtDate(last.d)}: ${last.sets.map(s => setLabel(ex.id, s, last.target, speedUnitOf(st))).join(', ')}`}</span> : ''}</div>}
+    <MachineLine ex={ex} />
     <Button variant="primary" icon="plus" style={{ margin: '10px 0 4px' }} onClick={() => addToRoutineSheet(ex)}>{t('Add to my plan')}</Button>
     {last && <Button icon="history" style={{ marginTop: 4 }} onClick={() => exerciseHistorySheet(ex.id)}>{t('History')}</Button>}
     <FormVideosSection exId={ex.id} />
@@ -1844,13 +1846,15 @@ export const exerciseHistorySheet = exId => ui().openSheet(close => <ExerciseHis
 // One routine or several (#1466, thanks @devcoons, whose #1134 had the idea of copying an
 // exercise between routines): tap the routines to tick them, then one settings sheet, and the
 // same sets, reps and weight go into each. New routine still starts one straight away.
-function AddToRoutine({ ex, close }) {
+// `before` runs as the exercise is really added: a machine picked with it is set then (Machines.jsx).
+function AddToRoutine({ ex, close, before }) {
   const st = useStore(s => s.S)
   const [picked, setPicked] = useState([])
   const toggle = id => setPicked(p => (p.includes(id) ? p.filter(x => x !== id) : [...p, id]))
   const addNew = () => {
     close()
     exConfigSheet(ex, null, cfg => {
+      before?.()
       const r = { id: uid(), name: t('New routine'), emoji: DEFAULT_GLYPH, ex: [{ id: ex.id, ...cfg }] }
       update(s => { s.routines.push(r) })
       toast(t('“{0}” added to {1}', exerciseNameText(ex), r.name))
@@ -1863,6 +1867,7 @@ function AddToRoutine({ ex, close }) {
     if (!ids.length) return
     close()
     exConfigSheet(ex, null, cfg => {
+      before?.()
       update(s => { for (const r of s.routines) if (ids.includes(r.id)) r.ex.push({ id: ex.id, ...structuredClone(cfg) }) })   // a copy each: an edit to one slot later must not reach the others
       const names = S().routines.filter(r => ids.includes(r.id)).map(r => r.name)
       if (names.length) toast(t('“{0}” added to {1}', exerciseNameText(ex), names.join(', ')))
@@ -1888,7 +1893,7 @@ function AddToRoutine({ ex, close }) {
     {st.routines.length > 0 && <div className="mk-foot"><Button variant="primary" disabled={!picked.length} onClick={next}>{t('Next')}</Button></div>}
   </>
 }
-export const addToRoutineSheet = ex => ui().openSheet(close => <AddToRoutine ex={ex} close={close} />)
+export const addToRoutineSheet = (ex, { before } = {}) => ui().openSheet(close => <AddToRoutine ex={ex} close={close} before={before} />)
 
 /* ============================ custom exercises (issue #11) ============================ */
 // Name + body part is all it takes — the exercise then behaves like any built-in one
@@ -2106,7 +2111,7 @@ function usageMap(st) {
 }
 // The swap pickers' own scope (#473): exercises sharing the swapped exercise's target muscle.
 const SAME = '≈'
-function ExercisePicker({ onPick, title, close, like, actionIcon, backups, askCoach }) {
+function ExercisePicker({ onPick, title, close, like, actionIcon, backups, askCoach, machines }) {
   const st = useStore(s => s.S)
   const isSwap = !!like || title === t('Swap exercise') || title === t('Replace exercise') || title === 'Swap exercise' || title === 'Replace exercise'
   const quickIcon = actionIcon || (isSwap ? 'swap' : 'plus')
@@ -2271,6 +2276,8 @@ function ExercisePicker({ onPick, title, close, like, actionIcon, backups, askCo
         : t('No suitable suggestions with these filters. Browse below or change gym.')}</p>
       <div className={'list' + (st.exerciseView === 'cards' ? ' ex-grid' : '')}>{suggested.map(pickRow)}</div>
     </section>}
+    {/* GymTrack: a search that names a maker answers with its machines first (Machines.jsx). */}
+    {machines && <MachineHits q={q} onPick={(m, exId) => { setMachine(exId, m.label); onPick(EXIDX[exId], true) }} />}
     {like && <h4 className="sec">{q.trim() ? t('Search results') : bp === SAME ? t('Same muscle: {0}', t(MUSCLE_NAME[likeTg] || likeTg))
       : suggested.length || backupList.length ? t('All other exercises') : t('All exercises')}</h4>}
     <div className={'list' + (st.exerciseView === 'cards' ? ' ex-grid' : '')}>
@@ -2294,7 +2301,8 @@ function ExercisePicker({ onPick, title, close, like, actionIcon, backups, askCo
 // train the same muscle, same equipment first (#473), with suggested substitutes on top and a gym
 // choice that filters only this list (#674).
 // `backups`: the slot's planned substitutes (lib/routine-backups.js), listed first in a swap.
-export const exercisePicker = (onPick, { title, like, actionIcon, backups, askCoach } = {}) => ui().openSheet(close => <ExercisePicker onPick={onPick} title={title} like={like} actionIcon={actionIcon} backups={backups} askCoach={askCoach} close={close} />)
+// `machines`: this pick is an exercise to train, so a maker's machine can be picked for it.
+export const exercisePicker = (onPick, { title, like, actionIcon, backups, askCoach, machines } = {}) => ui().openSheet(close => <ExercisePicker onPick={onPick} title={title} like={like} actionIcon={actionIcon} backups={backups} askCoach={askCoach} machines={machines} close={close} />)
 
 /** Start a safe swap for one exact active-workout occurrence. */
 // `opts.askCoach`: offered at the top of the picker when the Coach can answer (#1003).
@@ -2319,7 +2327,7 @@ export function swapActiveWorkoutExercise(index, { askCoach } = {}) {
     const cur = S().active?.entries?.[index]
     return freeSwapConfig(cur ? { ...plannedConfigOf(cur), id: cur.id } : null, ex.id, S())
   }
-  const picker = exercisePicker((ex, quick) => quick ? swapTo(ex, asBackup(ex) || freeSwap(ex)) : exConfigSheet(ex, null, cfg => swapTo(ex, cfg), null, null, asBackup(ex) || freeSwap(ex), null, t('Use in this workout'), { freestyle: (S().routines || []).some(r => r.id === active.entries[index].rid) ? false : 'add' }), { title: t('Swap exercise'), like: active.entries[index].id, backups: active.entries[index].target?.subs, askCoach })
+  const picker = exercisePicker((ex, quick) => quick ? swapTo(ex, asBackup(ex) || freeSwap(ex)) : exConfigSheet(ex, null, cfg => swapTo(ex, cfg), null, null, asBackup(ex) || freeSwap(ex), null, t('Use in this workout'), { freestyle: (S().routines || []).some(r => r.id === active.entries[index].rid) ? false : 'add' }), { title: t('Swap exercise'), machines: true, like: active.entries[index].id, backups: active.entries[index].target?.subs, askCoach })
   function swapTo(ex, cfg) {
     // The picker is a chooser here, not a stack you keep adding from: one swap, then back to
     // the workout. (The add flow deliberately leaves it open.)
@@ -4493,10 +4501,14 @@ export function startBuiltSession(cfgs, name, close, extra = null) {
   const go = bw => {
     if (S().active) { toast(t('Finish the current workout first.')); return }
     const now = S()
-    const entries = cfgs.map(c => ({ id: c.id, ...buildSessionEntry(now, c.id, c, null) }))
+    // A session together that stands for one of my routines (lib/duo-plan.ts): its exercises open as
+    // that routine's would, and the workout names it, so the programme moves on.
+    const own = extra?.rid ? now.routines.find(r => r.id === extra.rid) : null
+    const entries = cfgs.map(({ rid, ...c }) => (own && rid === own.id
+      ? { id: c.id, ...buildSessionEntry(now, c.id, c, own), rid } : { id: c.id, ...buildSessionEntry(now, c.id, c, null) }))
     update(s => {
       s.active = {
-        id: uid(), d: todayISO(), start: Date.now(), tz: deviceZone(), routineIds: [],
+        id: uid(), d: todayISO(), start: Date.now(), tz: deviceZone(), routineIds: own ? [own.id] : [],
         name: name || t('Freestyle'), bw: bw || null, cur: 0, entries,
         workoutView: s.workoutView || 'cards',
         // A session together planned in the chat (components/DuoDraft.jsx): its result goes there.

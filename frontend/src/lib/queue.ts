@@ -101,17 +101,27 @@ export const queueOf = (S: Partial<Pick<State, 'queue' | 'routines'>> | null | u
  * loop with rest days runs one segment at a time, and rests with none running. Routines outside
  * the loop keep their weekdays beside it. Mirrored in api/queue.js. (Idea and first version by
  * @skrillmurray in #1956.)
+ *
+ * GymTrack: while a programme is followed (`S.prog`, lib/gt-programs.js) it is the whole plan, so
+ * no routine keeps a weekday: the week planned before it came back as a second session on its days
+ * ("Lower 2 + Upper 1"). `S.week` stays as it is, for the day no programme is followed any more.
  */
-export function loopIds(S: Partial<Pick<State, 'queue' | 'routines' | 'rotation' | 'scheduleMode'>> | null | undefined): Set<string> {
+export function loopIds(S: Partial<Pick<State, 'queue' | 'routines' | 'rotation' | 'scheduleMode' | 'prog' | 'progs'>> | null | undefined): Set<string> {
   const r = S?.rotation
   if (!r || typeof r !== 'object' || !r.id || !Array.isArray(r.sequence)) return new Set()
   const q = queueOf(S)
   const inCharge = q ? q.rotationId === r.id : S!.scheduleMode === 'rotation'
-  return new Set(inCharge ? r.sequence.filter(id => typeof id === 'string' && id !== 'rest') : [])
+  if (!inCharge) return new Set()
+  const loop = r.sequence.filter(id => typeof id === 'string' && id !== 'rest')
+  const followed = S!.prog ? S!.progs?.[S!.prog] : null
+  return new Set(followed ? [...loop, ...(S!.routines || []).map(x => x?.id).filter(Boolean)] : loop)
 }
 
 // The DONE RULE for one workout and one session, as of `today` — `isDone` asks it across the log.
-const countsFor = (S: State, q: ReadQueue, w: Workout, id: string, today: ISODate): boolean => routineIdsOf(w).includes(id)
+// A session together saved before it carried its routine (GymTrack, lib/duo-plan.ts) counts by name.
+const creditsRoutine = (S: State, w: Workout, id: string): boolean => routineIdsOf(w).includes(id)
+  || (!!w.duo && !routineIdsOf(w).length && !!w.name && w.name === S.routines.find(r => r.id === id)?.name)
+const countsFor = (S: State, q: ReadQueue, w: Workout, id: string, today: ISODate): boolean => creditsRoutine(S, w, id)
   && ((q.since! > 0 && (w.start ?? 0) >= q.since!)
     || (q.strict !== true && String(w.d || '') >= q.startsOn && String(w.d || '') <= today && namesRoutine(w, S.routines.find(r => r.id === id)?.name)))
 const isDone = (S: State, q: ReadQueue, id: string, today: ISODate): boolean => S.workouts.some(w => countsFor(S, q, w, id, today))

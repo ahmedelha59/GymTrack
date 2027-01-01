@@ -66,6 +66,8 @@ import { useCoachGate } from '../lib/use-coach-gate.js'
 // opened a moment later (after a dynamic import) took the menu's history entry with it on close.
 import { workoutCoachSheet } from '../components/WorkoutCoachSheet.jsx'
 import { splitLabel } from '../lib/gym-split.js'
+import { machineOf, onMachine } from '../lib/machines.ts'
+import { MachineLine, chooseMachineSheet } from '../components/Machines.jsx'
 import { hasConsent } from '../lib/coach.js'
 import { sessionNoProg, setSessionNoProg, setEntryNoProg, joinSessionNoProg } from '../lib/session-noprog.js'
 import { glyphOf } from '../lib/glyphs.js'
@@ -383,7 +385,8 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
   // A note pinned at the gym you are at (lib/journal.js gymNoteFor): "seat 4" for this machine only.
   const gymNote = gymNoteFor(S, entry.id)
   // An exercise kept per gym (#988): which gym (and brand) its numbers come from today.
-  const splitTag = splitLabel(S, entry.id, S.active?.gym?.name)
+  const machine = machineOf(S, entry.id)
+  const splitTag = machine ? '' : splitLabel(S, entry.id, S.active?.gym?.name)
   // Only worth surfacing while there is still work left: once the exercise is finished, a note
   // telling you what to do in it is behind you, and the block is already long.
   const pinnedNote = entry.sets.some(s => !s.done) ? pinnedNoteFor(S, entry.id) : null
@@ -1118,7 +1121,11 @@ function ExerciseBlock({ entryIdx, compact, listed, dense, editing, onToggle, on
       {ex.eq && <span className="tag">{capFirst(t(ex.eq))}</span>}
       {best > 0 && <span className="tag nocap">{t('Best:')} {fmtWeight(best, S.unit)}</span>}
       {splitTag && <span className="tag nocap"><Icon name="mapPin" />{splitTag}</span>}
+      {/* GymTrack: which maker's machine, so its weights stay its own (components/Machines.jsx). */}
+      {!machine && !editing && onMachine(ex) && <button type="button" className="tag nocap tempo-add" onClick={() => chooseMachineSheet(ex)}
+        aria-label={inEx(t('Which machine?'))}><Icon name="machine" />{t('Machine')}<Icon name="plus" className="tempo-add-plus" /></button>}
     </div>
+    {machine && !editing && <MachineLine ex={ex} />}
     {/* Three notes can apply to one exercise and they are not interchangeable, so each keeps its
         own line and its own icon: the plan's instruction (cfg.note, from the routine), the
         standing fact about the movement (exNotes), and the message you pinned to yourself last
@@ -2158,7 +2165,8 @@ function ActiveWorkout() {
     // Freestyle has no routine prescription to apply: show the last target in the config
     // sheet and carry its completed rows forward. A planned session uses its configured
     // target when progression is off, while progression-enabled sessions keep their path.
-    const seed = freestyle ? freestyleConfig(sessionHistory(S), { id: ex.id, ...pickedExerciseConfig(ex.id, undefined, S) }) : null
+    const live = useStore.getState().S   // a machine picked with it has just been set
+    const seed = freestyle ? freestyleConfig(sessionHistory(live), { id: ex.id, ...pickedExerciseConfig(ex.id, undefined, live) }) : null
     const commit = cfg => {
       if (focusMode) focusPointerEpoch.current++
       update(s => {
@@ -2180,7 +2188,7 @@ function ActiveWorkout() {
     if (quick) { commit(seed || pickedExerciseConfig(ex.id, undefined, S)); useUI.getState().toast(t('“{0}” added to {1}', exerciseNameText(ex), routine ? routine.name : t('Freestyle'))) }
     // The confirm names what it changes: this workout, never the routine behind it.
     else exConfigSheet(ex, null, commit, null, routine, seed, null, t('Add to this workout'), { freestyle: freestyle ? 'add' : false })
-  })
+  }, { machines: true })
   // Ending the session without saving it, from the Finish sheet only. It used to end the header ⋯
   // as a red trash too, right where the exercise ⋯ keeps Remove exercise, and after a hard session
   // the two got mixed up (#751).

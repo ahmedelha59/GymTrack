@@ -23,6 +23,18 @@ export const useFeed = create(() => ({ ...NO_FEED }))
 const NO_ME = { uid: '', me: undefined, posts: null, followers: undefined, following: undefined, requests: 0 }
 export const useSocial = create(() => ({ ...NO_ME }))
 
+// My sessions done together, battles or not (lib/battles.ts); null until read.
+export const useTogether = create(() => ({ uid: '', list: null, off: false }))
+export async function loadTogether(uid) {
+  if (!uid) return []
+  if (useTogether.getState().uid !== uid) useTogether.setState({ uid, list: null, off: false })
+  try {
+    const list = (await api('/api/social/together'))?.sessions || []
+    if (useTogether.getState().uid === uid) useTogether.setState({ list, off: false })
+    return list
+  } catch (e) { if (useTogether.getState().uid === uid) useTogether.setState({ off: true }); throw e }
+}
+
 /* This device's note that the account has a profile: whether to send its numbers, the lifts picked
    for the top, and what was sent last. Without it an app that never made one asks nothing. And the
    profile itself as last read (`kept`), so that it opens at once and is only brought up to date by
@@ -88,6 +100,7 @@ const keepFeed = () => { const { uid, posts, by, people } = useFeed.getState(); 
 export function forgetFeed() {
   useFeed.setState({ ...NO_FEED })
   useSocial.setState({ ...NO_ME })
+  useTogether.setState({ uid: '', list: null, off: false })
   people.clear()
   try { for (const k of Object.keys(localStorage)) if (k.startsWith(FEED) || k.startsWith(KEY)) localStorage.removeItem(k) } catch { /* private mode */ }
 }
@@ -156,6 +169,15 @@ export async function block(id) {
   useFeed.setState(s => ({ posts: s.posts && s.posts.filter(p => p.uid !== id), people: s.people.filter(p => p.id !== id) }))
   keepFeed()
 }
+/** My name in someone's post: yes, or taken out of it. Its author can take a name out of theirs too. */
+export async function tagPost(id, yes) {
+  await post('tag', { id, yes })
+  if (yes) return
+  const uid = useSocial.getState().uid
+  const f = l => l && l.filter(p => p.id !== id || p.uid === uid).map(p => (p.id === id ? { ...p, with: undefined, ask: undefined, duo: undefined } : p))
+  useSocial.setState(s => ({ posts: f(s.posts) }))
+  patchPost(id, { with: undefined, ask: undefined, duo: undefined })
+}
 export const unblock = id => post('unblock', { id })
 export const report = body => post('report', body)
 export const react = (id, emoji, on) => post('react', { id, emoji, on })
@@ -165,6 +187,7 @@ export const deleteComment = id => post('comment/delete', { id })
 export async function publish(body) {
   const r = await post('post', body)
   useSocial.setState(s => ({ posts: [r.post, ...(s.posts || [])] }))
+  if (body.pid) useTogether.setState(s => ({ list: s.list && s.list.map(x => (x.id === body.pid ? { ...x, sent: true } : x)) }))
   const { uid, me } = useSocial.getState()
   useFeed.setState(s => (s.uid === uid && s.posts ? { posts: [r.post, ...s.posts], by: { ...s.by, [uid]: { id: uid, handle: me?.handle || '' } } } : {}))
   return r.post

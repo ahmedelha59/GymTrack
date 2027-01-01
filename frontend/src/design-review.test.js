@@ -43,12 +43,10 @@ describe('design review 1.4.5: text inks', () => {
 })
 
 describe('Home Done badge contrast', () => {
-  it('uses the same readable badge for all three completed-workout branches', () => {
+  it('keeps the badge on a day trained in separate sessions; a finished workout shows its own card', () => {
     const home = readFileSync(resolve(process.cwd(), 'src/views/MySpace.jsx'), 'utf8')
-    // the split and several-done rows keep the badge; the today card's button reads Done the same way
-    expect(home.match(/className="tag today-done-tag">\{t\('Done'\)\}/g)).toHaveLength(2)
-    expect(home).toMatch(/doneToday \? \{ icon: 'checkCircle', label: t\('Done'\), cls: ' is-done' \}/)
-    expect(css).toMatch(/\.tc-go\.is-done\{(?:background:rgba\([^)]*\);)?background:color-mix\(in srgb,var\(--green\) 18%,transparent\);color:var\(--label\)\}/)
+    expect(home.match(/className="tag today-done-tag">\{t\('Done'\)\}/g)).toHaveLength(1)
+    expect(home).toContain('<DoneCard ')
   })
 
   it('reaches 4.5:1 over normal, hovered and pressed rows in either theme', () => {

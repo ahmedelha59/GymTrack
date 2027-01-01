@@ -77,6 +77,9 @@ export function cleanPlan(plan) {
       const v = num(c[k], max)
       if (v != null) out[k] = v
     }
+    // Per side or not, and reps or a hold: without them a one-arm exercise lost its left and right.
+    if (typeof c.side === 'boolean') out.side = c.side
+    if (['reps', 'time', 'distance', 'cardio'].includes(c.mode)) out.mode = c.mode
     return out
   }).filter(Boolean)
 }

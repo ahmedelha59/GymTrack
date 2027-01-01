@@ -365,6 +365,19 @@ test('rotation: the weekday plan of a routine in the loop is never a day of its 
   assert.equal(effectiveRoutineId({ ...loop, queue: null }, '2026-09-07'), null);
   assert.equal(effectiveRoutineId({ ...loop, queue: null }, '2026-09-04'), 'own');
 });
+test('GymTrack: a followed programme is the whole plan, no routine keeps a weekday', () => {
+  const S = { ...loop, prog: 'p', progs: { p: { id: 'p' } } };
+  assert.equal(effectiveRoutineId(S, '2026-09-04'), null);
+  assert.equal(effectiveRoutineId(S, '2026-09-09'), 'r1');
+  assert.equal(effectiveRoutineId({ ...S, progs: {} }, '2026-09-04'), 'own');
+});
+test('GymTrack: a session together saved without its routine counts by its exact name', () => {
+  const name = loop.routines.find(r => r.id === 'r1').name;
+  const S = { ...loop, rotation: { ...loop.rotation, sequence: ['r1', 'r2'] }, queue: { ...loop.queue, ids: ['r1', 'r2'] } };
+  const w = { d: '2026-09-09', start: 2000, name, routineIds: [], duo: { pid: 'x' } };
+  assert.equal(effectiveRoutineId({ ...S, workouts: [w] }, '2026-09-10'), 'r2');
+  assert.equal(effectiveRoutineId({ ...S, workouts: [{ ...w, duo: undefined }] }, '2026-09-10'), 'r1');
+});
 test('rotation: a saved loop that is not in charge leaves the weekday plan alone', () => {
   assert.equal(effectiveRoutineId({ ...loop, queue: null, scheduleMode: 'week' }, '2026-09-07'), 'r2');
   // a planner's week, waiting to start, beside a loop saved earlier
